@@ -173,3 +173,7 @@ rule. The owner calls stay on the wiki page.
 - Widened 2026-12-01 (owner, choosing "Add the look first"): the briefs cover the look too. The controller made these
   calls: impeccable's detector on the source, its product slop test as the judged half, and the rule that a change to
   the approved look is an Owner call.
+
+## Outcome
+
+Done 2026-12-01, research only, nothing outside `corpus/` changed. [wiki/ai-tells.md](../../wiki/ai-tells.md) holds the result and [todos/unslop-the-ui.md](../../todos/unslop-the-ui.md) the Change rows, which wait for the owner's go. Words: 28 findings, 10 Change, 3 Owner, 15 Keep. Look: the detector found 0 hits on 79 files, with and without config; 13 judged findings, 1 Change, 1 Owner, 11 Keep. The Owner calls are the curly and straight apostrophes (22 lines each way), the long blocked-notifications help, the New chat load error against the board's wording, and the mark above the sign-in heading.

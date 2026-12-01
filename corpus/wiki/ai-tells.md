@@ -5,7 +5,7 @@ updated: 2026-12-01
 
 # AI tells in Satchel's text and look
 
-Research for [brief 09](../briefs/todo/09-find-the-ai-tells-in-the-ui-text.md). Nothing outside `corpus/` changed. The ten
+Research for [brief 09](../briefs/done/09-find-the-ai-tells-in-the-ui-text.md). Nothing outside `corpus/` changed. The ten
 Change findings for the words and the one for the look are in [the todo](../todos/unslop-the-ui.md), which waits for the
 owner's go. Quoted strings are copied from the source as of 2026-12-01, so they keep its apostrophes (curly in some
 files, straight in others; see Owner call 1).
