@@ -452,3 +452,7 @@ Built. `deps` runs `npm ci -w @satchel/server --include-workspace-root` (371 →
 `deps` stage image 953 → 866 MB), and every stage is on `node:24.22.1-alpine`. The final image is 203 MB (202
 before) and turned healthy on scratch data. Ready for deploy: `node cli.ts satchel server`. See
 [briefs/done/08-the-images-build-stage-installs-only-the-server.md](briefs/done/08-the-images-build-stage-installs-only-the-server.md).
+
+## [2026-12-01] brief | Brief 09: Find the AI tells in Satchel's UI text
+
+Filed from the owner's ask of 2026-12-01 to unslop the UIs, one research brief per project with an interface. It reads the UI text against the unslop skill's patterns, presents the findings in `wiki/ui-text.md`, and puts the proposed changes in a todo for the owner's go. No code changes. See [briefs/todo/09-find-the-ai-tells-in-the-ui-text.md](briefs/todo/09-find-the-ai-tells-in-the-ui-text.md).
