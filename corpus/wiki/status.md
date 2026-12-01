@@ -1,6 +1,6 @@
 ---
 summary: Snapshot as of 2026-11-02, per area. Satchel is built (Ideas inbox and friends 2026-10-09, local accounts 2026-10-13, its own host 2026-10-22, Base UI controls 2026-10-23, the Android share target and Claude's replies 2026-10-28) and pushed, not deployed; the Android and reply checks wait on a phone. The server is in the estate's code structure (2026-11-11), waiting for a deploy. The web app is redesigned, "Clay on graphite" (2026-11-13), waiting for a deploy. 608 tests. What waits on the owner and what is still open.
-updated: 2026-11-19
+updated: 2026-12-01
 ---
 
 # Status
@@ -14,6 +14,7 @@ restarted at 01 on 2026-11-02 (see [log.md](../log.md)). 608 tests
 
 ## By area
 
+- **UI text and look review** (2026-12-01). Researched, nothing changed: the words 10 Change, 3 Owner, 15 Keep; the look 1 Change, 1 Owner, 11 Keep, detector 0 hits ([ai-tells.md](ai-tells.md)). The Change rows wait for the owner's go in [the todo](../todos/unslop-the-ui.md).
 - **AI tag** (2026-11-19). Claude's name carries an "AI" pill in the chat list and thread header, by member id, so a person renamed Claude is told apart. Ready for deploy with Ward 1.1.0: `node cli.ts satchel all` from vps-deploy.
 - **Ward 1.1.0** (2026-11-19). `ward-auth` re-vendored from 0.3.1 (both copies). Linking and unlinking Ward ask for the password; a person can change their username in Settings (nothing is keyed by the name); look-alike names are refused. Ready for deploy: `node cli.ts satchel all` from vps-deploy.
 - **Redesign** (2026-11-13). "Clay on graphite", approved on the estate redesign board: a clay accent on graphite, Rethink Sans, a 72 px rail from 900 px, a New chat button on the phone, drawn ticks, labelled fields ([design.md](design.md), `web/DESIGN.md`, [decisions.md](decisions.md)). Playwright specs added. Ready for deploy: `node cli.ts satchel deploy` from vps-deploy (web client only).
