@@ -56,7 +56,6 @@ function messageCount(): number {
   return db.prepare<[], { n: number }>("SELECT COUNT(*) AS n FROM messages").get()?.n ?? -1;
 }
 
-/** A group built with SQL, without `createGroup`'s checks, so tests can shape members freely. */
 function createGroup(createdBy: string, members: string[]): string {
   const id = randomUUID();
   const at = current.toISOString();
@@ -374,11 +373,9 @@ describe("markSeen", () => {
     expect(() => store.seenUpTo(inbox, B)).toThrow(NotAMember);
     const intruderClientId = randomUUID();
     expect(() => send(inbox, B, "intruder", intruderClientId)).toThrow(NotAMember);
-    // The insert ran before the membership check threw; the transaction rolled it back.
     expect(messageCount()).toBe(1);
     expect(store.latestSeq(inbox)).toBe(1);
     expect(store.listMessages(inbox).map((m) => m.text)).toEqual(["private"]);
-    // The client ID was never stored, so it is still free for a new message.
     expect(send(inbox, A, "retry", intruderClientId).created).toBe(true);
   });
 });
@@ -576,11 +573,9 @@ describe("an account that lost its Satchel grant", () => {
     expect(store.isAccountActive(B)).toBe(false);
     expect(store.listClaudeTokens(B).every((token) => token.revokedAt !== null)).toBe(true);
     expect(store.listPushSubscriptions(B)).toEqual([]);
-    // Nobody else is touched.
     expect(store.isAccountActive(A)).toBe(true);
     expect(store.listClaudeTokens(A)[0]?.revokedAt).toBeNull();
     expect(store.listPushSubscriptions(A)).toHaveLength(1);
-    // Again: nothing left to take.
     expect(store.lockOutAccount(B)).toEqual({ revokedTokens: 0, deletedPushSubscriptions: 0 });
   });
 
@@ -596,7 +591,6 @@ describe("an account that lost its Satchel grant", () => {
     expect(store.getConversation(chat, B)).toEqual(before.b);
     expect(messageCount()).toBe(before.count);
     expect(marker(chat, B)?.seen_up_to).toBe(1);
-    // The other side can still write to the existing chat.
     expect(send(chat, A, "still here").created).toBe(true);
   });
 
@@ -620,7 +614,6 @@ describe("an account that lost its Satchel grant", () => {
     const count = () => db.prepare<[], { n: number }>("SELECT COUNT(*) AS n FROM conversations").get()?.n;
 
     expect(() => store.createDirect(A, B)).toThrow(InactiveAccount);
-    // Even a pair that already has a chat: that chat stays, but isn't handed out again.
     expect(() => store.createDirect(A, C)).toThrow(InactiveAccount);
     expect(() => store.createGroup(A, "Hike", [B])).toThrow(InactiveAccount);
     expect(() => store.createGroup(A, "Hike", [B, "subject-nobody"])).toThrow(UnknownAccount);
@@ -807,7 +800,6 @@ describe("push subscriptions", () => {
     for (let n = 1; n <= PUSH_SUBSCRIPTIONS_PER_ACCOUNT; n += 1) store.savePushSubscription(A, sub(n));
     const at = advance();
 
-    // The browser B saved first (the lowest rowid of all) now saves for A.
     expect(store.savePushSubscription(A, sub(99, "a"))).toEqual({ created: false });
 
     const kept = store.listPushSubscriptions(A);

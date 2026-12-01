@@ -74,7 +74,6 @@ describe("forgetPushSubscription", () => {
   it("returns within the deadline when the server hangs", async () => {
     vi.useFakeTimers();
     const d = deps({ current: async () => subscription(), forget: () => new Promise(() => undefined) });
-    // unsubscribe settles, forget never does
     const done = forgetPushSubscription(d, 2000);
     await vi.advanceTimersByTimeAsync(2000);
     await expect(done).resolves.toBeUndefined();

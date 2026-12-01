@@ -1,15 +1,3 @@
-// Demo data for the README images. Run it against a SCRATCH database only,
-// never against data/ in a checkout you use:
-//
-//   node docs/images/demo-seed.mjs <repo dir> <scratch DATA_DIR> <token file>
-//
-// Build first (`npm run build`), start the server with DATA_DIR pointing at
-// the scratch folder, and sign in once in the browser as the owner, so the
-// owner's account and Ideas inbox exist (the first account in the database is
-// taken as the owner). The script adds three made-up friends
-// (Maya, Theo, Ana) that never sign in, backdated chats, and a Claude token,
-// which it writes to <token file> (mode 0600) and never prints. Messages are
-// append-only, so to start over, stop the server and delete the scratch folder.
 import { randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -41,7 +29,6 @@ store.upsertAccount(friends.maya, "Maya");
 store.upsertAccount(friends.theo, "Theo");
 store.upsertAccount(friends.ana, "Ana");
 
-// Everything below runs in time order, so the server seq matches the clock.
 at(4, 20, 15);
 const theo = store.createDirect(owner, friends.theo).conversation.id;
 send(theo, friends.theo, "Finished the book you lent me. The ending was a surprise.");
@@ -61,7 +48,6 @@ send(hike, owner, "Works for me. 8:30 at the trailhead?");
 at(2, 19, 22);
 send(hike, friends.ana, "8:30 is fine. I'll bring the thermos and a paper map.");
 
-// Ideas inbox: three from yesterday that Claude has read, two from today it hasn't.
 at(1, 8, 14);
 send(inbox, owner, "Idea: a packing list that remembers what I actually used on the last trip and drops the rest.");
 at(1, 9, 2);
@@ -88,7 +74,6 @@ send(ana, friends.ana, "Are you free for coffee on Monday?");
 at(0, 14, 6);
 send(ana, friends.ana, "The place by the park opens at 9.");
 
-// A Claude token for the CLI. Written to a 0600 scratch file, never printed.
 const { token } = store.createClaudeToken(owner);
 writeFileSync(tokenFile, `${token}\n`, { mode: 0o600 });
 db.close();

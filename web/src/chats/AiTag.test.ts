@@ -20,7 +20,6 @@ const chat = (overrides: Partial<ConversationSummary>): ConversationSummary => (
 });
 
 const inbox = chat({ kind: "inbox", members: [member(ME, "owner"), member(CLAUDE_MEMBER, "Claude")] });
-// A friend who renamed themselves "Claude": same name, a Ward subject for an id.
 const impostor = chat({ members: [member(ME, "owner"), member("sub-friend", "Claude")] });
 
 const row = (conversation: ConversationSummary) =>

@@ -1,11 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-/**
- * Contrast over the tokens in styles/index.css, both themes: every text pair clears 4.5:1 and every icon, edge and focus
- * pair clears 3:1 (WCAG 2.2, 1.4.3 and 1.4.11). Each pair is a foreground token on a background token that the screens
- * really put together.
- */
 const css = readFileSync(new URL("./index.css", import.meta.url), "utf8");
 
 const TOKENS = new Map<string, [string, string]>();
@@ -28,7 +23,6 @@ function ratio(a: string, b: string): number {
   return ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05);
 }
 
-/** [foreground, background] pairs. */
 const TEXT: [string, string][] = [
   ...["bg", "surface", "sunk", "control", "control-hover", "row-hover", "bubble-in", "ok-soft", "accent-soft"].map(
     (bg): [string, string] => ["ink", bg],

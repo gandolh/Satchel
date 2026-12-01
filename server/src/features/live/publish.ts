@@ -2,26 +2,9 @@ import { CLAUDE_MEMBER, type ConversationSummary, type Message } from "@satchel/
 import type { Store } from "../../db/store.js";
 import type { Hub, HubLog } from "./hub.js";
 
-/**
- * The publish points. Routes call these after a store call
- * succeeded; each one works out who may see the event from the
- * conversation's own member list, so nothing reaches a non-member, and
- * Claude never gets one.
- *
- * None of them throws. A failed publish is logged and the request it came
- * from still succeeds: the clients catch up on their next reconnect or poll.
- */
 export interface LivePublisher {
-  /**
-   * A message was stored: not a repeated client ID, which was published the
-   * first time. Goes to every member, the sender's own sockets included. The
-   * sender's seen marker moved to the message too (sending marks seen); there
-   * is no separate `seen` event for that.
-   */
   messageStored(message: Message): void;
-  /** `member`'s seen marker moved forward in the conversation. `member` may be `CLAUDE_MEMBER`. */
   seenMoved(conversationId: string, member: string): void;
-  /** A conversation was created (not an existing direct one handed back). Each member gets their own view. */
   conversationCreated(conversationId: string, creator: string): void;
 }
 
@@ -31,7 +14,6 @@ export interface LivePublisherDeps {
   log: HubLog;
 }
 
-/** Everyone who gets events for the conversation: its members, minus Claude. */
 function recipients(conversation: ConversationSummary): string[] {
   return conversation.members.map((member) => member.id).filter((id) => id !== CLAUDE_MEMBER);
 }
@@ -45,7 +27,6 @@ export function createLivePublisher({ hub, store, log }: LivePublisherDeps): Liv
     }
   }
 
-  /** The conversation as `member` sees it. Throws when they aren't a member: the route checked, so that's a bug. */
   function conversationOf(conversationId: string, member: string): ConversationSummary {
     const conversation = store.getConversation(conversationId, member);
     if (conversation === null) throw new Error(`${member} is not a member of ${conversationId}`);
@@ -76,7 +57,6 @@ export function createLivePublisher({ hub, store, log }: LivePublisherDeps): Liv
     conversationCreated(conversationId, creator) {
       safely("conversation", { conversationId }, () => {
         for (const member of recipients(conversationOf(conversationId, creator))) {
-          // unreadCount and lastMessage are per viewer, so each member's summary is their own.
           hub.publish({ type: "conversation", conversation: conversationOf(conversationId, member) }, [member]);
         }
       });

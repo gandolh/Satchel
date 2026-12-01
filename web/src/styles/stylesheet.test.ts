@@ -2,9 +2,6 @@ import { describe, expect, it } from "vitest";
 import { WIDE_QUERY } from "../polling";
 import css from "./index.css?inline";
 
-// The page's one stylesheet as the Vite plugin builds it (vitest runs the same plugin). Tailwind scans the sources
-// for class names, this file included, so these names are in its input: what is absent below is absent because the
-// theme has no such name, not because nothing asked for it.
 const FIXTURE = {
   cleared: ["bg-red-500", "text-sm", "rounded-xl", "shadow-md", "max-w-lg", "md:flex", "font-sans"],
   tokens: [
@@ -19,12 +16,10 @@ const FIXTURE = {
   ],
 };
 
-/** A class selector for a utility, so `text-sm` is not found inside `text-small`. */
 function selector(name: string): RegExp {
   return new RegExp(`\\.${name.replace(":", "\\\\:")}(?![\\w-])`);
 }
 
-/** Every rule whose selector list names `html` or `:root`, with its declarations. */
 function rootRules(): string[] {
   return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
     .filter(([, selectors]) => (selectors ?? "").split(",").some((s) => ["html", ":root"].includes(s.trim())))

@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// `ward.ts` pulls in the auth hooks; the gate's `sessionEnded` is all these tests need to see called.
 const sessionEnded = vi.hoisted(() => vi.fn());
 vi.mock("./ward", () => ({ sessionEnded }));
 
@@ -77,7 +76,6 @@ describe("a 401", () => {
     expect(callsTo("/satchel-api/api/conversations")).toBe(1);
     expect(events).toEqual(["signed-out"]);
     expect(sessionEnded).toHaveBeenCalledOnce();
-    // The only calls are to the API: nothing goes to Ward, and nothing renews.
     expect(calls.map((call) => call.url)).toEqual(["/satchel-api/api/conversations"]);
   });
 

@@ -7,21 +7,14 @@ import { iconButton, safeX } from "./looks";
 export interface ScreenHeaderProps {
   title: string;
   subtitle?: string;
-  /** Right after the title, inside the heading: the AI tag on Claude. */
   tag?: ReactNode;
-  /** Show the back arrow. It is hidden from 900px up, where the list is always beside. */
   back?: boolean;
-  /** Before the titles, after the back arrow: an avatar, usually. */
   leading?: ReactNode;
-  /** At the end of the bar. */
   actions?: ReactNode;
-  /** The chat list's "Chats" is the page's h1; panes beside it use h2. */
   level?: 1 | 2;
-  /** The large title: a screen's own name (Chats, Settings, New chat). The thread's name is the smaller one. */
   large?: boolean;
 }
 
-/** The bar at the top of every screen. */
 export function ScreenHeader({
   title,
   subtitle,
@@ -61,7 +54,6 @@ export function ScreenHeader({
   );
 }
 
-/** Back to the chat list: the browser's Back when it stays in the app, otherwise a replace. */
 export function BackButton() {
   return (
     <button type="button" className={cn(iconButton, "wide:hidden")} aria-label="Back to chats" onClick={goBack}>

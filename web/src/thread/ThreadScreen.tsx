@@ -26,22 +26,14 @@ import { safeX, screen, screenBody } from "../layout/looks";
 import { Button } from "../components/ui/Button";
 
 export interface ThreadScreenProps {
-  /** The conversation id from `/satchel/c/:id`. */
   conversationId: string;
 }
 
-/** design.md and the brief: new messages are fetched every 3 seconds while visible, now only while live updates are down. */
 export const THREAD_POLL_MS = 3000;
 const SEND_TIMEOUT_MS = 10_000;
 const PAGE = 200;
-/** Stop paging one enormous fetch; the next one carries on from the cursor. */
 const MAX_PAGES = 10;
 
-/**
- * Live events dispatch `received` and `seenMoved`; every
- * (re)connect fetches `after=<cursor>`; `usePolling` runs only while the
- * tab's socket is down. All state is the reducer in model.ts.
- */
 export function ThreadScreen({ conversationId }: ThreadScreenProps) {
   const me = useMe();
   const visible = usePageVisible();
@@ -50,11 +42,9 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
   const summary = useConversationSummary(conversationId);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
-  // Text shared from Android's share sheet: in the composer once, unsent.
   const [draft] = useState(() => draftFor(conversationId));
   useEffect(() => clearDraft(conversationId), [conversationId]);
 
-  // The thread's own answer, with any marker the (live-updated) list has seen move since.
   const conversation = useMemo(
     () =>
       state.conversation && summary ? withNewerMarkers(state.conversation, summary) : (state.conversation ?? summary),
@@ -66,9 +56,6 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
   const isInbox = conversation?.kind === "inbox";
   const isGroup = conversation?.kind === "group";
 
-  // --- Loading: live events, catch-up, and polling while down -----------------
-
-  /** Everything after the cursor as it is now, page by page until a short page. Throws on failure. */
   const fetchNew = async () => {
     let cursor = state.cursor;
     for (let page = 0; page < MAX_PAGES; page += 1) {
@@ -93,9 +80,6 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
   const poll = () => fetchNew().catch(showLoadFailure);
   usePolling(poll, { intervalMs: THREAD_POLL_MS, resetKey: conversationId, enabled: !connected });
 
-  // On every (re)connect, and on opening a chat while live. A failure that
-  // retrying can fix drops the socket, so polling covers until it's back; a
-  // 404 or the session ending just shows, like a failed poll.
   useLiveCatchUp(async () => {
     try {
       await fetchNew();
@@ -113,8 +97,6 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
     }
   });
 
-  // --- Own seen marker ---------------------------------------------------------
-
   const mine = members.find((member) => member.id === me.subject);
   const newestFromOthers = useMemo(
     () => state.messages.reduce((top, m) => (m.sender === me.subject ? top : Math.max(top, m.seq)), 0),
@@ -122,7 +104,6 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
   );
   const marked = useRef(0);
   const seenBase = mine?.seenUpTo ?? 0;
-  // Bumped after a failed seen call so the effect below runs again.
   const [seenRetry, setSeenRetry] = useState(0);
   const seenTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(seenTimer.current), []);
@@ -132,18 +113,14 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
     const upTo = newestFromOthers;
     marked.current = upTo;
     markSeen(conversationId, { upTo }, { signal: AbortSignal.timeout(SEND_TIMEOUT_MS) }).then(
-      // While live, the `seen` event updates the list.
       () => void (isLiveConnected() || refreshConversations()),
       () => {
-        // The marker only moves forward. Retry no faster than the poll interval.
         marked.current = Math.min(marked.current, upTo - 1);
         clearTimeout(seenTimer.current);
         seenTimer.current = setTimeout(() => setSeenRetry((n) => n + 1), THREAD_POLL_MS);
       },
     );
   }, [visible, state.loaded, newestFromOthers, seenBase, conversationId, seenRetry]);
-
-  // --- Sending -----------------------------------------------------------------
 
   const post = useCallback(
     async (clientId: string, text: string) => {
@@ -154,7 +131,6 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
           { signal: AbortSignal.timeout(SEND_TIMEOUT_MS) },
         );
         dispatch({ type: "sendSucceeded", message });
-        // While live, the `message` event updates the list.
         if (!isLiveConnected()) void refreshConversations();
       } catch (error) {
         if (error instanceof SignedOut) return;
@@ -181,8 +157,6 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
     dispatch({ type: "retryStarted", clientId: bubble.clientId });
     void post(bubble.clientId, bubble.text);
   };
-
-  // --- Scrolling ---------------------------------------------------------------
 
   const scroller = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
@@ -219,8 +193,6 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
     const el = scroller.current;
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   };
-
-  // --- Render ------------------------------------------------------------------
 
   const line = seenLine(state.messages, members, me.subject);
   const senderName = (message: Message) => members.find((member) => member.id === message.sender)?.displayName ?? "";
@@ -269,7 +241,6 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
               const { message } = item;
               const own = message.sender === me.subject;
               const claude = message.sender === CLAUDE_MEMBER;
-              // The name goes above the first bubble of a run from one person.
               const before = timeline[index - 1];
               const startsRun = !(before?.kind === "message" && before.message.sender === message.sender);
               const after = timeline[index + 1];
@@ -326,9 +297,7 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
   );
 }
 
-/** A day or a notice, as a small pill in the middle of the thread. */
 const pill = "rounded-pill bg-control px-3 py-1 text-small font-semibold text-muted";
-/** A message bubble: theirs by default (the bubble tone with a hairline edge), mine clay with light text. */
 const bubbleClass =
   "block max-w-[min(78%,560px)] rounded-bubble bg-bubble-in px-3 py-2 text-left text-ink shadow-[inset_0_0_0_1px_var(--color-line)]";
 const failedBubble = "border-2 border-dashed border-bad bg-bg shadow-none";
@@ -336,7 +305,6 @@ const bubbleText = "wrap-anywhere whitespace-pre-wrap";
 const bubbleMeta = "flex items-center justify-end gap-1 text-small tabular-nums text-muted";
 const seenClass = "mt-1 flex items-center gap-1 text-small text-muted";
 
-/** Joined bubbles: a 6 px corner on the joined side where a neighbour from the same sender sits above or below. */
 function joinedCorners(own: boolean, startsRun: boolean, endsRun: boolean): string {
   if (own) return cn(!endsRun && "rounded-br-sm", !startsRun && "rounded-tr-sm");
   return cn(!endsRun && "rounded-bl-sm", !startsRun && "rounded-tl-sm");

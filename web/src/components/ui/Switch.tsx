@@ -9,7 +9,6 @@ type SwitchProps = {
   className?: string;
 };
 
-/** A switch: Base UI's `Switch.Root` with its thumb. Wrap it in a `<label>` at the call site. */
 export function Switch({ className, ...props }: SwitchProps) {
   return (
     <BaseSwitch.Root

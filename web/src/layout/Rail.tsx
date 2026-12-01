@@ -4,7 +4,6 @@ import { ChatsIcon, SettingsIcon } from "./icons";
 import { Link } from "./Link";
 import { Mark } from "./Mark";
 
-/** One place on the rail: an icon over a label, in a pill when it is the current page. */
 const item = cn(
   "grid size-14 place-content-center justify-items-center gap-0.5 rounded-md text-small font-semibold text-on-rail no-underline [&_svg]:size-6",
   "hover:bg-control-hover focus-visible:outline-focus-rail motion-safe:transition-colors motion-safe:duration-120",
@@ -12,7 +11,6 @@ const item = cn(
   "aria-[current=page]:hover:bg-rail-current",
 );
 
-/** The wide screen's side rail: the brand mark, Chats and Settings. The phone's tab bar says the same under the list. */
 export function Rail({ active }: { active: "chats" | "settings" }) {
   return (
     <nav

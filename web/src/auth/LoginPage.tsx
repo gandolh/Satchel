@@ -7,22 +7,16 @@ import { loginMessage, sessionReasonMessage, wardSignInMessage } from "./message
 import { Button } from "../components/ui/Button";
 
 export interface LoginViewProps {
-  /** Whether the server has Ward configured: the button shows only then. */
   wardEnabled: boolean;
-  /** Why the last session ended (`ward_unavailable`, `ward_session_ended`), if the server said. */
   reason?: string;
   pending?: boolean;
-  /** A failed password sign-in. */
   error?: AuthError | null;
-  /** A failed Ward sign-in: from the button, or the redirect back (`access_denied`, ...). */
   wardError?: AuthError | null;
   onLogin?: (username: string, password: string) => void;
   onWard?: () => void;
-  /** Dismiss the Ward message. */
   onDismissWard?: () => void;
 }
 
-/** The login page itself, without the hooks: `LoginPage` feeds it. */
 export function LoginView({
   wardEnabled,
   reason,
@@ -113,7 +107,6 @@ export function LoginView({
   );
 }
 
-/** The auth gate's signed-out screen: the form, and the Ward button when the server has Ward. */
 export function LoginPage() {
   const session = useSession();
   const { login, pending, error } = useLogin();

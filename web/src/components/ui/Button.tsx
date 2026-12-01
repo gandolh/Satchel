@@ -9,12 +9,10 @@ const VARIANTS = {
 } as const;
 
 export interface ButtonProps extends Omit<ComponentProps<typeof BaseButton>, "className"> {
-  /** The clay pill (the default), the secondary pill on the control tone, or the outlined one in the error colour. */
   variant?: keyof typeof VARIANTS;
   className?: string;
 }
 
-/** The pill button: Base UI's Button, with the app's three looks. A disabled one is a pale clay wash with muted text. */
 export function Button({ variant = "primary", className, ...props }: ButtonProps) {
   return (
     <BaseButton

@@ -16,7 +16,6 @@ import {
 import type { Clock } from "../lib/clock.js";
 import type { Db } from "./open.js";
 
-/** The client ID is already stored for a different conversation, sender or text. Routes answer 409. */
 export class ClientIdConflict extends Error {
   readonly clientId: string;
 
@@ -27,7 +26,6 @@ export class ClientIdConflict extends Error {
   }
 }
 
-/** A member-scoped call for someone who isn't a member. Routes check membership first, so this is a bug. */
 export class NotAMember extends Error {
   readonly conversationId: string;
   readonly member: string;
@@ -40,7 +38,6 @@ export class NotAMember extends Error {
   }
 }
 
-/** Subjects named for a new conversation that have no account (or are Claude). Routes answer 400. */
 export class UnknownAccount extends Error {
   readonly subjects: readonly string[];
 
@@ -51,10 +48,6 @@ export class UnknownAccount extends Error {
   }
 }
 
-/**
- * Subjects named for a new conversation whose account lost its Satchel grant
- * (`accounts.active = 0`). Routes answer 400, as for `UnknownAccount`.
- */
 export class InactiveAccount extends Error {
   readonly subjects: readonly string[];
 
@@ -65,23 +58,17 @@ export class InactiveAccount extends Error {
   }
 }
 
-/** What `lockOutAccount` took away. */
 export interface LockedOut {
-  /** Claude tokens revoked now; ones already revoked aren't counted. */
   revokedTokens: number;
-  /** Push subscriptions deleted. */
   deletedPushSubscriptions: number;
 }
 
-/** A direct conversation's `direct_key`: the two subjects, sorted, joined with a space. */
 export function directKey(a: string, b: string): string {
   return [a, b].sort().join(" ");
 }
 
 export interface CreatedDirect {
-  /** As the caller (`a` in `createDirect`) sees it. */
   conversation: ConversationSummary;
-  /** False when the pair already had a direct conversation and this is it. */
   created: boolean;
 }
 
@@ -89,30 +76,18 @@ export interface AppendMessageInput {
   conversationId: string;
   sender: string;
   clientId: string;
-  /** Already normalised by `messageTextSchema`; stored exactly as given. */
   text: string;
-  /**
-   * Move the sender's seen marker to the new message (the default: you have
-   * seen everything up to what you just wrote). Claude's replies pass `false`:
-   * Claude marks only what it printed, through `POST /claude/seen`,
-   * so a message the owner sent after Claude's last read stays unread for it.
-   */
   markSenderSeen?: boolean;
 }
 
 export interface ListMessagesOptions {
-  /** Only messages with seq above this. Default 0. */
   after?: number;
-  /** At most this many. Default `PAGE_LIMIT_DEFAULT`; the route enforces the maximum. */
   limit?: number;
-  /** Only messages with `sentAt` at or after this `toISOString()` value. */
   since?: string;
 }
 
-/** At most this many push subscriptions per account; saving one more drops the oldest. */
 export const PUSH_SUBSCRIPTIONS_PER_ACCOUNT = 10;
 
-/** A browser's push subscription, as the store keeps it. */
 export interface PushSubscriptionInput {
   endpoint: string;
   p256dh: string;
@@ -334,7 +309,6 @@ export function createStore(db: Db, clock: Clock) {
   const rebindPushSubStmt = db.prepare<{ endpoint: string; subject: string; p256dh: string; auth: string }>(
     "UPDATE push_subs SET subject = @subject, p256dh = @p256dh, auth = @auth WHERE endpoint = @endpoint",
   );
-  // A new row always takes the highest rowid, so rowid order is save order.
   const trimPushSubsStmt = db.prepare<[string, string, number]>(
     `DELETE FROM push_subs WHERE subject = ? AND rowid NOT IN (
        SELECT rowid FROM push_subs WHERE subject = ? ORDER BY rowid DESC LIMIT ?
@@ -366,11 +340,6 @@ export function createStore(db: Db, clock: Clock) {
     return next;
   }
 
-  /**
-   * Throws unless every subject is an active account. Claude is never an
-   * account, whatever the accounts table holds. Unknown ones are reported
-   * first: `UnknownAccount`, then `InactiveAccount`.
-   */
   function requireActiveAccounts(subjects: readonly string[]): void {
     const missing: string[] = [];
     const inactive: string[] = [];
@@ -383,7 +352,6 @@ export function createStore(db: Db, clock: Clock) {
     if (inactive.length > 0) throw new InactiveAccount(inactive);
   }
 
-  /** Inserts the conversation and its members, each with marker 0, in the order given. */
   function insertConversation(
     kind: ConversationKind,
     title: string | null,
@@ -426,9 +394,6 @@ export function createStore(db: Db, clock: Clock) {
 
   const createDirectTx = db.transaction((a: string, b: string): CreatedDirect => {
     if (a === b) throw new Error("A direct conversation needs two different accounts.");
-    // Before the existing-pair lookup, on purpose: an account without a grant
-    // is refused like an unknown one even when the pair already has a chat.
-    // That chat stays in both lists and still opens by its id.
     requireActiveAccounts([b]);
     const key = directKey(a, b);
     const existing = directByKeyStmt.get(key);
@@ -448,9 +413,6 @@ export function createStore(db: Db, clock: Clock) {
     },
   );
 
-  // Inbox first, then by last message seq (newest first); conversations with no
-  // messages go last, newest created first. Seq rather than sentAt, so equal
-  // timestamps still order deterministically.
   const listConversationsTx = db.transaction((subject: string): ConversationSummary[] => {
     const rows = conversationsOfStmt.all(subject);
     return rows
@@ -482,7 +444,6 @@ export function createStore(db: Db, clock: Clock) {
     const { conversationId, sender, clientId, text } = input;
     const row = insertMessageStmt.get({ conversationId, sender, clientId, text, sentAt: now() });
     if (row === undefined) throw new Error("INSERT … RETURNING returned no row.");
-    // Either way a sender who isn't a member throws `NotAMember` and the insert rolls back.
     if (input.markSenderSeen === false) markerOf(conversationId, sender);
     else moveMarker(conversationId, sender, row.seq);
     return { message: toMessage(row), created: true };
@@ -507,15 +468,11 @@ export function createStore(db: Db, clock: Clock) {
     const params = { subject, endpoint: sub.endpoint, p256dh: sub.p256dh, auth: sub.auth };
     const holder = pushSubOwnerStmt.get(sub.endpoint)?.subject;
     if (holder === subject) {
-      // The same browser and account again: new keys, same place in line.
       rebindPushSubStmt.run(params);
     } else {
-      // New here, or moving from another account: a fresh row, so it is this
-      // account's newest and the trim below can't drop it.
       if (holder !== undefined) deletePushSubStmt.run(sub.endpoint);
       insertPushSubStmt.run({ ...params, now: now() });
     }
-    // The cap keeps the newest, so the one just saved always stays.
     trimPushSubsStmt.run(subject, subject, PUSH_SUBSCRIPTIONS_PER_ACCOUNT);
     return { created: holder === undefined };
   });
@@ -529,61 +486,36 @@ export function createStore(db: Db, clock: Clock) {
   });
 
   return {
-    /**
-     * Inserts the account, or updates its display name and `last_seen_at`, and
-     * marks it active either way: only a request with a Satchel grant calls
-     * this. Call before anything that names the subject.
-     */
     upsertAccount(subject: string, displayName: string): void {
       upsertAccountStmt.run({ subject, displayName, now: now() });
     },
 
-    /** The subject's Ideas inbox id, creating it with members `subject` and `claude` if missing. The account must exist. */
     ensureInbox(subject: string): string {
       return ensureInboxTx(subject);
     },
 
-    /** Every active account except `subject` (and never Claude), by display name, case-insensitively. */
     listPeople(subject: string): Person[] {
       return peopleStmt
         .all(subject, CLAUDE_MEMBER)
         .map((row) => ({ subject: row.subject, displayName: row.display_name }));
     },
 
-    /**
-     * The direct conversation between `a` (the caller) and `b`, creating it
-     * with both as members at marker 0 if the pair has none. Either order
-     * finds the same one. `b` with no account throws `UnknownAccount`, and
-     * an inactive `b` throws `InactiveAccount`, even when the pair already has
-     * a conversation; `a` equal to `b` is a bug and throws.
-     */
     createDirect(a: string, b: string): CreatedDirect {
       return createDirectTx(a, b);
     },
 
-    /**
-     * A new group titled `title`, with `creator` then `members`, all at marker
-     * 0, as the creator sees it. Membership is fixed from here on. A member
-     * with no account throws `UnknownAccount`, an inactive one throws
-     * `InactiveAccount`, and nothing is stored; a
-     * duplicate or the creator in `members` is a bug and throws. The route
-     * enforces the title and member-count limits.
-     */
     createGroup(creator: string, title: string, members: readonly string[]): ConversationSummary {
       return createGroupTx(creator, title, members);
     },
 
-    /** The subject's conversations: inbox first, then newest last message, then empty ones newest created. */
     listConversations(subject: string): ConversationSummary[] {
       return listConversationsTx(subject);
     },
 
-    /** Null when the conversation doesn't exist or `subject` isn't a member. */
     getConversation(id: string, subject: string): ConversationSummary | null {
       return getConversationTx(id, subject);
     },
 
-    /** Ascending by seq. */
     listMessages(conversationId: string, options: ListMessagesOptions = {}): Message[] {
       return listMessagesStmt
         .all({
@@ -595,41 +527,28 @@ export function createStore(db: Db, clock: Clock) {
         .map(toMessage);
     },
 
-    /** 0 when the conversation has no messages. */
     latestSeq,
 
-    /**
-     * Stores the message and moves the sender's seen marker to it, unless
-     * `markSenderSeen` is false (Claude's replies). A repeated
-     * client ID with the same conversation, sender and text returns the stored
-     * row with `created: false`; any other reuse throws `ClientIdConflict`.
-     * A sender who isn't a member throws `NotAMember` and nothing is stored.
-     */
     appendMessage(input: AppendMessageInput): { message: Message; created: boolean } {
       return appendMessageTx(input);
     },
 
-    /** The member's marker after moving it forward to `upTo`, clamped to the latest seq. Throws `NotAMember`. */
     markSeen(conversationId: string, member: string, upTo: number): number {
       return markSeenTx(conversationId, member, upTo);
     },
 
-    /** The member's current marker. Throws `NotAMember`. */
     seenUpTo(conversationId: string, member: string): number {
       return markerOf(conversationId, member);
     },
 
-    /** Messages above the member's marker not sent by them, ascending. Throws `NotAMember`. */
     unreadFor(conversationId: string, member: string): Message[] {
       return unreadForTx(conversationId, member);
     },
 
-    /** The only place the token exists in clear; only its SHA-256 hex is stored. Bound to the owner's inbox. */
     createClaudeToken(ownerSubject: string): CreatedClaudeToken {
       return createClaudeTokenTx(ownerSubject);
     },
 
-    /** Null when unknown or revoked. Updates `last_used_at` on a hit. */
     resolveClaudeToken(token: string): ResolvedClaudeToken | null {
       const row = resolveTokenStmt.get(now(), hashToken(token));
       return row === undefined
@@ -637,7 +556,6 @@ export function createStore(db: Db, clock: Clock) {
         : { tokenId: row.id, ownerSubject: row.owner_subject, conversationId: row.conversation_id };
     },
 
-    /** Newest first. Never the token or its hash. */
     listClaudeTokens(ownerSubject: string): ClaudeTokenSummary[] {
       return listTokensStmt.all(ownerSubject).map((row) => ({
         id: row.id,
@@ -647,32 +565,19 @@ export function createStore(db: Db, clock: Clock) {
       }));
     },
 
-    /** Sets `revoked_at` the first time; later calls return the original time. Null for an unknown id or another owner's token. */
     revokeClaudeToken(ownerSubject: string, id: string): RevokeClaudeTokenResponse | null {
       const row = revokeTokenStmt.get(now(), id, ownerSubject);
       return row === undefined ? null : { id: row.id, revokedAt: row.revoked_at };
     },
 
-    /**
-     * Saves a browser's push subscription for `subject` (an account), keyed by
-     * endpoint. An endpoint already stored is bound to `subject` and gets the
-     * new keys, whoever had it: the browser is the authority on its own
-     * subscription, and a browser that switched accounts must stop pushing to
-     * the old one. An endpoint moving to another account counts as that
-     * account's newest. Every save beyond `PUSH_SUBSCRIPTIONS_PER_ACCOUNT`
-     * drops the account's oldest. `created` is false whenever the endpoint was
-     * already stored, whoever held it.
-     */
     savePushSubscription(subject: string, subscription: PushSubscriptionInput): { created: boolean } {
       return savePushSubscriptionTx(subject, subscription);
     },
 
-    /** Deletes the endpoint only if `subject` holds it. True when a row went. */
     deletePushSubscription(subject: string, endpoint: string): boolean {
       return deleteOwnPushSubStmt.run(endpoint, subject).changes > 0;
     },
 
-    /** The subject's push subscriptions, oldest first. */
     listPushSubscriptions(subject: string): StoredPushSubscription[] {
       return listPushSubsStmt.all(subject).map((row) => ({
         endpoint: row.endpoint,
@@ -683,38 +588,22 @@ export function createStore(db: Db, clock: Clock) {
       }));
     },
 
-    /** The push service said the endpoint is gone (404 or 410): delete it, whoever held it. */
     forgetPushEndpoint(endpoint: string): void {
       deletePushSubStmt.run(endpoint);
     },
 
-    /** A push to the endpoint was accepted: record when. */
     markPushDelivered(endpoint: string): void {
       pushDeliveredStmt.run(now(), endpoint);
     },
 
-    /**
-     * The subject lost its Satchel grant: marks the account inactive (out of
-     * `listPeople`, refused for new conversations, skipped by push), revokes
-     * its live Claude tokens and deletes its push subscriptions, in one
-     * transaction. Its conversations, messages and markers stay. A subject
-     * with no account is a no-op: nothing is created. `upsertAccount` makes
-     * it active again.
-     */
     lockOutAccount(subject: string): LockedOut {
       return lockOutAccountTx(subject);
     },
 
-    /** Whether the subject has an account that is active. False for Claude and for a stranger. */
     isAccountActive(subject: string): boolean {
       return subject !== CLAUDE_MEMBER && accountStmt.get(subject)?.active === 1;
     },
 
-    /**
-     * Revokes every live token the subject owns; returns how many. Already
-     * revoked ones keep their `revoked_at`. A subject with no account is a
-     * no-op: nothing is created.
-     */
     revokeAllClaudeTokens(ownerSubject: string): number {
       return revokeAllTokensStmt.run(now(), ownerSubject).changes;
     },

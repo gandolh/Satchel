@@ -8,13 +8,6 @@ import { pushOff } from "./notifier.js";
 import { pushRoutes } from "./routes.js";
 import type { PushTarget, SendPush } from "./sender.js";
 
-/**
- * The push routes and the pushes a stored message sends, with
- * web-push stubbed: `send` records every push instead of encrypting it.
- * `settle()` closes the app, which waits for every push already started, so
- * a test can then assert what was (and wasn't) sent.
- */
-
 const PUBLIC_KEY = `B${"A".repeat(86)}`;
 const A = { subject: "subject-a", username: "ana" };
 const B = { subject: "subject-b", username: "bob", role: "member" };
@@ -27,9 +20,7 @@ interface Sent {
 
 interface PushApp extends TestApp {
   sent: Sent[];
-  /** What the next `send` calls do; default: accepted. */
   respond: (target: PushTarget) => Promise<void>;
-  /** Closes the app, waiting for every push in flight. Inject nothing after this. */
   settle(): Promise<void>;
 }
 
@@ -70,7 +61,6 @@ const subscription = (device: string) => ({
 function expectError(res: { statusCode: number; json(): unknown }, status: number, code: string) {
   expect(res.statusCode).toBe(status);
   const body = res.json() as { error: unknown };
-  // The session guard (the vendored plugin) answers `{ error: "unauthorized" }`, not Satchel's shape.
   if (typeof body.error === "string") expect(body.error).toBe(code);
   else expect(errorResponseSchema.parse(body).error.code).toBe(code);
 }
@@ -85,7 +75,6 @@ beforeEach(async () => {
   cookieA = await t.signIn(A);
   cookieB = await t.signIn(B);
   cookieC = await t.signIn(C);
-  // A first request makes each account.
   for (const cookie of [cookieA, cookieB, cookieC]) {
     await t.app.inject({ method: "GET", url: "/api/me", headers: { cookie } });
   }
@@ -372,11 +361,6 @@ describe("an inactive account", () => {
   const create = (cookie: string, payload: object) =>
     t.app.inject({ method: "POST", url: "/api/conversations", headers: { cookie }, payload });
 
-  /**
-   * The store's lockout for B, which the guard no longer calls (a removed Ward
-   * grant now ends only the Ward-originated session): hidden, not addable,
-   * devices and Claude tokens gone.
-   */
   async function loseGrant(): Promise<void> {
     t.store.lockOutAccount(B.subject);
   }
@@ -403,12 +387,10 @@ describe("an inactive account", () => {
       expectError(res, 400, "invalid_request");
       expect(errorResponseSchema.parse(res.json()).error.message).toBe("That person no longer has access to Satchel.");
     }
-    // A friend of theirs can't add them either; nothing new was made.
     expectError(await create(cookieC, { kind: "direct", with: B.subject }), 400, "invalid_request");
     const friendChats = t.store.listConversations(A.subject).filter((c) => c.kind !== "inbox");
     expect(friendChats.map((c) => c.id).sort()).toEqual([chat, hike].sort());
 
-    // The existing chats stay and still take messages; only C's phone hears about them.
     expect((await send(cookieA, chat, "you there?")).statusCode).toBe(201);
     expect((await send(cookieA, hike, "Saturday?")).statusCode).toBe(201);
     await t.settle();
@@ -420,7 +402,6 @@ describe("an inactive account", () => {
     await subscribe(cookieB, subscription("phone-b"));
     await subscribe(cookieC, subscription("phone-c"));
     const hike = await group(cookieA, "Hike", [B.subject, C.subject]);
-    // Inactive without the store's cleanup, to test the push filter on its own.
     t.db.prepare("UPDATE accounts SET active = 0 WHERE subject = ?").run(B.subject);
 
     expect((await send(cookieA, hike, "Saturday?")).statusCode).toBe(201);
@@ -439,7 +420,6 @@ describe("an inactive account", () => {
     expect(await people(cookieA)).toEqual([B.subject, C.subject]);
     const made = await create(cookieA, { kind: "direct", with: B.subject });
     expect(made.statusCode).toBe(201);
-    // Its browser saves its subscription again on the next start, and pushes resume.
     expect((await subscribe(regained, subscription("phone-b"))).statusCode).toBe(201);
     await send(cookieA, routes.createConversation.response.parse(made.json()).conversation.id, "welcome back");
     await t.settle();
@@ -498,7 +478,6 @@ describe("with push off", () => {
 
   it("answers a malformed subscription with 400: the route's schema runs before the push-off check", async () => {
     const cookie = await off.signIn(A);
-    // It was a 404 when the handler checked for push before it parsed the body.
     for (const payload of [{ endpoint: "not a push service" }, { ...subscription("x"), keys: {} }]) {
       expectError(
         await off.app.inject({ method: "POST", url: "/api/push/subscriptions", headers: { cookie }, payload }),

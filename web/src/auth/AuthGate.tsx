@@ -7,25 +7,10 @@ import { forgetPushSubscription, rebindPushSubscription } from "../push/account"
 import { LoginPage } from "./LoginPage";
 import { checkSession, MeContext, type GateState } from "./session";
 
-/**
- * The session gate around the whole app. The vendored hooks hold the session
- * (`useSession`, one shared state asked of `GET /auth/session`):
- *
- * - loading: a quiet "Loading…" screen;
- * - signed out: the login page (`LoginPage`), with the reason when a session
- *   just ended, and the tab's live socket stopped;
- * - signed in: `GET /api/me` for the account and its Ideas inbox, then the app
- *   (with the account in `MeContext`);
- * - the session answer failing: "Can't reach Satchel", with Retry.
- *
- * Any API call that hits a 401 asks the hooks to look again (`ward.ts`), so a
- * session that ends while the app is open lands on the login page too.
- */
 export function AuthGate({ children }: { children: ReactNode }) {
   const session = useSession();
   const signedOut = session.status === "signed_out";
 
-  // The session is gone: the socket would only be refused.
   useEffect(() => {
     if (signedOut) live.stop();
   }, [signedOut]);
@@ -42,7 +27,6 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }
 }
 
-/** Signed in: fetch the account, keep asking if the API can't be reached, then render the app. */
 function SignedInGate({ children }: { children: ReactNode }) {
   const [state, setState] = useState<GateState>({ kind: "checking" });
 
@@ -61,8 +45,6 @@ function SignedInGate({ children }: { children: ReactNode }) {
     if (signedIn) void rebindPushSubscription();
   }, [signedIn]);
 
-  // Offline: ask again on its own when the device comes back online or the
-  // app is shown again, so nobody has to find the Retry button.
   const waiting = state.kind === "unreachable";
   useEffect(() => {
     if (!waiting) return;
@@ -103,7 +85,6 @@ export interface GateScreenProps {
   onRetry: () => void;
 }
 
-/** Everything the gate shows instead of the app and the login page. Pure, so it renders in tests. */
 export function GateScreen({ state, onRetry }: GateScreenProps) {
   switch (state.kind) {
     case "checking":
@@ -124,7 +105,6 @@ export function GateScreen({ state, onRetry }: GateScreenProps) {
   }
 }
 
-/** Signs out of Satchel. A shared browser must stop showing this account's previews first, so the push subscription goes before the session does. */
 export function SignOutButton() {
   const { logout, pending } = useLogout();
   return (

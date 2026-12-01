@@ -44,7 +44,6 @@ interface Owner {
   inboxId: string;
 }
 
-/** Signs in and calls `/api/me`, which creates the account and its inbox. */
 async function owner(who: { subject: string; username: string }): Promise<Owner> {
   const cookie = await t.signIn(who);
   const res = await t.app.inject({ method: "GET", url: "/api/me", headers: { cookie } });
@@ -60,7 +59,6 @@ async function createToken({ cookie }: Owner): Promise<{ id: string; token: stri
   return createClaudeTokenResponseSchema.parse(res.json());
 }
 
-/** The owner writes to their inbox. Returns the stored seq. */
 function post({ subject, inboxId }: Owner, text: string): number {
   return t.store.appendMessage({ conversationId: inboxId, sender: subject, clientId: randomUUID(), text }).message.seq;
 }
@@ -89,14 +87,12 @@ function replyRequest(token: string, payload: object, url = "/claude/messages") 
   return t.app.inject({ method: "POST", url, headers: bearer(token), payload });
 }
 
-/** Claude replies; returns the stored message as Claude sees it. */
 async function reply(token: string, text: string, clientId: string = randomUUID()) {
   const res = await replyRequest(token, { clientId, text });
   expect(res.statusCode).toBe(201);
   return claudeReplyResponseSchema.parse(res.json()).message;
 }
 
-/** Every row in a conversation, straight from the table. */
 function rows(conversationId: string) {
   return t.db
     .prepare<[string], { seq: number; sender: string; text: string }>(
@@ -226,7 +222,6 @@ describe("GET /claude/messages", () => {
     post(a, "morning");
 
     expect((await history(token, "?since=2026-10-08")).map((m) => m.text)).toEqual(["evening", "morning"]);
-    // 2026-10-09T00:30+03:00 is 2026-10-08T21:30Z: inclusive.
     expect((await history(token, "?since=2026-10-09T00:30:00%2B03:00")).map((m) => m.text)).toEqual([
       "evening",
       "morning",
@@ -265,7 +260,6 @@ describe("POST /claude/messages: Claude replies in the inbox", () => {
       { seq: asked, sender: A.subject, text: "can you check the brief?" },
       { seq: body.message.seq, sender: CLAUDE_MEMBER, text: `Re #${asked}: done, see the brief` },
     ]);
-    // The owner's thread shows it from Claude, and counts it unread.
     const thread = await t.app.inject({
       method: "GET",
       url: `/api/conversations/${a.inboxId}/messages`,
@@ -316,7 +310,6 @@ describe("POST /claude/messages: Claude replies in the inbox", () => {
       expectError(await replyRequest(token, payload), 400, "invalid_request");
     }
     expect(rows(a.inboxId)).toEqual([]);
-    // 4000 is the limit, not over it.
     await reply(token, "x".repeat(4000));
   });
 
@@ -331,7 +324,6 @@ describe("POST /claude/messages: Claude replies in the inbox", () => {
 
     expect(t.store.seenUpTo(a.inboxId, CLAUDE_MEMBER)).toBe(0);
     expect((await unread(token)).messages.map((m) => m.seq)).toEqual([...read, midway]);
-    // Marking is still `seen`'s job, and the reply is never unread for Claude.
     await seen(token, read[1] ?? -1);
     expect((await unread(token)).messages.map((m) => m.text)).toEqual(["sent while Claude was writing"]);
   });
@@ -398,7 +390,6 @@ describe("a Claude token reaches its own inbox and nothing else", () => {
     const { token } = await createToken(a);
     const { token: tokenB } = await createToken(b);
 
-    // Interleaved, so A's seqs have gaps where B's messages sit.
     const aSeqs = [post(a, "a-1"), post(a, "a-2")];
     post(b, "b-secret-1");
     aSeqs.push(post(a, "a-3"));
@@ -418,7 +409,6 @@ describe("a Claude token reaches its own inbox and nothing else", () => {
     const all = claudeMessagesResponseSchema.parse(await capture("GET", "/claude/messages?after=0"));
     expect(all.messages.map((m) => m.text)).toEqual(["a-1", "a-2", "a-3"]);
 
-    // A conversation id in the query is not something these routes read.
     const steered = claudeMessagesResponseSchema.parse(
       await capture("GET", `/claude/messages?after=0&id=${b.inboxId}&conversationId=${b.inboxId}`),
     );
@@ -428,7 +418,6 @@ describe("a Claude token reaches its own inbox and nothing else", () => {
     );
     expect(steeredUnread.messages.map((m) => m.seq)).toEqual(aSeqs);
 
-    // Clamped to A's inbox, which ends below B's latest seq.
     const marked = seenResponseSchema.parse(
       await capture("POST", "/claude/seen", { upTo: bLatest + 10, conversationId: b.inboxId }),
     );
@@ -442,7 +431,6 @@ describe("a Claude token reaches its own inbox and nothing else", () => {
       expect(body).not.toContain(B.subject);
     }
 
-    // And B's token sees B's inbox only.
     expect((await unread(tokenB)).messages.map((m) => m.text)).toEqual(["b-secret-1", "b-secret-2"]);
   });
 });
@@ -472,7 +460,6 @@ describe("friend conversations are never reachable with a Claude token", () => {
     const say = (conversationId: string, sender: string, text: string) =>
       t.store.appendMessage({ conversationId, sender, clientId: randomUUID(), text }).message.seq;
 
-    // The owner and friends write in the friend chats, between and after the owner's inbox messages.
     const inboxSeqs = [post(a, "inbox-1")];
     say(direct, A.subject, "friend-secret-direct-from-a");
     say(direct, B.subject, "friend-secret-direct-from-b");
@@ -501,7 +488,6 @@ describe("friend conversations are never reachable with a Claude token", () => {
       );
       expect(since.messages.map((m) => m.text)).toEqual(["inbox-1", "inbox-2"]);
     }
-    // Clamped to the inbox, which ends below the group's latest seq.
     for (const id of [direct, group]) {
       const marked = seenResponseSchema.parse(
         await capture("POST", "/claude/seen", { upTo: groupLatest + 10, conversationId: id, id }),
@@ -521,7 +507,6 @@ describe("friend conversations are never reachable with a Claude token", () => {
       expect(body).not.toContain(B.subject);
       expect(body).not.toContain(C.subject);
     }
-    // Claude is not a member of either chat, and no marker in them moved.
     expect(t.db.prepare("SELECT * FROM members WHERE conversation_id IN (?, ?)").all(direct, group)).toEqual(
       markersBefore,
     );
@@ -635,7 +620,6 @@ describe("401 unauthorized", () => {
       expectUnauthorized(await t.app.inject({ ...request, headers: bearer(token) }));
     }
     expect(t.store.seenUpTo(a.inboxId, CLAUDE_MEMBER)).toBe(0);
-    // Revoked stops posting too: nothing from Claude was stored.
     expect(rows(a.inboxId).map((m) => m.sender)).toEqual([A.subject]);
   });
 
@@ -667,7 +651,6 @@ describe("401 unauthorized", () => {
     for (const url of ["/api/conversations", "/api/me", "/api/claude-tokens"]) {
       const res = await t.app.inject({ method: "GET", url, headers: bearer(token) });
       expect(res.statusCode).toBe(401);
-      // The session guard's own answer.
       expect(res.json()).toMatchObject({ error: "unauthorized" });
     }
   });

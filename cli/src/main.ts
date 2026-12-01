@@ -6,8 +6,6 @@ import { renderGuide } from "./commands/guide.js";
 import { Rejected, Unreachable, UsageError } from "./errors.js";
 import { renderHistory, renderUnread, replyText } from "./format.js";
 
-/** `satchel`: how Claude reads, and replies in, the owner's Ideas inbox. Exit codes: 0 ok, 1 usage, 2 rejected, 3 unreachable. */
-
 const USAGE = `satchel: read, and reply in, the owner's Ideas inbox.
 
   guide                                 the rules to follow
@@ -34,14 +32,12 @@ function nonNegativeInt(value: string, what: string): number {
 
 const REPLY_USAGE = 'usage: satchel reply <n> "text", or pipe the text in: satchel reply <n> < file';
 
-/** The reply's text: the arguments after `<n>`, joined with spaces, or else stdin. Trimmed; empty is a usage error. */
 async function replyBody(words: string[], ctx: Context): Promise<string> {
   const text = (words.length > 0 ? words.join(" ") : ((await ctx.stdin?.()) ?? "")).trim();
   if (text === "") throw new UsageError(`nothing to send. ${REPLY_USAGE}`);
   return text;
 }
 
-/** Run one invocation and return its exit code. `packageRoot` is the cli package's directory. */
 export async function main(argv: string[], ctx: Context, packageRoot: URL): Promise<number> {
   const [name, ...args] = argv;
   if (!name || name === "help" || name === "--help" || name === "-h") {

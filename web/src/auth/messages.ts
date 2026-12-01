@@ -1,12 +1,5 @@
 import type { AuthError } from "../../vendor/ward/ward-auth-react.js";
 
-/**
- * The words for the codes the auth hooks hand back. The library names the
- * failure and the app says it (Ward's adoption guide, "Error codes"). An
- * unknown code reads like `unknown`.
- */
-
-/** A failed local sign-in. */
 export function loginMessage(error: AuthError): string {
   switch (error.code) {
     case "invalid_credentials":
@@ -24,7 +17,6 @@ export function loginMessage(error: AuthError): string {
   }
 }
 
-/** A failed "Sign in with Ward": from the button, or from the redirect back. */
 export function wardSignInMessage(error: AuthError): string {
   switch (error.code) {
     case "access_denied":
@@ -42,7 +34,6 @@ export function wardSignInMessage(error: AuthError): string {
   }
 }
 
-/** Why a session ended, shown on the login page. Nothing for a plain sign-out. */
 export function sessionReasonMessage(reason: string | undefined): string | null {
   switch (reason) {
     case "ward_unavailable":
@@ -56,7 +47,6 @@ export function sessionReasonMessage(reason: string | undefined): string | null 
   }
 }
 
-/** What a settings action says went wrong. */
 export function settingsMessage(error: AuthError): string {
   switch (error.code) {
     case "already_linked":

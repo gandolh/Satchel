@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Listener = () => void;
 
-/** The page the store writes to, in plain objects: the tests run in Node, with no DOM. */
 function page(stored: string | null, system: "light" | "dark" = "dark") {
   const attributes = new Map<string, string>([
     ["color-scheme", ""],
@@ -24,7 +23,6 @@ function page(stored: string | null, system: "light" | "dark" = "dark") {
     addEventListener: (_type: string, listener: Listener) => listeners.add(listener),
     removeEventListener: (_type: string, listener: Listener) => listeners.delete(listener),
   }));
-  // Reached as `window.matchMedia` by the store, so the stub has to be on window too.
   vi.stubGlobal("window", { matchMedia: (globalThis as { matchMedia: unknown }).matchMedia });
   vi.stubGlobal("document", {
     documentElement: root,
@@ -45,7 +43,6 @@ function page(stored: string | null, system: "light" | "dark" = "dark") {
   };
 }
 
-// The store reads the saved choice when its module loads, so each test loads it fresh, as a page load would.
 async function load() {
   vi.resetModules();
   return import("./theme");

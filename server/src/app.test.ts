@@ -13,12 +13,10 @@ let t: TestApp;
 let cookie: string;
 let reachedHandler = false;
 
-/** Every route is behind the session guard, the test routes below included, so a request carries a session unless it says otherwise. */
 function inject(options: InjectOptions) {
   return t.app.inject({ ...options, headers: { cookie, ...options.headers } });
 }
 
-/** Test-only routes outside `/api`. */
 async function start(options: { captureLogs?: boolean } = {}) {
   t = await startTestApp(options);
   cookie = await t.signIn({ subject: "subject-a", username: "ana" });
@@ -36,7 +34,6 @@ async function start(options: { captureLogs?: boolean } = {}) {
   t.app.get("/test/api-error", () => {
     throw new ApiError("not_found", "No such conversation.");
   });
-  // Through the zod type provider, as the routes declare their schemas.
   t.app.post(
     "/test/schema",
     {
@@ -48,7 +45,6 @@ async function start(options: { captureLogs?: boolean } = {}) {
     (request) => {
       reachedHandler = true;
       const { upTo } = request.body as { upTo: number };
-      // 7 is the bug: a reply its own schema refuses, carrying text the log must not hold.
       return upTo === 7 ? { seenUpTo: "PRIVATE-MESSAGE-TEXT" } : { seenUpTo: upTo };
     },
   );
@@ -195,7 +191,6 @@ describe("logging", () => {
       headers: { cookie, authorization: `Bearer ${bearer}` },
     });
     await t.app.inject({ method: "GET", url: "/test/boom", headers: { cookie, authorization: `Bearer ${bearer}` } });
-    // A Ward-originated session while Ward is down: the guard logs its refusal.
     t.fakeWard.down = true;
     const ward = await t.signInWithWard({ subject: "s", username: "s" });
     await t.app.inject({ method: "GET", url: "/api/me", headers: { cookie: ward.cookie } });
@@ -210,12 +205,10 @@ describe("logging", () => {
 
 describe("what server.ts relies on", () => {
   it("startTestApp keeps the logger off with NODE_ENV unset, and captureLogs turns it on", async () => {
-    // buildApp's logger is on by default; nothing reads NODE_ENV any more.
     const saved = process.env.NODE_ENV;
     delete process.env.NODE_ENV;
     try {
       t = await startTestApp();
-      // A logger that is on has a level; Fastify's stand-in for `logger: false` has none.
       expect(t.app.log.level).toBeUndefined();
       await t.close();
       t = await startTestApp({ captureLogs: true });
@@ -228,7 +221,6 @@ describe("what server.ts relies on", () => {
   it("closing the app closes the database it was given, and only that one", async () => {
     t = await startTestApp();
     await t.app.close();
-    // startTestApp doesn't hand its database over: it closes it itself.
     expect(t.db.open).toBe(true);
 
     const db = openDb(":memory:");
@@ -261,12 +253,10 @@ describe("every route in the contract sits behind the right door", () => {
       checked += 1;
 
       if (route.auth === "ward") {
-        // The plugin's own answer: `{ error: "unauthorized" }`, not Satchel's error shape.
         const res = await t.app.inject({ method: route.method, url });
         expect(res.statusCode).toBe(401);
         expect(res.json()).toMatchObject({ error: "unauthorized" });
       } else if (route.auth === "claude") {
-        // A Claude route is not behind the session guard: a session cookie neither opens it nor is asked about.
         const before = t.fakeWard.requests.length;
         const res = await t.app.inject({ method: route.method, url, headers: { cookie } });
         expectError(res, 401, "unauthorized");
@@ -276,7 +266,6 @@ describe("every route in the contract sits behind the right door", () => {
       }
     }
 
-    // At least /api/health and /api/me; the conversation and Claude routes add the rest.
     expect(checked).toBeGreaterThanOrEqual(2);
   });
 });

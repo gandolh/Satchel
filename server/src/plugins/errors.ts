@@ -6,20 +6,12 @@ import { z } from "zod";
 import { ApiError } from "../lib/api-error.js";
 import { ClientIdConflict } from "../db/store.js";
 
-/**
- * Every error a route sends is the shared shape `{ error: { code, message } }`.
- * A route either throws `ApiError` or calls `sendError`; anything else that is
- * thrown goes through the error handler below.
- */
-
-/** Answer with a shared error. Returns the reply, so a hook can `return sendError(...)`. */
 export function sendError(reply: FastifyReply, code: ErrorCode, message: string): FastifyReply {
   return reply.code(ERROR_STATUS[code]).send(apiError(code, message));
 }
 
 const INTERNAL_MESSAGE = "Something went wrong on the server.";
 
-/** The shared code for a 4xx Fastify raised itself (bad JSON, body too large, wrong content type). */
 function codeForClientStatus(status: number): ErrorCode {
   if (status === 401) return "unauthorized";
   if (status === 403) return "forbidden";
@@ -32,25 +24,6 @@ function statusOf(error: unknown): number | undefined {
   return typeof status === "number" ? status : undefined;
 }
 
-/**
- * The error handler and the 404 handler. Wrapped in fastify-plugin, so they are
- * set on the root and every route inherits them.
- *
- * - `ApiError` → its code.
- * - A request that fails its route schema → 400 `invalid_request` with the
- *   first issue's message, never the value. The handler never runs.
- * - A zod error thrown in a handler (a `parse` that is not a route's input) →
- *   the same. `z.core.$ZodError`'s `instanceof` checks traits, so it also
- *   matches errors from `@satchel/shared`'s own zod copy.
- * - `ClientIdConflict` → 409 `client_id_conflict`.
- * - A reply that doesn't match its response schema → 500 `internal`: a bug in
- *   the server, never the client's fault. Logged with the route and the
- *   failing fields' paths, never their values, which can be message text.
- * - A 4xx Fastify raised (bad JSON, a body over the limit, an unsupported
- *   content type) → the matching code, keeping Fastify's status (413, 415).
- * - Anything else, `NotAMember` included → 500 `internal`. Logged; the
- *   message never carries the details.
- */
 const errorHandling: FastifyPluginAsync = async (app) => {
   app.setErrorHandler((error: unknown, request, reply) => {
     if (error instanceof ApiError) return sendError(reply, error.code, error.message);

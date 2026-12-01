@@ -30,7 +30,6 @@ import {
 const at = "2026-10-09T08:12:00.000Z";
 const clientId = "6f1c9d2e-8a4b-4c3d-9e2f-1a2b3c4d5e6f";
 const message = { seq: 41, conversationId: "c1", sender: "owner", clientId, text: "idea", sentAt: at };
-// Shaped like a browser's PushSubscription.toJSON(); not a real subscription.
 const pushEndpoint = "https://fcm.googleapis.com/fcm/send/not-a-real-endpoint";
 const pushKeys = { p256dh: `B${"A".repeat(86)}`, auth: "A".repeat(22) };
 const inbox = {
@@ -355,7 +354,6 @@ describe("what Claude and Settings never see", () => {
     expect(claudeUnreadMessageSchema.safeParse({ ...view, sender: "owner" }).success).toBe(false);
     expect(claudeUnreadMessageSchema.safeParse({ ...view, clientId }).success).toBe(false);
     expect(routes.claudeUnread.response.safeParse({ seenUpTo: 0, messages: [message] }).success).toBe(false);
-    // Claude's own reply comes back the same way, and history flags Claude's messages without naming senders.
     expect(claudeReplyResponseSchema.safeParse({ message: view }).success).toBe(true);
     expect(claudeReplyResponseSchema.safeParse({ message }).success).toBe(false);
     const history = { ...view, seen: true, fromClaude: true };

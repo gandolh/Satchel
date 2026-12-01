@@ -8,27 +8,12 @@ export interface PushLog {
   warn(details: object, message: string): void;
 }
 
-/**
- * Web Push for stored messages. Routes call `messageStored` after
- * the store call succeeded, the same place they publish live events.
- */
 export interface PushNotifier {
-  /** The VAPID public key browsers subscribe with. Null when push is off. */
   readonly publicKey: string | null;
-  /**
-   * A message was stored, not a repeated client ID. Pushes it to every
-   * device of every member except the sender, Claude and any account that
-   * lost its Satchel grant, starting on the next turn of the event loop,
-   * after the route has handed Fastify its reply. Never throws and never
-   * waits: a push that fails is logged, and a 404 or 410 from the push
-   * service deletes that subscription. Nothing is retried.
-   */
   messageStored(message: Message): void;
-  /** Resolves once every push started so far has finished. For shutdown and tests. */
   whenIdle(): Promise<void>;
 }
 
-/** Push turned off: no key to hand out, nothing sent. */
 export const pushOff: PushNotifier = {
   publicKey: null,
   messageStored() {},
@@ -42,7 +27,6 @@ export interface PushNotifierDeps {
   log: PushLog;
 }
 
-/** A push service's answer that means the subscription is gone for good. */
 const GONE: ReadonlySet<number> = new Set([404, 410]);
 
 function statusOf(error: unknown): number | undefined {
@@ -54,7 +38,6 @@ function reasonOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** Only the push service's host is logged: the full endpoint addresses one device. */
 function pushServiceOf(endpoint: string): string {
   return URL.canParse(endpoint) ? new URL(endpoint).host : "unknown";
 }
@@ -82,9 +65,6 @@ export function createPushNotifier({ store, publicKey, send, log }: PushNotifier
   async function notify(message: Message): Promise<void> {
     const conversation = store.getConversation(message.conversationId, message.sender);
     if (conversation === null) return;
-    // An account that lost its grant gets nothing, whatever subscriptions it
-    // still has. The guard deletes them when it marks the account; this is
-    // the second lock.
     const recipients = pushRecipients(conversation, message.sender).filter((subject) => store.isAccountActive(subject));
     if (recipients.length === 0) return;
     const payload = JSON.stringify(pushPayloadFor(conversation, message));

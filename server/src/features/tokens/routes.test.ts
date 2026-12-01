@@ -56,7 +56,6 @@ function useToken(token: string) {
 function expectError(res: { statusCode: number; json(): unknown }, status: number, code: string) {
   expect(res.statusCode).toBe(status);
   const body = res.json() as { error: unknown };
-  // The session guard (the vendored plugin) answers `{ error: "unauthorized" }`, not Satchel's shape.
   if (typeof body.error === "string") expect(body.error).toBe(code);
   else expect(errorResponseSchema.parse(body).error.code).toBe(code);
 }
@@ -226,8 +225,6 @@ describe("owner-only", () => {
   });
 
   it("a malformed token id is a 400 for a friend too: the route's schema runs before the owner check", async () => {
-    // An empty id matches the route and fails `claudeTokenParamsSchema`. It was a 403 when the handler checked
-    // the owner first and parsed after.
     expectError(await revoke(friend, ""), 400, "invalid_request");
     expectError(await revoke(cookieA, ""), 400, "invalid_request");
   });

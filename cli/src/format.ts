@@ -1,11 +1,9 @@
-/** `YYYY-MM-DD HH:MM` in the machine's local time zone. */
 export function stamp(iso: string): string {
   const d = new Date(iso);
   const p = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-/** One block: `#seq  time[ (seen)]  first line`, continuation lines indented under the text. */
 export function block(seq: number, sentAt: string, text: string, state?: string): string {
   const head = `#${seq}  ${stamp(sentAt)}${state ? ` (${state})` : ""}  `;
   const [first = "", ...rest] = text.split(/\r?\n/);
@@ -26,7 +24,6 @@ export function renderUnread(seenUpTo: number, messages: { seq: number; sentAt: 
   ].join("\n");
 }
 
-/** Claude's own messages say so instead of seen or unread, which only mean something for the owner's. */
 export const CLAUDE_REPLY_STATE = "Claude's reply";
 
 export function renderHistory(
@@ -42,7 +39,6 @@ export function renderHistory(
   ].join("\n");
 }
 
-/** The text `satchel reply <n>` posts: messages have no reply field, so the number goes in front. */
 export function replyText(n: number, text: string): string {
   return `Re #${n}: ${text}`;
 }

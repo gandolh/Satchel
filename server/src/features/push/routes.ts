@@ -5,23 +5,11 @@ import { ApiError } from "../../lib/api-error.js";
 import { signedIn } from "../../plugins/auth/guard.js";
 import type { PushNotifier } from "./notifier.js";
 
-/** What the push routes take from the app's `RouteDeps`. */
 export interface PushRoutesOptions {
   store: Store;
   push: PushNotifier;
 }
 
-/**
- * The push routes under `/api/push`. Behind the session guard, for
- * owner and friends alike; the POST and DELETE pass its cross-site write
- * check like every other write.
- *
- * With push off (no VAPID keys) there is no key to hand out and nothing to
- * subscribe to, so `GET /api/push/key` and `POST /api/push/subscriptions` are
- * 404. A malformed subscription is a 400 first: the route's schema runs before
- * the handler. Deleting still works, so a browser can always clean up after
- * itself.
- */
 export const pushRoutes: FastifyPluginAsyncZod<PushRoutesOptions> = async (app, { store, push }) => {
   const pushOff = () => new ApiError("not_found", "Push notifications are off on this server.");
 
@@ -31,7 +19,6 @@ export const pushRoutes: FastifyPluginAsyncZod<PushRoutesOptions> = async (app, 
     return { publicKey: push.publicKey };
   });
 
-  // 201 for a new endpoint, 200 for one already stored (now the caller's, with the new keys).
   app.post(
     routes.savePushSubscription.path,
     {
@@ -50,7 +37,6 @@ export const pushRoutes: FastifyPluginAsyncZod<PushRoutesOptions> = async (app, 
     },
   );
 
-  // Only the caller's own. Someone else's endpoint, or one already gone, is still a 200.
   app.delete(
     routes.deletePushSubscription.path,
     {

@@ -68,7 +68,6 @@ describe("sharedFields", () => {
   });
 });
 
-/** A sessionStorage stand-in. */
 function memoryStorage(options: { throws?: boolean } = {}) {
   const items = new Map<string, string>();
   return {
@@ -102,7 +101,6 @@ describe("createShareStash", () => {
   it("finds a share kept before the page left for Ward and came back", () => {
     const storage = memoryStorage();
     createShareStash(storage).put("from before sign-in");
-    // A fresh page load: a new stash over the same tab's storage.
     const after = createShareStash(storage);
     expect(after.take()).toBe("from before sign-in");
     expect(after.take()).toBeNull();
@@ -179,7 +177,6 @@ describe("the composer draft", () => {
     offerDraft("inbox", "hello");
     expect(draftFor("other")).toBeUndefined();
     expect(draftFor("inbox")).toBe("hello");
-    // Reading doesn't take it (a StrictMode double render reads twice).
     expect(draftFor("inbox")).toBe("hello");
     clearDraft("other");
     expect(draftFor("inbox")).toBe("hello");

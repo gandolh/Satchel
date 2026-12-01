@@ -20,13 +20,6 @@ import {
 } from "./live";
 import { initialThreadState, threadReducer, type ThreadState } from "./thread/model";
 
-/**
- * The live client's state machine, with a fake socket and fake timers. The
- * React hooks around it are thin (`useSyncExternalStore`, effects) and there
- * is no DOM in these tests, so the screens' wiring is checked through what the
- * hooks read: `connected()` is what turns their polling off and on.
- */
-
 class FakeSocket implements LiveSocketLike {
   onopen: LiveSocketLike["onopen"] = null;
   onmessage: LiveSocketLike["onmessage"] = null;
@@ -46,7 +39,6 @@ class FakeSocket implements LiveSocketLike {
   send(event: unknown): void {
     this.onmessage?.({ data: typeof event === "string" ? event : JSON.stringify(event) } as MessageEvent);
   }
-  /** The server (or the network) closed it. */
   drop(code = 1006): void {
     this.onclose?.({ code } as CloseEvent);
   }
@@ -93,7 +85,6 @@ function deferred<T = void>() {
   return { promise, resolve, reject };
 }
 
-/** Let promise callbacks run without moving the fake clock. */
 const settle = () => vi.advanceTimersByTimeAsync(0);
 
 let sockets: FakeSocket[];
@@ -141,7 +132,6 @@ afterEach(() => {
 
 describe("catching up", () => {
   it("after a reconnect, missed messages are applied once, then the events that arrived meanwhile", async () => {
-    // The server's messages, and a thread that catches up from its cursor.
     const server: Message[] = [message(1), message(2)];
     let state: ThreadState = initialThreadState;
     let gate: ReturnType<typeof deferred<void>> | null = null;
@@ -166,15 +156,12 @@ describe("catching up", () => {
     latest().send(messageEvent(3));
     expect(state.messages.map((m) => m.seq)).toEqual([1, 2, 3]);
 
-    // The socket drops; 4 and 5 arrive while it's down.
     latest().drop();
     expect(client.connected()).toBe(false);
     server.push(message(4), message(5));
     await vi.advanceTimersByTimeAsync(RECONNECT_MIN_MS);
     expect(sockets).toHaveLength(2);
 
-    // Open again. While the catch-up is in flight, 6 is stored and its event
-    // arrives; it waits for the catch-up, whose answer has it too.
     gate = deferred();
     latest().open();
     await settle();
@@ -249,7 +236,6 @@ describe("polling turns off while live and back on when the socket is down", () 
     latest().open();
     await settle();
 
-    // A screen polls exactly while the last value is true.
     expect(polling.filter((value, i) => i === 0 || value !== polling[i - 1])).toEqual([true, false, true, false]);
     expect(polling.at(-1)).toBe(false);
   });
@@ -308,7 +294,6 @@ describe("reconnecting", () => {
     latest().open();
     await settle();
     latest().drop(LIVE_CLOSE_SESSION_EXPIRED);
-    // What the login page taking over does.
     client.stop();
     expect(client.status()).toBe("off");
     await vi.advanceTimersByTimeAsync(RECONNECT_MAX_MS * 2);

@@ -11,20 +11,12 @@ import { listTime } from "./time";
 
 export interface ChatRowProps {
   conversation: ConversationSummary;
-  /** My Ward subject. */
   me: string;
-  /** The open conversation, beside the list on a wide screen. */
   selected: boolean;
 }
 
-/** The last message under a name: one line, cut with an ellipsis. */
 const previewText = "min-w-0 overflow-hidden text-ellipsis whitespace-nowrap";
 
-/**
- * Avatar, name, time; then the last message and either an unread badge or, when mine, its tick. The open chat is the
- * strongest row (the control tone, a surface avatar, a bold name and a clay bar); the pinned Ideas inbox keeps its green
- * wash.
- */
 export function ChatRow({ conversation, me, selected }: ChatRowProps) {
   const inbox = conversation.kind === "inbox";
   const title = conversationTitle(conversation, me);

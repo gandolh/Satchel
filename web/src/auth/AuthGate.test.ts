@@ -7,11 +7,6 @@ import { LoginView, type LoginViewProps } from "./LoginPage";
 import { loginMessage, sessionReasonMessage, settingsMessage, wardSignInMessage } from "./messages";
 import { checkSession } from "./session";
 
-/**
- * The gate without a browser: the account probe, the screens it shows, and the
- * login page's words. The session state itself is the vendored hooks'.
- */
-
 function renderGate(state: Parameters<typeof GateScreen>[0]["state"]): string {
   return renderToStaticMarkup(createElement(GateScreen, { state, onRetry: () => {} }));
 }
@@ -101,7 +96,6 @@ describe("LoginView", () => {
       "Ward is unreachable right now. Sign in with your password.",
     );
     expect(renderLogin({ reason: "ward_session_ended" })).toContain("Your Ward session ended. Sign in again.");
-    // A plain sign-out says nothing.
     expect(renderLogin({})).not.toContain('role="status"');
   });
 

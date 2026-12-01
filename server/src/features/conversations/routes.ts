@@ -6,43 +6,18 @@ import { signedIn } from "../../plugins/auth/guard.js";
 import type { LivePublisher } from "../live/index.js";
 import type { PushNotifier } from "../push/index.js";
 
-/** What the conversation routes take from the app's `RouteDeps`. */
 export interface ConversationRoutesOptions {
   store: Store;
   live: LivePublisher;
   push: PushNotifier;
 }
 
-/**
- * The conversation routes. Behind the session guard. A
- * conversation the caller is not a member of is a 404, the same as one that
- * does not exist.
- *
- * `GET /api/people` and `POST /api/conversations` are for everyone with a
- * Satchel grant, owner and friends alike. Creating never makes an inbox: the
- * body's `kind` is `direct` or `group` only, and Claude is never an account,
- * so no friend conversation has Claude as a member.
- *
- * Live events go out after the store call succeeded and only when
- * something changed: a stored message (not a repeated client ID), a marker
- * that moved, a conversation that was created (not an existing direct one).
- * A stored message also goes out as Web Push to the other members'
- * devices, after the reply; a push failure never touches the response.
- *
- * Each route declares the contract's schemas, so a request that fails one is a
- * 400 before the handler runs, and a reply carries only the fields its schema
- * names.
- */
 export const conversationRoutes: FastifyPluginAsyncZod<ConversationRoutesOptions> = async (
   app,
   { store, live, push },
 ) => {
   const notFound = () => new ApiError("not_found", "No such conversation");
 
-  /**
-   * Runs a store call that names other subjects. One with no account, or one
-   * whose account lost its Satchel grant, is a 400.
-   */
   function withKnownPeople<T>(create: () => T): T {
     try {
       return create();
@@ -71,7 +46,6 @@ export const conversationRoutes: FastifyPluginAsyncZod<ConversationRoutesOptions
     return { people: store.listPeople(subject) };
   });
 
-  // Direct: 201 when made, 200 when the pair already had one. Group: 201.
   app.post(
     routes.createConversation.path,
     {

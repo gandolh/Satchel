@@ -1,6 +1,5 @@
 import { cn } from "../lib/cn";
 
-/** The brand mark: an "S" on the clay, 56 px on the gate and in the empty pane; the rail sets it to 40. */
 export function Mark({ className }: { className?: string }) {
   return (
     <span

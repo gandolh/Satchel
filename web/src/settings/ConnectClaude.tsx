@@ -9,7 +9,6 @@ import { cn } from "../lib/cn";
 
 const dayMonth = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
 
-/** "9 Oct 21:40", local time. */
 function dateTime(iso: string): string {
   const date = new Date(iso);
   return `${dayMonth.format(date)} ${clockTime(date)}`;
@@ -17,7 +16,6 @@ function dateTime(iso: string): string {
 
 const TOKEN_FILE = "~/.config/satchel/env";
 
-/** What the panel needs; the token string lives only here and goes when the panel closes. */
 interface Shown {
   id: string;
   token: string;
@@ -27,16 +25,11 @@ function message(error: unknown): string {
   return error instanceof ApiError ? error.message : "Couldn't reach Satchel. Try again.";
 }
 
-/**
- * Settings, Connect Claude. Only the owner has an Ideas inbox (`inboxId`) and
- * may make tokens; for a friend the card isn't there at all.
- */
 export function ConnectClaude() {
   const { inboxId } = useMe();
   return inboxId === null ? null : <ConnectClaudeCard />;
 }
 
-/** Create, list and revoke the token the `satchel` CLI uses. */
 function ConnectClaudeCard() {
   const [tokens, setTokens] = useState<ClaudeTokenSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);

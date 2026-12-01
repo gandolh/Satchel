@@ -8,17 +8,12 @@ interface RadioOption<Value extends string> {
 }
 
 export interface RadioGroupProps<Value extends string> {
-  /** The group's name for screen readers, shown above the choices. */
   label: string;
   options: readonly RadioOption<Value>[];
   value: Value;
   onValueChange: (value: Value) => void;
 }
 
-/**
- * One choice from a few, as radios with dots. Tab enters the group, and the arrow keys move and choose (base-ui
- * rule 16): for a setting kept on the device, never one that saves to the server.
- */
 export function RadioGroup<Value extends string>({ label, options, value, onValueChange }: RadioGroupProps<Value>) {
   const labelId = useId();
   return (

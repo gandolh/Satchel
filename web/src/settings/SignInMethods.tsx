@@ -14,17 +14,6 @@ import { Button } from "../components/ui/Button";
 import { Card } from "../layout/Card";
 import { errorLine, field, fieldInput, fieldLabel } from "../layout/looks";
 
-/**
- * Settings: how this account signs in. A local password (set one, or change
- * it) and the Ward account (link it, unlink it). The hooks render nothing; the
- * words are Satchel's (`auth/messages.ts`).
- *
- * - A user created by a first Ward sign-in has no password yet. Setting one
- *   works within ten minutes of that sign-in; after that Ward asks for its own
- *   password again (`reauthenticate`) and brings the person back.
- * - Unlinking Ward is refused until there is a local password, so nobody locks
- *   themselves out. A session that began with Ward ends with the unlink.
- */
 export function SignInMethods() {
   const session = useSession();
   const titleId = useId();
@@ -60,7 +49,6 @@ function PasswordField({
   value: string;
   onChange: (value: string) => void;
   autoComplete: "current-password" | "new-password";
-  /** A refusal (any new object) puts the focus back in the field. */
   focusOn?: unknown;
 }) {
   const id = useId();
@@ -86,7 +74,6 @@ function PasswordField({
   );
 }
 
-/** A user with a password: change it. */
 function ChangePassword() {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -123,7 +110,6 @@ function ChangePassword() {
   );
 }
 
-/** A user who only ever signed in with Ward: set a first password. */
 function SetPassword() {
   const [next, setNext] = useState("");
   const { setPassword, reauthenticate, reauthenticated, pending, error, reset } = useSetLocalPassword();
@@ -162,7 +148,6 @@ function SetPassword() {
   );
 }
 
-/** A user changes their own username. Past messages show the new name too: they hang on the account, not the name. */
 function ChangeUsername({ username }: { username: string }) {
   const [next, setNext] = useState(username);
   const id = useId();
@@ -210,7 +195,6 @@ function ChangeUsername({ username }: { username: string }) {
   );
 }
 
-/** Link or unlink the Ward account (each asks for the password again), and sign out of Ward too when this session began there. */
 function WardAccount({ linked, hasPassword, fromWard }: { linked: boolean; hasPassword: boolean; fromWard: boolean }) {
   const link = useWardLink();
   const unlink = useWardUnlink();

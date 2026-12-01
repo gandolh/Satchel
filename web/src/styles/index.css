@@ -1,9 +1,5 @@
-/* Satchel's one stylesheet (base-ui rule 5). The layer order comes first: the first @layer statement fixes the order
-   for the whole page. */
 @layer theme, base, vendor, components, utilities;
 
-/* The self-hosted fonts hold @font-face only, so they sit in the vendor layer, above Tailwind's reset and below the
-   app's own rules. They are local files: the build keeps them where they are written. */
 @import "@fontsource/rethink-sans/latin-400.css" layer(vendor);
 @import "@fontsource/rethink-sans/latin-600.css" layer(vendor);
 @import "@fontsource/rethink-sans/latin-700.css" layer(vendor);
@@ -14,13 +10,8 @@
 
 @import "tailwindcss";
 
-/* The old stylesheets, until each is moved to utilities on its components. They sit below utilities, so a leftover
-   rule never beats a class (migration step 2). */
-
-/* Tailwind scans every file under the web root for class names; the vendored Ward client isn't the app's. */
 @source not "../../vendor";
 
-/* dark: follows the theme switch (base-ui rule 14), never the system alone. */
 @custom-variant dark {
   &:where([data-theme="dark"], [data-theme="dark"] *) {
     @slot;
@@ -32,17 +23,7 @@
   }
 }
 
-/* Satchel keeps its own token names through the redesign ("Clay on graphite", 2026-11-13); a name says a role, never a
-   value.
-   Colours: --color-bg, surface, sunk, control, control-hover, row-hover, line, outline, ink, ink-2, muted, accent,
-   accent-press, accent-ink, accent-soft, on-accent-soft, sent, on-sent, on-sent-meta, bubble-in, ok, on-ok, ok-soft,
-   on-ok-soft, bad, rail, on-rail, rail-current, on-rail-current, focus, focus-rail, and two mixes (row-pinned-hover,
-   row-pinned-current).
-   Fonts: --font-title, body, mono. Radii: --radius-sm, md, bubble, pill. Shadow: --shadow-float.
-   Sizes: --width-list, --height-bar, --breakpoint-wide, and the type scale below.
-   Spacing is Tailwind's own, 0.25rem a step, which is 4 px. */
 @theme {
-  /* Tailwind's own scales are cleared, so a stray bg-red-500 or text-sm produces nothing. */
   --color-*: initial;
   --text-*: initial;
   --leading-*: initial;
@@ -54,73 +35,56 @@
   --blur-*: initial;
   --ease-*: initial;
 
-  /* Both themes in one value: light-dark() takes the first for a light page and the second for a dark one, and
-     color-scheme on <html> (the base layer below) picks. */
-
-  /* Graphite neutrals. */
-  --color-bg: light-dark(#f0f3f6, #101419); /* the thread, the forms' page */
-  --color-surface: light-dark(#fcfeff, #1f2329); /* the chat list, the bars, the composer, cards */
-  --color-sunk: light-dark(#eaedf2, #151a1f); /* input fill */
-  --color-control: light-dark(#e1e5ea, #2e333a); /* secondary buttons, avatars, day pills */
+  --color-bg: light-dark(#f0f3f6, #101419);
+  --color-surface: light-dark(#fcfeff, #1f2329);
+  --color-sunk: light-dark(#eaedf2, #151a1f);
+  --color-control: light-dark(#e1e5ea, #2e333a);
   --color-control-hover: light-dark(#d5d9df, #3a3f46);
-  --color-row-hover: light-dark(#f2f5f8, #262b31); /* a chat row under the pointer */
-  --color-line: light-dark(#dbdee3, #363b41); /* dividers, bar edges, bubble edges */
-  --color-outline: light-dark(#70757c, #81878d); /* edges that must be seen: fields, checkboxes, the switch */
-  --color-ink: light-dark(#181b1f, #e6eaee); /* names and message text */
-  --color-ink-2: light-dark(#3f4348, #c4c8cc); /* previews, secondary text */
-  --color-muted: light-dark(#5c6167, #a0a5ab); /* times, hints, day pills, tab labels */
+  --color-row-hover: light-dark(#f2f5f8, #262b31);
+  --color-line: light-dark(#dbdee3, #363b41);
+  --color-outline: light-dark(#70757c, #81878d);
+  --color-ink: light-dark(#181b1f, #e6eaee);
+  --color-ink-2: light-dark(#3f4348, #c4c8cc);
+  --color-muted: light-dark(#5c6167, #a0a5ab);
 
-  /* Clay: the one colour that means act. */
-  --color-accent: light-dark(#9e4502, #eb9c6a); /* Send, badges, links, unread times */
+  --color-accent: light-dark(#9e4502, #eb9c6a);
   --color-accent-press: light-dark(#823600, #fcb58b);
-  --color-accent-ink: light-dark(#fffdfc, #1e130e); /* text on accent */
-  --color-accent-soft: light-dark(#f9e3d6, #412a1e); /* the current tab, a picked person, an empty Send */
-  --color-on-accent-soft: light-dark(#6b2e04, #f9cdb4); /* text on the wash */
+  --color-accent-ink: light-dark(#fffdfc, #1e130e);
+  --color-accent-soft: light-dark(#f9e3d6, #412a1e);
+  --color-on-accent-soft: light-dark(#6b2e04, #f9cdb4);
 
-  /* Bubbles. */
-  --color-sent: light-dark(#9e4502, #7b3c17); /* my bubbles */
+  --color-sent: light-dark(#9e4502, #7b3c17);
   --color-on-sent: light-dark(#fffdfc, #f8f2ef);
-  --color-on-sent-meta: light-dark(#fce8df, #eddad0); /* time and ticks on my bubble */
-  --color-bubble-in: light-dark(#fcfeff, #282d34); /* other people's bubbles */
+  --color-on-sent-meta: light-dark(#fce8df, #eddad0);
+  --color-bubble-in: light-dark(#fcfeff, #282d34);
 
-  /* Green belongs only to Claude's Ideas inbox. */
-  --color-ok: light-dark(#176e4a, #66c093); /* Claude's avatar */
-  --color-on-ok: light-dark(#fcfefd, #0b1a12); /* the letter on Claude's avatar */
-  --color-ok-soft: light-dark(#def5e8, #192e23); /* the pinned Ideas inbox row */
-  --color-on-ok-soft: light-dark(#034a2e, #a9e0c1); /* the Ideas inbox name on its wash */
-  --color-bad: light-dark(#b02b27, #f98f87); /* not-sent state, Sign out */
+  --color-ok: light-dark(#176e4a, #66c093);
+  --color-on-ok: light-dark(#fcfefd, #0b1a12);
+  --color-ok-soft: light-dark(#def5e8, #192e23);
+  --color-on-ok-soft: light-dark(#034a2e, #a9e0c1);
+  --color-bad: light-dark(#b02b27, #f98f87);
 
-  /* The wide screen's side rail: the control tone in light, the ground in dark. */
   --color-rail: light-dark(#e1e5ea, #101419);
   --color-on-rail: light-dark(#3f4348, #b2b8bf);
-  --color-rail-current: light-dark(#fcfeff, #31363d); /* the current place, a pill */
+  --color-rail-current: light-dark(#fcfeff, #31363d);
   --color-on-rail-current: light-dark(#181b1f, #eff2f6);
-  --color-focus: light-dark(#1654a9, #77b5fb); /* every focus ring */
-  --color-focus-rail: light-dark(#1654a9, #77b5fb); /* the ring on the rail */
+  --color-focus: light-dark(#1654a9, #77b5fb);
+  --color-focus-rail: light-dark(#1654a9, #77b5fb);
 
-  /* Mixes of the tokens above. They stay srgb, as they were: Tailwind's /60 opacity suffix compiles to oklab. */
   --color-row-pinned-hover: color-mix(in srgb, var(--color-ok-soft) 80%, var(--color-ok) 6%);
   --color-row-pinned-current: color-mix(in srgb, var(--color-ok-soft) 70%, var(--color-ok) 12%);
 
-  /* Elevation: light a soft shadow and a hairline; dark a hairline alone (the surface is lifted instead). */
   --shadow-float: 0 8px 24px light-dark(rgb(20 28 40 / 0.14), transparent), 0 0 0 1px var(--color-line);
 
-  /* One face, Rethink Sans, for everything but code. */
   --font-title: "Rethink Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-body: "Rethink Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 
-  /* Radii: tight 6, control 10, bubble 18, full. */
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-bubble: 18px;
   --radius-pill: 999px;
 
-  /* The type scale, in rem against the browser's 16 px. Each size carries its own line height, and a weight where
-     one belongs.
-       small 12/16 (times, ticks, day pills, tab labels), compact 14/20 (previews, helper and error text, buttons),
-       body 16/24 (messages; the page), input 16/24 (fields, names), heading 20/28 at 700 (screen titles),
-       hero 28 (the large brand mark). */
   --text-small: 0.75rem;
   --text-small--line-height: 1rem;
   --text-compact: 0.875rem;
@@ -134,18 +98,13 @@
   --text-heading--font-weight: 700;
   --text-hero: 1.75rem;
 
-  --width-list: 340px; /* the chat list column from 900 px up, beside the 72 px rail */
+  --width-list: 340px;
   --height-bar: 56px;
 
-  /* The phone and the wide layout meet here: wide: is min-width 900px, and polling.ts's WIDE_QUERY says the same. */
   --breakpoint-wide: 900px;
 }
 
 @layer base {
-  /* Light on a first visit; the theme switch sets data-theme on <html> (base-ui rule 14), and System lets the
-     operating system pick, live. color-scheme is what light-dark() in the tokens reads, and lightningcss turns
-     light-dark() into variables that follow a color-scheme set in this same stylesheet, so it is never set from
-     JavaScript or another sheet. */
   :root {
     color-scheme: light;
   }
@@ -162,8 +121,6 @@
     height: 100%;
   }
 
-  /* The app's 16 px and its line height live on body, so html keeps the reader's own size and rem utilities
-     measure from it (Q44). */
   body {
     background-color: var(--color-bg);
     color: var(--color-ink);
@@ -182,7 +139,6 @@
     font-weight: 600;
   }
 
-  /* Preflight takes a link's colour and underline away; the page leaned on the browser's. */
   a {
     color: var(--color-accent);
     text-underline-offset: 2px;
@@ -192,7 +148,6 @@
     cursor: pointer;
   }
 
-  /* Tailwind 4's preflight leaves buttons on the default cursor; the page showed a pointer on every enabled one. */
   button:disabled {
     cursor: default;
   }
@@ -202,7 +157,6 @@
     outline-offset: 2px;
   }
 
-  /* The one rule that keeps !important: it has to beat the transition and animation utilities (base-ui rule 7). */
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,

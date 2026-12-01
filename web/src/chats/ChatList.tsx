@@ -12,19 +12,12 @@ import { cn } from "../lib/cn";
 import { NewChatIcon } from "../layout/icons";
 import { iconButton, listNote, screen, screenBody } from "../layout/looks";
 
-/** Why the list couldn't refresh, in plain words. */
 function describe(error: Error): string {
   if (error instanceof Unavailable) return "Satchel can’t reach sign-in right now.";
   if (error instanceof NetworkError) return "You’re offline, or Satchel can’t be reached.";
   return "Satchel couldn’t load your chats.";
 }
 
-/**
- * The chat list. Live events keep it current while the tab's socket is up;
- * while it's down, `GET /api/conversations` every 10 seconds while the page
- * is visible, and at once when it becomes visible again. The Ideas inbox
- * comes first; the server sends it first and the store keeps it there.
- */
 export function ChatList({ selectedId }: { selectedId?: string }) {
   const me = useMe();
   const { conversations, error } = useConversations();

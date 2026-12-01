@@ -8,24 +8,16 @@ import {
   type TickState,
 } from "@satchel/shared";
 
-/**
- * How a conversation is named and previewed. The list and the thread header
- * both read these, so a chat is called the same thing everywhere.
- */
-
-/** The conversation has the real Claude in it, by member id. Never by name: a person can be called "Claude". */
 export function hasClaude(conversation: ConversationSummary): boolean {
   return conversation.members.some((member) => member.id === CLAUDE_MEMBER);
 }
 
-/** The inbox's subtitle, everywhere it has one. */
 export const INBOX_SUBTITLE = "Ideas inbox";
 
 function others(conversation: ConversationSummary, me: string): Member[] {
   return conversation.members.filter((member) => member.id !== me);
 }
 
-/** "Claude" for the Ideas inbox, the title if set, else the other member (direct) or members (group). */
 export function conversationTitle(conversation: ConversationSummary, me: string): string {
   if (conversation.kind === "inbox") return CLAUDE_DISPLAY_NAME;
   if (conversation.title) return conversation.title;
@@ -34,7 +26,6 @@ export function conversationTitle(conversation: ConversationSummary, me: string)
   return names.join(", ") || "Group";
 }
 
-/** The thread header's one line: "Ideas inbox", a group's members ("You, Maria, Andrei"), or nothing. */
 export function conversationSubtitle(conversation: ConversationSummary, me: string): string {
   if (conversation.kind === "inbox") return INBOX_SUBTITLE;
   if (conversation.kind === "group") {
@@ -44,15 +35,11 @@ export function conversationSubtitle(conversation: ConversationSummary, me: stri
 }
 
 export interface MessagePreview {
-  /** "You", a group member's name, or null (someone else in a direct chat or the inbox). */
   sender: string | null;
-  /** On one line. */
   text: string;
-  /** The tick when my message is last; null otherwise. */
   tick: TickState | null;
 }
 
-/** The list row's second line, from the last message. Null when there is none. */
 export function lastMessagePreview(conversation: ConversationSummary, me: string): MessagePreview | null {
   const message = conversation.lastMessage;
   if (message === null) return null;
@@ -67,7 +54,6 @@ export function lastMessagePreview(conversation: ConversationSummary, me: string
   return { sender, text, tick: null };
 }
 
-/** The Ideas inbox pinned first, then by latest message. Chats with no messages keep the server's order, last. */
 export function sortConversations(conversations: readonly ConversationSummary[]): ConversationSummary[] {
   return [...conversations].sort((a, b) => {
     const aInbox = a.kind === "inbox";
@@ -77,12 +63,6 @@ export function sortConversations(conversations: readonly ConversationSummary[])
   });
 }
 
-// --- Seen markers and live events -----------------------------------------------
-
-/**
- * `members` with `id`'s marker moved to `seenUpTo` at `seenAt`, forward only
- * like the server's. The same array when nothing moves.
- */
 export function withMarker(members: readonly Member[], id: string, seenUpTo: number, seenAt: string): Member[] {
   const index = members.findIndex((member) => member.id === id);
   const current = members[index];
@@ -92,11 +72,6 @@ export function withMarker(members: readonly Member[], id: string, seenUpTo: num
   return next;
 }
 
-/**
- * `base` with each member's marker at least as far as in `other`. Markers
- * only move forward, so of two answers about the same conversation the
- * higher marker is always the true one, whichever answer is older.
- */
 export function withNewerMarkers(base: ConversationSummary, other: ConversationSummary): ConversationSummary {
   let members = base.members;
   for (const member of other.members) {
@@ -106,25 +81,10 @@ export function withNewerMarkers(base: ConversationSummary, other: ConversationS
 }
 
 export interface LiveListUpdate {
-  /** The list after the event; the same array when the event changed nothing. */
   conversations: ConversationSummary[];
-  /** The event can't be applied from what the list holds: refetch it. */
   stale: boolean;
 }
 
-/**
- * The chat list after a live event, as `me` sees it.
- *
- * - `message`: the conversation's last message, and the sender's marker
- *   (sending marks seen). My unread count goes up by one for someone else's
- *   message and to zero for mine. A message the list already covers changes
- *   nothing.
- * - `seen`: the member's marker, forward only. Mine reaching the last
- *   message clears my unread count; short of it, only a refetch knows.
- * - `conversation`: added, or replaced by the newer summary.
- *
- * A conversation the list doesn't have is `stale`.
- */
 export function applyLiveEvent(conversations: ConversationSummary[], event: LiveEvent, me: string): LiveListUpdate {
   if (event.type === "conversation") {
     const others = conversations.filter((conversation) => conversation.id !== event.conversation.id);

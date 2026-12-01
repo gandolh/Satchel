@@ -63,7 +63,6 @@ async function run(
   };
   const code = await main(argv, ctx, PACKAGE_ROOT);
   const res = { code, out: out.join("\n"), err: err.join("\n") };
-  // No output of any test may carry a token.
   expect(res.out + res.err).not.toContain(token);
   return res;
 }
@@ -129,7 +128,6 @@ describe("history", () => {
   });
 });
 
-/** The newest row in the inbox, straight from the store. */
 function newest() {
   const rows = t.store.listMessages(inbox, { after: 0, limit: 500 });
   return rows.at(-1);
@@ -219,15 +217,12 @@ describe("config order", () => {
       join(home, ".config", "satchel", "env"),
       `# comment\nSATCHEL_URL="${url}"\nexport SATCHEL_TOKEN='${token}'\n`,
     );
-    // File only.
     expect((await run(["unread"], {})).code).toBe(0);
-    // Env beats file: a dead URL in the environment wins over the live one in the file.
     const dead = await run(["unread"], { SATCHEL_URL: "http://127.0.0.1:1" });
     expect(dead.code).toBe(3);
     expect(dead.err).toBe(
       "satchel: Satchel isn't reachable at http://127.0.0.1:1. Tell the owner and carry on without it.",
     );
-    // An env token beats the file's token.
     const bad = await run(["unread"], { SATCHEL_TOKEN: "stl_wrong" });
     expect(bad.code).toBe(2);
   });

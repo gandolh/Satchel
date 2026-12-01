@@ -2,17 +2,14 @@ import type { ReactNode } from "react";
 import { cn } from "../lib/cn";
 import { Mark } from "./Mark";
 
-/** The full-screen centre the signed-out pages share: the mark, a title, and what the page has to say. */
 export function Gate({
   title,
   busy = false,
   className,
   children,
 }: {
-  /** Shown as the page title; without one the heading stays for screen readers only. */
   title?: string;
   busy?: boolean;
-  /** Extra classes for the panel. */
   className?: string;
   children: ReactNode;
 }) {
@@ -30,7 +27,6 @@ export function Gate({
   );
 }
 
-/** A line of text on a gate: loading, a notice, an explanation. */
 export function GateMessage({ children, role }: { children: ReactNode; role?: "alert" | "status" }) {
   return (
     <p className="text-input text-pretty text-muted" role={role}>

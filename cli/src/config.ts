@@ -2,20 +2,16 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { UsageError } from "./errors.js";
 
-/** Satchel's API on its own host since 2026-10-22; it was on the apex before. */
 export const DEFAULT_URL = "https://satchel.gandolh.ro/satchel-api";
 
 export interface Context {
   env: NodeJS.ProcessEnv;
-  /** The user's home directory, for `~/.config/satchel/env`. */
   home: string;
   out: (line: string) => void;
   err: (line: string) => void;
-  /** Everything piped in, for `satchel reply <n>` with no text; undefined when stdin is a terminal or absent. */
   stdin?: () => Promise<string | undefined>;
 }
 
-/** Parse `KEY=value` lines: `#` comments, an optional `export`, optional quotes. */
 export function parseEnvFile(text: string): Record<string, string> {
   const values: Record<string, string> = {};
   for (const line of text.split(/\r?\n/)) {
@@ -38,7 +34,6 @@ function userFile(ctx: Context): Record<string, string> {
 export const NO_TOKEN =
   "No Claude token. Create one in Satchel under Settings → Connect Claude and put it in ~/.config/satchel/env as SATCHEL_TOKEN=…";
 
-/** Address and token, first match wins: the environment, `~/.config/satchel/env`, then (URL only) the default. Never a repo `.env`. */
 export function resolveConfig(ctx: Context): { url: string; token: string } {
   const file = userFile(ctx);
   const pick = (key: string) => ctx.env[key]?.trim() || file[key]?.trim() || undefined;
@@ -51,7 +46,6 @@ export function resolveConfig(ctx: Context): { url: string; token: string } {
 
 const LOOPBACK = new Set(["127.0.0.1", "::1", "[::1]", "localhost"]);
 
-/** The token goes out in a header, so only https (or a loopback host) may carry it. */
 function assertSafeUrl(url: string): void {
   let parsed: URL;
   try {

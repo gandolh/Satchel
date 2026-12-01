@@ -14,21 +14,18 @@ import {
 import { Button } from "../components/ui/Button";
 import { Card } from "../layout/Card";
 
-/** What the card shows. `ready` is the only state with a working switch. */
 export type NotificationsView =
   | { kind: "loading" }
   | { kind: "ios-home-screen" }
   | { kind: "ios-update" }
   | { kind: "unsupported" }
   | { kind: "server-off" }
-  /** Couldn't check (a network error, say); worth another try. */
   | { kind: "check-failed" }
   | { kind: "ready"; on: boolean; permission: NotificationPermission; publicKey: string; ios: boolean };
 
 export const IOS_HOME_SCREEN_MESSAGE =
   "Add Satchel to your Home Screen first (Share → Add to Home Screen), then turn this on there.";
 
-/** How to undo a "Block", where the browser keeps it. */
 export function deniedHelp(ios: boolean): string {
   return ios
     ? "Notifications are blocked for Satchel. Turn them back on in the iPhone's Settings → Notifications → Satchel, then come back here."
@@ -46,15 +43,12 @@ function errorMessage(error: unknown, turningOn: boolean): string {
 export interface NotificationsCardProps {
   view: NotificationsView;
   busy?: boolean;
-  /** A failure to show under the switch. */
   error?: string | null;
-  /** A quieter line, e.g. the permission prompt was dismissed. */
   note?: string | null;
   onToggle?: (on: boolean) => void;
   onRetry?: () => void;
 }
 
-/** The card itself, without the browser: `Notifications` feeds it. */
 export function NotificationsCard({
   view,
   busy = false,
@@ -120,7 +114,6 @@ export function NotificationsCard({
   );
 }
 
-/** Works out the card's state from this device, the browser and the server. */
 async function loadView(): Promise<NotificationsView> {
   const env = readEnvironment();
   const support = pushSupport(env);
@@ -143,19 +136,12 @@ async function loadView(): Promise<NotificationsView> {
     subscription !== null &&
     sameKey(subscription.options.applicationServerKey, base64UrlToBytes(publicKey));
   if (on) {
-    // Save it again: the server binds it to whoever is signed in now (a shared
-    // laptop that switched accounts) and learns it back if it lost it.
     const body = subscriptionBody(subscription.toJSON());
     if (body) savePushSubscription(body).catch(() => undefined);
   }
   return { kind: "ready", on, permission, publicKey, ios: isIos(env) };
 }
 
-/**
- * Settings → Notifications. A switch that asks for permission only
- * when turned on. Turning it on subscribes this browser and saves the
- * subscription on the server; turning it off unsubscribes and deletes it.
- */
 export function Notifications() {
   const [view, setView] = useState<NotificationsView>({ kind: "loading" });
   const [busy, setBusy] = useState(false);
@@ -172,14 +158,12 @@ export function Notifications() {
           if (live) setView(next);
         },
         (e: unknown) => {
-          // A failed re-check leaves a working switch as it was.
           if (live && !(e instanceof SignedOut))
             setView((current) => (current.kind === "ready" ? current : { kind: "check-failed" }));
         },
       );
     };
     check();
-    // Back from the browser's settings (a Block lifted, say): look again.
     const onVisible = () => {
       if (document.visibilityState === "visible") check();
     };
@@ -204,8 +188,6 @@ export function Notifications() {
   }
 
   const turnOn = async () => {
-    // First thing in the click, before any other await: browsers only show
-    // the permission prompt during the user's gesture.
     const asked =
       Notification.permission === "granted" ? Promise.resolve("granted" as const) : Notification.requestPermission();
     setBusy(true);
@@ -230,7 +212,6 @@ export function Notifications() {
       try {
         await savePushSubscription(body);
       } catch (e) {
-        // The server doesn't know it, so nothing would arrive: don't leave it half on.
         await subscription.unsubscribe().catch(() => undefined);
         throw e;
       }
@@ -252,7 +233,6 @@ export function Notifications() {
       if (subscription !== null) {
         const { endpoint } = subscription;
         await subscription.unsubscribe();
-        // Best effort: if this misses, the push service's 410 removes the row later.
         await deletePushSubscription(endpoint).catch(() => undefined);
       }
       setView({ ...view, on: false });

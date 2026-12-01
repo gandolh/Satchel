@@ -11,21 +11,12 @@ import { Card } from "../layout/Card";
 import { safeX, screen, screenBody } from "../layout/looks";
 import { cn } from "../lib/cn";
 
-/**
- * The Connect Claude slot. `./ConnectClaude.tsx` exports `ConnectClaude`
- * (no props; it calls the API client itself), and it appears
- * under the account card with no change here. Until then the glob matches
- * nothing and the slot stays empty. Once the file exists, a plain
- * `import { ConnectClaude } from "./ConnectClaude"` can replace this.
- */
 const slot = import.meta.glob<{ ConnectClaude?: ComponentType }>("./ConnectClaude.tsx", { eager: true });
 const ConnectClaude = Object.values(slot)[0]?.ConnectClaude;
 
-/** Settings: who is signed in, Sign out, how this account signs in, Notifications, and Connect Claude (the owner only). */
 export function Settings() {
   const me = useMe();
   const session = useSession();
-  // The session carries the name a rename just set; `me` was read before it.
   const name = session.status === "signed_in" ? session.user.username : me.displayName;
   return (
     <section className={screen}>

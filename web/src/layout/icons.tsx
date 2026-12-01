@@ -1,5 +1,3 @@
-/** Line icons on a 24px grid, drawn with currentColor. Decorative: label the control, not the icon. */
-
 const base = {
   viewBox: "0 0 24 24",
   fill: "none",
@@ -45,7 +43,6 @@ export function SettingsIcon() {
   );
 }
 
-/** A magnifier: the search field's mark. */
 export function SearchIcon() {
   return (
     <svg {...base}>
@@ -55,7 +52,6 @@ export function SearchIcon() {
   );
 }
 
-/** A pencil: the New chat control. */
 export function NewChatIcon() {
   return (
     <svg {...base}>

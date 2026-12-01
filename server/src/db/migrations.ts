@@ -1,6 +1,5 @@
 import type { Database } from "better-sqlite3";
 
-/** Applied in order, each in its own transaction. Never edit a shipped entry; append a new one. */
 export const migrations: readonly string[] = [
   `
   CREATE TABLE accounts (
@@ -59,16 +58,11 @@ export const migrations: readonly string[] = [
     revoked_at       TEXT
   );
   `,
-  // 2: one direct conversation per pair. The key is the two
-  // subjects sorted and joined with a space; only direct conversations have
-  // one. ALTER TABLE can't add a UNIQUE column, so the index carries it.
   `
   ALTER TABLE conversations ADD COLUMN direct_key TEXT
     CHECK ((kind = 'direct') = (direct_key IS NOT NULL));
   CREATE UNIQUE INDEX conversations_one_direct_per_pair ON conversations(direct_key);
   `,
-  // 3: Web Push subscriptions, one per browser. The endpoint is the
-  // browser's; it belongs to whichever account saved it last.
   `
   CREATE TABLE push_subs (
     endpoint         TEXT NOT NULL UNIQUE,
@@ -80,16 +74,11 @@ export const migrations: readonly string[] = [
   );
   CREATE INDEX push_subs_by_subject ON push_subs(subject);
   `,
-  // 4 (phase-2 review): whether the account still holds a Satchel grant, as
-  // of its last request. The guard clears it when a live session comes
-  // without the grant and sets it again on the next sign-in that has one.
-  // Existing rows start active: they all signed in with a grant.
   `
   ALTER TABLE accounts ADD COLUMN active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1));
   `,
 ];
 
-/** Brings the schema up to `list.length`, tracked in `PRAGMA user_version`. */
 export function migrate(db: Database, list: readonly string[] = migrations): void {
   const current = db.pragma("user_version", { simple: true }) as number;
   if (current > list.length) {

@@ -10,18 +10,11 @@ import { Mark } from "./Mark";
 import { Rail } from "./Rail";
 import { TabBar } from "./TabBar";
 
-/**
- * The signed-in app. Phone: one view at a time, the tab bar under Chats and
- * Settings, a back arrow in the thread. From 900px: a 72px side rail (Chats,
- * Settings), the chat list in a 340px column and the thread, Settings or New
- * chat beside it.
- */
 export function AppShell() {
   const route = useRoute();
   const pathname = usePathname();
   const wide = useMediaQuery(WIDE_QUERY);
 
-  // Unknown paths are chats; trailing slashes and the bare base are tidied too.
   useEffect(() => {
     if (pathname !== pathFor(route)) navigate(route, { replace: true });
   }, [pathname, route]);
@@ -58,7 +51,6 @@ export function AppShell() {
   );
 }
 
-/** The shell's main column: one screen at a time, which scrolls inside itself. */
 const main = "flex min-h-0 min-w-0 flex-1 flex-col";
 
 function EmptyPane() {

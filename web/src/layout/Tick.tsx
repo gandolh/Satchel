@@ -1,10 +1,6 @@
 import type { TickState } from "@satchel/shared";
 import { cn } from "../lib/cn";
 
-/**
- * One tick when sent, two when everyone else has seen it (design.md, "Message states"): the count says the state, never
- * the colour. On a bubble (`onAccent`) the icon takes the bubble's meta colour; on its own it is muted. Spoken as "Sent" or "Seen".
- */
 export function Tick({ state, onAccent = false }: { state: TickState; onAccent?: boolean }) {
   const seen = state === "seen";
   return (

@@ -7,7 +7,6 @@ import {
 } from "@satchel/shared";
 import { Rejected, Unreachable } from "./errors.js";
 
-/** What a route schema offers, so the CLI needs no direct zod dependency. */
 interface Schema<T> {
   safeParse(input: unknown): { success: true; data: T } | { success: false };
 }
@@ -18,7 +17,6 @@ const OUT_OF_DATE = "satchel: Satchel answered with something this CLI doesn't u
 const BAD_TOKEN =
   "satchel: Satchel doesn't know this token: it is unknown or revoked. Create a new one in Satchel under Settings → Connect Claude.";
 
-/** A server rejection (exit 2), or an answer this CLI can't read (also exit 2). */
 export class SatchelClient {
   readonly url: string;
   private readonly token: string;
@@ -41,7 +39,6 @@ export class SatchelClient {
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
-      // The timeout signal also covers the body, so a stalled body lands here too.
       text = await res.text();
     } catch {
       throw new Unreachable(this.url);
@@ -56,7 +53,6 @@ export class SatchelClient {
     if (!res.ok) {
       const message = (json as { error?: { message?: unknown } } | undefined)?.error?.message;
       if (typeof message === "string") throw new Rejected(`satchel: ${message}`);
-      // A 5xx that isn't Satchel's own JSON error is a proxy answering for a dead API.
       if (res.status >= 500) throw new Unreachable(this.url);
       throw new Rejected(OUT_OF_DATE);
     }
@@ -73,11 +69,6 @@ export class SatchelClient {
     return this.call("POST", routes.claudeSeen.path, routes.claudeSeen.response, { upTo });
   }
 
-  /**
-   * Post a message in the inbox as Claude. One client ID per call: the route
-   * stores a repeated ID once, but the CLI doesn't retry, so a rerun after a
-   * timeout is a new message (check `satchel history` first).
-   */
   reply(text: string): Promise<ClaudeReplyResponse> {
     return this.call("POST", routes.claudeReply.path, routes.claudeReply.response, { clientId: randomUUID(), text });
   }

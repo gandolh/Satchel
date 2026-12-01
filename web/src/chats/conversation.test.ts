@@ -119,7 +119,6 @@ describe("sortConversations", () => {
 });
 
 describe("listTime", () => {
-  // Local times, so the test holds in any time zone.
   const now = new Date(2026, 9, 9, 14, 30);
 
   it("shows the clock for today, then Yesterday, a weekday, a date", () => {

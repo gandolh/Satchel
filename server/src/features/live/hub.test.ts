@@ -15,7 +15,6 @@ import { LIVE_SOCKETS_PER_SUBJECT, SOCKET_OPEN, createHub, type Hub } from "./hu
 import { createLivePublisher } from "./publish.js";
 import { LIVE_PING_MS, LIVE_RECHECK_MS, serveLiveSocket, type LiveConnection } from "./socket.js";
 
-/** A socket that records what it was sent, and can be told to fail or close. */
 class FakeSocket extends EventEmitter implements LiveConnection {
   readyState = SOCKET_OPEN;
   sent: LiveEvent[] = [];
@@ -132,14 +131,12 @@ describe("the hub", () => {
     expect(newest.sent).toEqual([event]);
     expect(mine[0]?.sent).toEqual([]);
 
-    // The next one pushes out the next oldest.
     hub.add("a", new FakeSocket());
     expect(mine[1]?.closedWith).toBe(LIVE_CLOSE_TOO_MANY_SOCKETS);
     expect(hub.socketCount("a")).toBe(LIVE_SOCKETS_PER_SUBJECT);
   });
 
   it("drops the oldest from the hub at once, before its close event, and logs a close that throws", () => {
-    // Like ws: close() starts the handshake; the socket stays open until the event.
     const slow = Object.assign(new FakeSocket(), {
       close(code?: number) {
         slow.closedWith = code;
@@ -198,7 +195,6 @@ describe("one live socket", () => {
     expect(socket.pings).toBe(2);
     expect(socket.terminated).toBe(false);
 
-    // No pong for the second ping: the next tick drops it.
     vi.advanceTimersByTime(LIVE_PING_MS);
     expect(socket.terminated).toBe(true);
     expect(hub.socketCount("a")).toBe(0);
@@ -206,7 +202,6 @@ describe("one live socket", () => {
 
   it("asks whether the session is live every 10 seconds, and closes with 4001 when it is not", async () => {
     const socket = new FakeSocket();
-    // Pings answered, so only the session check can close it.
     socket.ping = () => socket.emit("pong");
     let live = true;
     const stillSignedIn = vi.fn(() => Promise.resolve(live));

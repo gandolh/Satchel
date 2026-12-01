@@ -11,7 +11,6 @@ export function databasePath(dataDir: string): string {
   return join(dataDir, DB_FILE_NAME);
 }
 
-/** Opens (creating if needed) and migrates the database. `:memory:` gives a private in-memory one. */
 export function openDb(path: string): Db {
   if (path !== ":memory:" && path !== "") mkdirSync(dirname(path), { recursive: true });
   const db = new Database(path);

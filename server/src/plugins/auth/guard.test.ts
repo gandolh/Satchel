@@ -6,12 +6,6 @@ import { FAKE_ISSUER } from "../../testing/fakeWard.js";
 import { TEST_API_PREFIX, TEST_PASSWORD, TEST_WEB_BASE, startTestApp, type TestApp } from "../../testing/testApp.js";
 import { OWNER_ROLE, signedIn, type SignedInAccount } from "./guard.js";
 
-/**
- * Local sign-in, the guard (the vendored plugin plus `guard.ts`) over
- * HTTP, the Ward check, and the Ward routes being wired. The guard over a
- * WebSocket is in `features/live/live.test.ts`.
- */
-
 const A = { subject: "subject-a", username: "ana" };
 const B = { subject: "subject-b", username: "bogdan", role: "member" };
 
@@ -29,7 +23,6 @@ function me(cookie?: string) {
   return t.app.inject({ method: "GET", url: "/api/me", headers: cookie ? { cookie } : {} });
 }
 
-/** Writes a browser sends carry the app's own `Origin`; the plugin refuses a `POST` without a matching one from a browser. */
 function post(url: string, options: { cookie?: string; payload?: object; origin?: string } = {}) {
   return t.app.inject({
     method: "POST",
@@ -49,7 +42,6 @@ function inboxCount(): number {
   return t.db.prepare<[], { n: number }>("SELECT COUNT(*) AS n FROM conversations WHERE kind = 'inbox'").get()?.n ?? -1;
 }
 
-/** The `name=value` of the session cookie in a `Set-Cookie` answer. */
 function cookieFrom(res: { headers: Record<string, unknown> }): string {
   const raw = res.headers["set-cookie"];
   const header = (Array.isArray(raw) ? raw : [String(raw)]).find((line) => line.startsWith(`${SESSION_COOKIE}=`));
@@ -67,7 +59,6 @@ describe("local login", () => {
     expect(login.json()).toMatchObject({ user: { id: A.subject, username: "ana", role: "admin" } });
 
     const cookie = cookieFrom(login);
-    // The cookie is scoped to the API prefix the browser sees, so it rides the WebSocket upgrade too.
     const setCookie = String(login.headers["set-cookie"]);
     expect(setCookie).toContain(`Path=${TEST_API_PREFIX}`);
     expect(setCookie).toContain("HttpOnly");
@@ -112,7 +103,6 @@ describe("local login", () => {
 
   it("has no register route", async () => {
     const res = await post("/auth/register", { payload: { username: "mallory", password: TEST_PASSWORD } });
-    // Not registered, so it is an unknown route, which the guard answers like any other without a session.
     expect(res.statusCode).toBe(401);
     expect(await t.accounts.findUserByUsername("mallory")).toBeUndefined();
   });
@@ -134,7 +124,6 @@ describe("the guard over HTTP", () => {
       expect(res.json()).toMatchObject({ error: "unauthorized" });
     }
     expect((await t.app.inject({ method: "GET", url: "/api/health" })).statusCode).toBe(200);
-    // `/claude/*` takes its own bearer token, and says so in Satchel's shape.
     const claude = await t.app.inject({ method: "GET", url: "/claude/unread" });
     expect(claude.statusCode).toBe(401);
     expect(errorResponseSchema.parse(claude.json()).error.code).toBe("unauthorized");
@@ -178,7 +167,6 @@ describe("the guard over HTTP", () => {
       headers: { cookie, origin: t.origin },
     });
     expect(own.statusCode).toBe(201);
-    // A caller that sends neither header is not a browser page and passes.
     const none = await t.app.inject({ method: "POST", url: "/api/claude-tokens", headers: { cookie } });
     expect(none.statusCode).toBe(201);
   });
@@ -197,7 +185,6 @@ describe("the guard over HTTP", () => {
 });
 
 describe("roles and the owner-only inbox", () => {
-  /** A probe route behind the guard that answers with what the guard put on the request. */
   function probe() {
     t.app.get("/api/test-account", (request) => signedIn(request));
   }
@@ -271,14 +258,12 @@ describe("a session that began with Ward", () => {
     expect((await me(cookie)).statusCode).toBe(200);
 
     t.fakeWard.setSession(wardSid, false);
-    // Still inside the cache window: the answer Ward gave stands.
     expect((await me(cookie)).statusCode).toBe(200);
 
     t.advanceWard(31_000);
     const ended = await me(cookie);
     expect(ended.statusCode).toBe(401);
     expect(ended.json()).toMatchObject({ error: "unauthorized", reason: "ward_session_ended" });
-    // The session row is gone: it does not come back if Ward says yes again.
     t.fakeWard.setSession(wardSid, true);
     t.advanceWard(31_000);
     expect((await me(cookie)).statusCode).toBe(401);
@@ -297,7 +282,6 @@ describe("a session that began with Ward", () => {
     expect(refused.json()).toMatchObject({ reason: "ward_unavailable" });
     expect((await me(local)).statusCode).toBe(200);
 
-    // Ward back: the same session resumes (its row was kept).
     t.fakeWard.down = false;
     expect((await me(ward.cookie)).statusCode).toBe(200);
   });
@@ -329,7 +313,6 @@ describe("the Ward routes are wired", () => {
     expect(params.get("client_id")).toBe("satchel");
     expect(params.get("redirect_uri")).toBe(`${t.origin}${TEST_API_PREFIX}/auth/ward/callback`);
     expect(params.get("code_challenge_method")).toBe("S256");
-    // The flow's secrets travel in a cookie scoped to the callback, not in the URL.
     const flow = String(res.headers["set-cookie"]);
     expect(flow).toContain(`${SESSION_COOKIE}_ward=`);
     expect(flow).toContain(`Path=${TEST_API_PREFIX}/auth/ward/callback`);
@@ -349,7 +332,6 @@ describe("the Ward routes are wired", () => {
   });
 
   it("settings can link and unlink Ward; unlinking is refused without a local password", async () => {
-    // A Ward-created user: linked, no local password.
     const identities = createWardIdentities({ accounts: t.accounts });
     await identities.createLinkedUser({ subject: "ward-subject-1", username: "wanda", role: "member" });
     const user = await t.accounts.findUserByUsername("wanda");
@@ -364,10 +346,8 @@ describe("the Ward routes are wired", () => {
     expect(refused.statusCode).toBe(409);
     expect(refused.json()).toMatchObject({ error: "no_local_password" });
 
-    // Setting a password ends every other session; sign in again.
     await t.accounts.setPassword(user.id, TEST_PASSWORD);
     cookie = await startSession();
-    // Unlinking asks for the local password again.
     expect((await post("/auth/ward/unlink", { cookie })).statusCode).toBe(400);
     const wrong = await post("/auth/ward/unlink", { cookie, payload: { currentPassword: "not the password" } });
     expect(wrong.statusCode).toBe(401);
@@ -377,7 +357,6 @@ describe("the Ward routes are wired", () => {
     expect(unlinked.statusCode).toBe(200);
     expect(await identities.findUserBySubject("ward-subject-1")).toBeUndefined();
 
-    // Not linked any more: Settings offers "Link Ward", which starts a round trip.
     expect((await post("/auth/ward/link", { cookie })).statusCode).toBe(400);
     const refusedLink = await post("/auth/ward/link", { cookie, payload: { currentPassword: "not the password" } });
     expect(refusedLink.statusCode).toBe(401);
@@ -403,7 +382,6 @@ describe("the Ward routes are wired", () => {
     expect((await me(cookie)).statusCode).toBe(200);
     const renamed = await post("/auth/username", { cookie, payload: { username: "anamaria" } });
     expect(renamed.statusCode).toBe(200);
-    // The same account (same subject), shown under the new name from the next request on.
     const after = await me(cookie);
     expect(after.json()).toMatchObject({ subject: A.subject, displayName: "anamaria" });
     expect(displayName(A.subject)).toBe("anamaria");
@@ -419,7 +397,6 @@ describe("the Ward routes are wired", () => {
     const taken = await post("/auth/username", { cookie, payload: { username: "Bogdan" } });
     expect(taken.statusCode).toBe(409);
     expect(taken.json()).toMatchObject({ error: "username_taken" });
-    // A capital I in place of the l.
     await t.signIn({ subject: "subject-c", username: "alice", role: "member" });
     const lookAlike = await post("/auth/username", { cookie, payload: { username: "AIice" } });
     expect(lookAlike.statusCode).toBe(409);

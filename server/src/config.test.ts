@@ -47,7 +47,6 @@ describe("loadConfig", () => {
   it("takes the public origin from the Ward redirect URI when PUBLIC_ORIGIN is not set", () => {
     const config = loadConfig({ WARD_OIDC_REDIRECT_URI: "https://example.com/satchel-api/auth/ward/callback" });
     expect(config.publicOrigin).toBe("https://example.com");
-    // An explicit one wins.
     expect(loadConfig({ ...ENV, WARD_OIDC_REDIRECT_URI: "https://example.com/x" }).publicOrigin).toBe(
       "http://localhost:5175",
     );
@@ -150,7 +149,6 @@ describe("the other settings readers", () => {
   });
 });
 
-/** A fresh VAPID pair, made here so no key sits in the repo. */
 function vapidPair(): { publicKey: string; privateKey: string } {
   const ecdh = createECDH("prime256v1");
   ecdh.generateKeys();

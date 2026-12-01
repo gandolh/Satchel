@@ -11,55 +11,13 @@ import { sessionEnded } from "./ward";
 
 export type { LiveEvent } from "@satchel/shared";
 
-/**
- * Live updates: one WebSocket per tab at `/satchel-api/api/live`,
- * which pushes new messages, seen markers and new conversations. Polling
- * stays as the fallback, and runs only while this socket isn't live.
- *
- * - **Connect** once something signed in asks for it (`useLiveConnection`),
- *   and stay connected until the session ends. Navigating doesn't close it.
- * - **Catch up on every (re)connect**: once the socket is open, every task
- *   registered with `onConnect` runs (the chat list refetches; an open
- *   thread fetches `after=<cursor>`). Events that arrive meanwhile wait, and
- *   are applied once all tasks succeeded; only then is the client `live`. A
- *   task that fails drops the socket, and the client tries again later.
- * - **Reconnect** with backoff from 1 to 30 seconds, at once when the page is
- *   shown again or the device comes back online, and not at all while the
- *   page is hidden.
- * - **4001** means the server found the session the socket opened with over
- *   (it re-checks every 10 seconds): a sign-out, a Ward session ended or
- *   unreachable, a password change. The client asks the auth gate to look
- *   again, which shows the login page when it is so (and stops the client), and
- *   otherwise reconnects with backoff.
- * - **4002** means this account has too many sockets open and the server
- *   dropped this one, the oldest. The client doesn't reconnect on its own,
- *   or a crowd of tabs would evict each other forever: it polls, and
- *   reconnects the next time the page is shown or comes back online.
- *
- * The browser can't see why a handshake failed. A refused one (a 401 for a
- * session that ended while the laptop slept) just retries with backoff;
- * meanwhile the fallback polling hits the same 401, which sends the person to
- * the login page.
- */
-
-/** First reconnect delay. */
 export const RECONNECT_MIN_MS = 1000;
-/** Reconnect delays double up to this. */
 export const RECONNECT_MAX_MS = 30_000;
 
-/**
- * - `off`: not started, or stopped because the session ended.
- * - `connecting`: the socket is opening.
- * - `syncing`: open, catch-up tasks running; events wait.
- * - `live`: in step with the server. Screens stop polling.
- * - `waiting`: closed; a reconnect is due (or the page is hidden).
- */
 export type LiveStatus = "off" | "connecting" | "syncing" | "live" | "waiting";
 
-/** What runs on every (re)connect before events flow. Reject (or throw) to say it failed and should be retried. */
 export type CatchUp = () => unknown;
 
-/** The part of a browser `WebSocket` the client uses. */
 export interface LiveSocketLike {
   onopen: ((event: Event) => void) | null;
   onmessage: ((event: MessageEvent) => void) | null;
@@ -71,46 +29,28 @@ export interface LiveSocketLike {
 export interface LiveClientDeps {
   url(): string;
   openSocket(url: string): LiveSocketLike;
-  /** The server closed the socket because the session is over: have the auth gate ask who is signed in now. */
   sessionEnded(): void;
-  /**
-   * Calls back when the page is shown again or the device comes back online,
-   * with how long it was hidden or offline, in ms. Returns an unsubscribe function.
-   */
   onWake(callback: (awayMs?: number) => void): () => void;
   isHidden(): boolean;
-  /** For the backoff's jitter. */
   random(): number;
   now(): number;
 }
 
 export interface LiveClient {
-  /** Connect, if not already started. */
   start(): void;
-  /** Close the socket and stop reconnecting until `start` is called again. */
   stop(): void;
   status(): LiveStatus;
-  /** Whether the socket is live and caught up: screens poll only while this is false. */
   connected(): boolean;
-  /** Called whenever `status()` changes. Returns an unsubscribe function. */
   subscribe(listener: () => void): () => void;
-  /** Every event, in the order the server sent them, after the catch-up. Returns an unsubscribe function. */
   onEvent(listener: (event: LiveEvent) => void): () => void;
-  /**
-   * Run `task` on every (re)connect. Added while the socket is open, it runs
-   * at once as well (a thread opened while live loads that way). Returns the
-   * function that removes it.
-   */
   onConnect(task: CatchUp): () => void;
 }
 
-/** The part of a zod schema used here, so the shared schema fits without importing zod. */
 interface EventSchema {
   safeParse(data: unknown): { success: true; data: LiveEvent } | { success: false };
 }
 const eventSchema: EventSchema = liveEventSchema;
 
-/** One event out of a frame, or null for anything that isn't one (ignored). */
 export function parseLiveFrame(data: unknown): LiveEvent | null {
   if (typeof data !== "string") return null;
   let json: unknown;
@@ -123,21 +63,14 @@ export function parseLiveFrame(data: unknown): LiveEvent | null {
   return parsed.success ? parsed.data : null;
 }
 
-/** The delay before reconnect attempt `attempt` (0-based): doubling from 1 s, ±20 % jitter, within 1 to 30 s. */
 export function reconnectDelay(attempt: number, random: number): number {
   const base = RECONNECT_MIN_MS * 2 ** Math.min(attempt, 10);
   const jittered = base * (0.8 + 0.4 * random);
   return Math.round(Math.min(RECONNECT_MAX_MS, Math.max(RECONNECT_MIN_MS, jittered)));
 }
 
-/** Away at least this long and a "live" socket can't be trusted: it may have died without a close. */
 export const STALE_AFTER_AWAY_MS = 5000;
 
-/**
- * Whether waking should replace the socket: it looks live or syncing, but the
- * page was away long enough that the connection may be dead without a close.
- * A quick tab switch keeps it.
- */
 export function shouldResync(status: LiveStatus, awayMs: number): boolean {
   return (status === "live" || status === "syncing") && awayMs > STALE_AFTER_AWAY_MS;
 }
@@ -145,7 +78,6 @@ export function shouldResync(status: LiveStatus, awayMs: number): boolean {
 export function createLiveClient(deps: LiveClientDeps): LiveClient {
   let status: LiveStatus = "off";
   let socket: LiveSocketLike | null = null;
-  /** Failures since the client was last live: the backoff exponent. */
   let attempt = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let buffered: LiveEvent[] = [];
@@ -166,7 +98,6 @@ export function createLiveClient(deps: LiveClientDeps): LiveClient {
       try {
         listener(event);
       } catch (error) {
-        // A listener that throws must not stop the others, and the browser console is the only place to say so.
         // eslint-disable-next-line no-console
         console.error("A live event handler failed", error);
       }
@@ -177,7 +108,6 @@ export function createLiveClient(deps: LiveClientDeps): LiveClient {
     await task();
   }
 
-  /** Close `ws` from this side (a catch-up failed) and try again later. */
   function drop(ws: LiveSocketLike): void {
     if (socket !== ws) return;
     socket = null;
@@ -214,7 +144,6 @@ export function createLiveClient(deps: LiveClientDeps): LiveClient {
     timer = undefined;
     if (status === "off" || socket !== null) return;
     if (deps.isHidden()) {
-      // Reconnects when the page is shown again (`onWake`).
       setStatus("waiting");
       return;
     }
@@ -243,7 +172,6 @@ export function createLiveClient(deps: LiveClientDeps): LiveClient {
       if (status === "live") deliver(event);
       else buffered.push(event);
     };
-    // A close always follows an error.
     ws.onerror = () => {};
     ws.onclose = ({ code }) => {
       if (socket !== ws) return;
@@ -285,7 +213,6 @@ export function createLiveClient(deps: LiveClientDeps): LiveClient {
         if (status === "waiting") {
           connect();
         } else if (shouldResync(status, awayMs)) {
-          // Reconnecting catches up on everything missed while away.
           const ws = socket;
           socket = null;
           buffered = [];
@@ -328,9 +255,6 @@ export function createLiveClient(deps: LiveClientDeps): LiveClient {
   };
 }
 
-// --- The tab's one client -------------------------------------------------------
-
-/** `wss://` on the deploy's https origin, `ws://` in local dev; same origin either way. */
 export function liveUrl(location: Pick<Location, "href"> = window.location): string {
   const url = new URL(`${API_BASE}${LIVE_PATH}`, location.href);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
@@ -369,36 +293,27 @@ export const live: LiveClient = createLiveClient({
   now: Date.now,
 });
 
-// A 401 anywhere ends the session, and the socket with it.
 onAuthEvent(() => live.stop());
 
-/** Whether the tab's socket is live right now, for code outside React. */
 export function isLiveConnected(): boolean {
   return live.connected();
 }
 
-/** Open the tab's socket (once; later calls do nothing). Only inside the auth gate. It stays open across navigation. */
 export function useLiveConnection(): void {
   useEffect(() => {
     live.start();
   }, []);
 }
 
-/** Whether the tab's socket is live and caught up; re-renders when that changes. Poll while it's false. */
 export function useLiveConnected(): boolean {
   return useSyncExternalStore(live.subscribe, live.connected, () => false);
 }
 
-/** Calls `listener` with every live event while the component is mounted. Always the latest `listener`. */
 export function useLiveEvents(listener: (event: LiveEvent) => void): void {
   const onEvent = useEffectEvent(listener);
   useEffect(() => live.onEvent((event) => onEvent(event)), []);
 }
 
-/**
- * Runs `task` on every (re)connect while mounted, and at once when mounted
- * (or `resetKey` changes) while the socket is open. Always the latest `task`.
- */
 export function useLiveCatchUp(task: CatchUp, resetKey?: string | number): void {
   const runTask = useEffectEvent(task);
   useEffect(() => live.onConnect(() => runTask()), [resetKey]);

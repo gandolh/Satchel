@@ -16,12 +16,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { startTestApp, type TestApp } from "../../testing/testApp.js";
 import { LIVE_CLOSE_GOING_AWAY, LIVE_CLOSE_TIMEOUT_MS } from "./socket.js";
 
-/**
- * `GET /api/live` end to end: the real app listening on a port, the real Ward
- * client against the fake Ward, and Node's own WebSocket client sending the
- * session cookie and an `Origin`, the way a browser tab does.
- */
-
 const A = { subject: "subject-a", username: "ana" };
 const B = { subject: "subject-b", username: "bob", role: "member" };
 const C = { subject: "subject-c", username: "cora", role: "member" };
@@ -31,7 +25,6 @@ let port: number;
 const clients: LiveClient[] = [];
 
 beforeEach(async () => {
-  // The socket asks the guard again every 50 ms, so the tests below don't wait 10 seconds.
   t = await startTestApp({ liveRecheckMs: 50 });
   await t.app.listen({ port: 0, host: "127.0.0.1" });
   port = (t.app.server.address() as AddressInfo).port;
@@ -42,15 +35,12 @@ afterEach(async () => {
   await t.close();
 });
 
-// --- Helpers -------------------------------------------------------------------
-
 interface LiveClient {
   socket: WebSocket;
   events: LiveEvent[];
   closed: Promise<{ code: number; reason: string }>;
 }
 
-/** Opens `/api/live` with the cookie and (by default) the app's own Origin, and collects every event. */
 async function connect(cookie: string, origin: string = t.origin): Promise<LiveClient> {
   const socket = new WebSocket(`ws://127.0.0.1:${port}${LIVE_PATH}`, { headers: { cookie, origin } });
   const events: LiveEvent[] = [];
@@ -84,7 +74,6 @@ function within<T>(promise: Promise<T>, timeoutMs: number, what: string): Promis
   ]);
 }
 
-/** A raw upgrade request: the status and body the server answered with, or 101 when it upgraded. */
 function upgrade(headers: Record<string, string>): Promise<{ status: number; body: string }> {
   return new Promise((resolve, reject) => {
     const req = httpRequest({
@@ -114,17 +103,14 @@ function upgrade(headers: Record<string, string>): Promise<{ status: number; bod
   });
 }
 
-/** The code of Satchel's own error shape, `{ error: { code, message } }`. */
 function errorCode(body: string): string {
   return errorResponseSchema.parse(JSON.parse(body)).error.code;
 }
 
-/** The code of the session guard's answer, `{ error: "unauthorized" }`: the plugin's shape, not Satchel's. */
 function guardError(body: string): string {
   return (JSON.parse(body) as { error: string }).error;
 }
 
-/** Signs in and calls `/api/me`, which makes the account (and the owner's inbox). */
 async function signIn(who: typeof A | typeof B): Promise<{ cookie: string; inboxId: string | null }> {
   const cookie = await t.signIn(who);
   const res = await t.app.inject({ method: "GET", url: "/api/me", headers: { cookie } });
@@ -132,7 +118,6 @@ async function signIn(who: typeof A | typeof B): Promise<{ cookie: string; inbox
   return { cookie, inboxId: meResponseSchema.parse(res.json()).inboxId };
 }
 
-/** The inbox of an account that is expected to have one. */
 function inboxOf(who: { inboxId: string | null }): string {
   if (who.inboxId === null) throw new Error("this account has no inbox");
   return who.inboxId;
@@ -163,8 +148,6 @@ async function createDirect(cookie: string, withSubject: string) {
 const ofType = <T extends LiveEvent["type"]>(events: LiveEvent[], type: T) =>
   events.filter((event): event is Extract<LiveEvent, { type: T }> => event.type === type);
 
-// --- Who gets what -------------------------------------------------------------
-
 describe("events reach the members' sockets and nobody else's", () => {
   it("a message in A's inbox reaches both of A's sockets and none of B's", async () => {
     const a = await signIn(A);
@@ -177,8 +160,6 @@ describe("events reach the members' sockets and nobody else's", () => {
       expect(client.events).toEqual([{ type: "message", conversationId: a.inboxId, message }]);
     }
 
-    // Events leave in order on each socket, so once B has the next one, it
-    // would already have had the inbox message.
     const { conversation } = await createDirect(a.cookie, B.subject);
     await waitFor(() => b1.events.length >= 1, "B's conversation event");
     expect(b1.events).toEqual([
@@ -239,7 +220,6 @@ describe("events reach the members' sockets and nobody else's", () => {
       ]);
     }
 
-    // The same upTo again moves nothing and publishes nothing.
     await t.app.inject({
       method: "POST",
       url: "/claude/seen",
@@ -276,7 +256,6 @@ describe("events reach the members' sockets and nobody else's", () => {
         },
       ]);
     }
-    // No seen event: the reply leaves Claude's marker alone.
     await createDirect(a.cookie, B.subject);
     await waitFor(() => b1.events.length >= 1 && a1.events.length >= 2, "the conversation events");
     expect(ofType(a1.events, "seen")).toHaveLength(0);
@@ -344,10 +323,7 @@ describe("events reach the members' sockets and nobody else's", () => {
   });
 });
 
-// --- The session ---------------------------------------------------------------
-
 describe("the socket and its session", () => {
-  /** Ends the Ward session at Ward and lets the app's 30-second cache of it run out. */
   function revokeAtWard(wardSid: string): void {
     t.fakeWard.setSession(wardSid, false);
     t.advanceWard(31_000);
@@ -370,7 +346,6 @@ describe("the socket and its session", () => {
 
     const closed = await within(a1.closed, 3000, "the 4001 close");
     expect(closed.code).toBe(LIVE_CLOSE_SESSION_EXPIRED);
-    // And the session is over for HTTP too, with the reason the login page shows.
     const me = await t.app.inject({ method: "GET", url: "/api/me", headers: { cookie } });
     expect(me.statusCode).toBe(401);
   });
@@ -454,13 +429,10 @@ describe("the socket and its session", () => {
     }
     expect(t.fakeWard.statusCalls).toBe(before);
 
-    // And the browser client gets no socket either.
     await expect(connect(cookie, "https://evil.example")).rejects.toThrow("did not open");
   });
 
   it("a refused upgrade gets its answer and then its connection is closed", async () => {
-    // A hook that answers first skips @fastify/websocket's own cleanup; without
-    // ours the socket would stay open after the error, holding up app.close().
     for (const headers of [`Origin: https://evil.example`, `Origin: ${t.origin}`]) {
       const raw = await new Promise<string>((resolve, reject) => {
         const socket = netConnect(port, "127.0.0.1", () => {
@@ -494,7 +466,6 @@ describe("the socket and its session", () => {
 
   it("a client that never answers the close holds the app's close up for about a second, not 30", async () => {
     const { cookie } = await signIn(A);
-    // A raw upgrade that reads nothing after the 101: it never answers a ping or the close frame.
     const silent = await new Promise<Socket>((resolve, reject) => {
       const socket = netConnect(port, "127.0.0.1", () => {
         socket.write(

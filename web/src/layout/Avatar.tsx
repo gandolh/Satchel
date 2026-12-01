@@ -3,7 +3,6 @@ import { cn } from "../lib/cn";
 
 export type AvatarSize = "xs" | "sm" | "md" | "lg";
 
-/** Up to two letters: the first two words' initials, or a single word's first two letters. */
 export function initials(name: string): string {
   const words = name
     .trim()
@@ -14,7 +13,6 @@ export function initials(name: string): string {
   return letters.join("").toLocaleUpperCase() || "?";
 }
 
-/** Box and letter size per avatar size. */
 const SIZES: Record<AvatarSize, string> = {
   xs: "size-5 text-small font-semibold tracking-normal",
   sm: "size-10 text-compact",
@@ -22,7 +20,6 @@ const SIZES: Record<AvatarSize, string> = {
   lg: "size-14 text-heading",
 };
 
-/** Claude's "C" is set a step larger than a person's initials. */
 const CLAUDE_SIZES: Record<AvatarSize, string> = {
   xs: "text-small",
   sm: "text-input",
@@ -30,11 +27,6 @@ const CLAUDE_SIZES: Record<AvatarSize, string> = {
   lg: "text-heading",
 };
 
-/**
- * A round avatar with initials. `claude` is Claude's: a green circle with "C"
- * (design.md). Sizes: xs 20px (seen line), sm 40px (thread header, people), md 48px
- * (chat rows), lg 56px (Settings).
- */
 export function Avatar({
   name,
   claude = false,

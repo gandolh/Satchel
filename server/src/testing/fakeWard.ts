@@ -1,19 +1,8 @@
 import { generateKeyPairSync } from "node:crypto";
 
-/**
- * A stand-in for Ward's HTTP surface, as a `fetch` for `createWardClient`:
- * the discovery document, and `POST /session-status` (the 30-second check).
- * No socket is opened. It does not run the code flow; the tests that need a
- * session that began with Ward start one directly (`TestApp.signInWithWard`).
- *
- * `createWardClient` validates its key at boot, so the client key is a real
- * Ed25519 key made here, never one from the repository or the environment.
- */
-
 export const FAKE_ISSUER = "http://127.0.0.1:9/ward-api/oidc";
 export const FAKE_WARD_API = "http://127.0.0.1:9/ward-api";
 
-/** A fresh `WARD_OIDC_CLIENT_KEY` value: base64url of a private Ed25519 JWK with a `kid`. */
 export function newClientKey(): string {
   const { privateKey } = generateKeyPairSync("ed25519");
   const jwk = { ...privateKey.export({ format: "jwk" }), kid: "test-key" };
@@ -22,15 +11,10 @@ export function newClientKey(): string {
 
 export interface FakeWard {
   fetch: typeof fetch;
-  /** Mark a Ward session (by `wardSid`) live or ended. Unknown sessions are ended. */
   setSession(wardSid: string, active: boolean): void;
-  /** Ward stops answering (a network error) until set back to false. */
   down: boolean;
-  /** Ward answers 401: it refuses this app's client credential. */
   refuseClient: boolean;
-  /** How many `session-status` calls were made. */
   readonly statusCalls: number;
-  /** The paths asked of the fake, in order. */
   readonly requests: string[];
 }
 

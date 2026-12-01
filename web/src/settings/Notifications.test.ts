@@ -3,8 +3,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { IOS_HOME_SCREEN_MESSAGE, NotificationsCard, deniedHelp, type NotificationsView } from "./Notifications";
 
-/** The Notifications card in each state, rendered without a browser. */
-
 function render(view: NotificationsView, extra: { busy?: boolean; error?: string; note?: string } = {}): string {
   return renderToStaticMarkup(createElement(NotificationsCard, { view, ...extra }));
 }

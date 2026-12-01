@@ -1,4 +1,3 @@
-/** The three ways a command fails, each with its exit code: 1 usage, 2 the server rejected the call, 3 unreachable. */
 export class UsageError extends Error {
   readonly exitCode = 1;
 }

@@ -52,7 +52,6 @@ function seen(cookie: string, id: string, upTo: number) {
 function expectError(res: { statusCode: number; json(): unknown }, status: number, code: string) {
   expect(res.statusCode).toBe(status);
   const body = res.json() as { error: unknown };
-  // The session guard (the vendored plugin) answers `{ error: "unauthorized" }`, not Satchel's shape.
   if (typeof body.error === "string") expect(body.error).toBe(code);
   else expect(errorResponseSchema.parse(body).error.code).toBe(code);
 }
@@ -209,7 +208,6 @@ describe("friends: people and new conversations", () => {
   let friendC: string;
   let friendD: string;
 
-  // A is the owner (admin); B, C and D are friends (member). Each has signed in once.
   beforeEach(async () => {
     friendB = await t.signIn({ ...B, role: "member" });
     friendC = await t.signIn({ ...C, role: "member" });
@@ -287,7 +285,7 @@ describe("friends: people and new conversations", () => {
       const fromB = await started(friendB, { kind: "direct", with: A.subject }, 200);
       expect(again.id).toBe(first.id);
       expect(fromB.id).toBe(first.id);
-      expect(conversationCount()).toBe(2); // A's inbox and the direct chat
+      expect(conversationCount()).toBe(2);
 
       expect((await list(cookieA)).map((c) => c.id)).toEqual([inboxA, first.id]);
       expect((await list(friendB)).map((c) => c.id)).toEqual([first.id]);

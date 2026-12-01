@@ -2,11 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import { createAuthClient } from "../../vendor/ward/ward-auth-react.js";
 import { settingsMessage } from "../auth/messages";
 
-/**
- * The settings page's calls without a browser: linking and unlinking Ward carry
- * the typed password, and a refusal comes back as words, not a redirect.
- */
-
 function client(fetchMock: typeof fetch, navigate = vi.fn()) {
   return createAuthClient({ basePath: "/satchel/api/auth", fetch: fetchMock, navigate });
 }

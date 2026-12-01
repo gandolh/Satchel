@@ -1,7 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { stubApi } from "./fixtures";
 
-/** The Light / Dark / System switch: light on a first visit even when the system is dark, then the choice sticks. */
 const page_ = (colour: string) => `rgb(${colour})`;
 
 test("a first visit is light, even when the system is dark", async ({ page }) => {

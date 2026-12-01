@@ -2,10 +2,6 @@ import { expect, test, type Page } from "@playwright/test";
 import { stubApi } from "./fixtures";
 import { SCREENS, type Screen } from "./screens";
 
-/**
- * The Floor, screen by screen and theme by theme: every keyboard stop shows a focus ring, nothing moves under reduced
- * motion, and a 390 px phone never scrolls sideways. "system" follows the operating system, which the test sets dark.
- */
 const THEMES = ["light", "dark", "system"] as const;
 type Theme = (typeof THEMES)[number];
 
@@ -48,7 +44,6 @@ for (const theme of THEMES) {
           expect(stop.width, `${stop.label} outline width`).toBeGreaterThanOrEqual(2);
           expect(stop.color, `${stop.label} outline colour`).not.toBe("rgba(0, 0, 0, 0)");
         }
-        // The gate's loading screen has nothing to focus; every other screen has a stop.
         if (screen.name !== "gate-loading" && screen.name !== "list-loading") {
           expect(stops, "the screen has keyboard stops").toBeGreaterThan(0);
         }

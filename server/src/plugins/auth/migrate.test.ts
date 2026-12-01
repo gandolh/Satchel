@@ -6,18 +6,11 @@ import { createStore } from "../../db/store.js";
 import { startTestApp, type TestApp } from "../../testing/testApp.js";
 import { linkExistingAccounts } from "./migrate.js";
 
-/**
- * A database written by the Ward-only version (accounts keyed by Ward
- * subject, an owner with an Ideas inbox, friends without) is brought across:
- * every subject becomes a local user whose id is the subject, linked to it.
- */
-
 const OWNER = "ward-subject-owner-0001";
 const FRIEND = "ward-subject-friend-0002";
 
 let t: TestApp;
 
-/** What the old guard wrote on each request: the account, and the owner's inbox. */
 function seedOldRows(): { inbox: string; chat: string } {
   t.store.upsertAccount(OWNER, "ana");
   t.store.upsertAccount(FRIEND, "bogdan");
@@ -63,12 +56,10 @@ describe("linkExistingAccounts", () => {
 
     expect(again.created).toEqual([]);
     expect(again.skipped.sort()).toEqual([OWNER, FRIEND].sort());
-    // The app's row stays the truth: the migration never rewrites a role.
     expect((await t.accounts.findUserById(FRIEND))?.role).toBe("admin");
   });
 
   it("skips a row whose subject is already a local user id, without reporting a failure", async () => {
-    // A locally seeded or registered user: it has an `accounts` row but no Ward link.
     await t.accounts.createUser({ id: OWNER, username: "ana", password: "a-long-local-password-1", role: "admin" });
     t.store.upsertAccount(OWNER, "ana");
 
@@ -97,7 +88,6 @@ describe("linkExistingAccounts", () => {
     const { inbox, chat } = seedOldRows();
     await linkExistingAccounts(t.db, t.accounts);
 
-    // The migrated owner signs in "with Ward": a session for the linked user.
     const { cookie } = await t.signInWithWard({ subject: OWNER, username: "ana", role: "admin", wardSubject: OWNER });
     const me = await t.app.inject({ method: "GET", url: "/api/me", headers: { cookie } });
     expect(meResponseSchema.parse(me.json())).toEqual({ subject: OWNER, displayName: "ana", inboxId: inbox });
@@ -112,7 +102,6 @@ describe("linkExistingAccounts", () => {
   });
 
   it("names a user user-<first 8 of the subject> when the display name cannot be kept", async () => {
-    // Two names that fold to one username, and one that is not a valid username.
     t.store.upsertAccount("aaaaaaaa-1111", "Ana");
     t.store.upsertAccount("bbbbbbbb-2222", "ana");
     t.store.upsertAccount("cccccccc-3333", "bad\u0007name");
@@ -127,7 +116,6 @@ describe("linkExistingAccounts", () => {
   });
 
   it("leaves a row it cannot migrate alone and says why", async () => {
-    // A subject with a space cannot be a user id.
     t.store.upsertAccount("not usable", "ana");
     const result = await linkExistingAccounts(t.db, t.accounts);
     expect(result.failed).toEqual([{ subject: "not usable", reason: "the subject is not usable as a user id" }]);

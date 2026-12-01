@@ -9,7 +9,6 @@ type CheckboxProps = {
   className?: string;
 };
 
-/** A checkbox: Base UI's `Checkbox.Root` with its tick. Wrap it in a `<label>` at the call site. */
 export function Checkbox({ className, ...props }: CheckboxProps) {
   return (
     <BaseCheckbox.Root

@@ -18,12 +18,10 @@ function describe(error: unknown): string {
   return "Something went wrong. Try again.";
 }
 
-/** A row in the people list: an avatar and a name, as a button (a chat) or a label (a group's checkbox). */
 const personRow =
   "flex min-h-16 w-full cursor-pointer items-center gap-3 bg-transparent pr-1 pl-3 text-left text-inherit";
 const personName = "min-w-0 flex-1 overflow-hidden text-input font-semibold text-ellipsis whitespace-nowrap";
 
-/** `/satchel/new`: pick someone to chat with, or pick two or more and name a group. */
 export function NewChat() {
   const [people, setPeople] = useState<Person[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -75,7 +73,6 @@ export function NewChat() {
 
   const submitGroup = (event: FormEvent) => {
     event.preventDefault();
-    // Enter in the search box of a plain New chat lands here too.
     if (!canCreate) return;
     void open({ kind: "group", title: title.trim(), members: picked });
   };

@@ -1,13 +1,11 @@
 import type { Page } from "@playwright/test";
 import type { StubOptions } from "./fixtures";
 
-/** The screens the specs walk, each with the stubs it needs and the steps that put it in its drawn state. */
 export interface Screen {
   name: string;
   path: string;
   stubs?: StubOptions;
   act?: (page: Page) => Promise<void>;
-  /** Drawn on the redesign board, so the shots spec compares it with its comp. */
   drawn?: boolean;
 }
 
