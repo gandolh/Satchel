@@ -1,6 +1,6 @@
 ---
-summary: How the web app looks and behaves. A conventional messenger (chat list, thread, composer, settings) with no metaphor; the Clay on graphite colour and type tokens for light and dark; the tick, "Seen" and failed-send states; phone-first layout and the PWA install. Read before any UI brief.
-updated: 2026-11-13
+summary: How the web app looks and behaves. A conventional messenger (chat list, thread, composer, settings) with no metaphor; the Clay on graphite colour and type tokens for light and dark; the tick, "Seen" and failed-send states; the motion and its reduced-motion paths; phone-first layout and the PWA install. Read before any UI brief.
+updated: 2026-12-02
 ---
 
 # Design
@@ -87,8 +87,8 @@ yields nothing.
 
 Type: Rethink Sans (400, 600, 700; latin and latin-ext) for everything, IBM Plex
 Mono only in Settings for the token. Self-host the font files with the build
-(`@fontsource/rethink-sans`, pinned); don't load Google Fonts at runtime. Motion
-is colour only, 120 ms, and none under reduced motion.
+(`@fontsource/rethink-sans`, pinned); don't load Google Fonts at runtime.
+Motion is in its own section below.
 
 Theme: a Light / Dark / System choice in Settings, kept on the device
 (`localStorage`), light on a first visit even when the system is dark. A script
@@ -96,6 +96,37 @@ in `index.html` sets `data-theme` on `<html>` before the first paint, and the
 browser bar's colour (the accent of each theme: `THEME_COLOR`, the boot script, the manifest) follows it. A dark theme is the same tokens, not `dark:`
 classes. The rail layout starts at 900 px: the `wide:` variant, and
 `WIDE_QUERY` in `web/src/polling.ts`, which a test keeps equal.
+
+## Motion
+
+Until 2026-12-02 this page said: "Motion is colour only, 120 ms, and none under
+reduced motion." Brief 10 overrode the first half on 2026-12-02, after the owner
+asked for more life in the interactions with the layout kept as it is. The
+last part stays, and is wider now: nothing moves under reduced motion.
+
+- Motion uses `transform` and `opacity` only. No element moves, grows or is
+  added for it, so the pinned scroll and the composer's height never shift.
+- The tokens are in `@theme`: `--duration-fast` 120 ms, `--duration-base`
+  200 ms, `--ease-out` `cubic-bezier(0.16, 1, 0.3, 1)` and `--ease-in`
+  `cubic-bezier(0.7, 0, 0.84, 0)`. Tailwind's own easings are cleared, so
+  these are the app's. Keyframes are `--animate-*` tokens beside them.
+- A sent bubble rises 12 px over 200 ms. A bubble that arrives while you are
+  at the bottom rises 8 px over 180 ms; higher up, nothing moves and the "New
+  messages" pill shows instead. A tick draws its stroke over 160 ms, the
+  second one when the message is seen. The "Seen" line and the offline line
+  fade in over 160 ms. The pill scales in from 0.96 over 160 ms and out over
+  120 ms on `--ease-in`. A pressed Button scales to 0.96 in 90 ms and back in
+  120 ms. Colour changes keep their 120 ms fade.
+- Nothing plays when a thread opens, for day pills, or for a failed bubble,
+  which only changes colour. The thread model keeps the keys that already
+  have an entrance, so a bubble enters once, and a confirmed pending bubble
+  doesn't enter again.
+- Reduced motion has two paths. CSS motion sits under `motion-safe:`, and the
+  stylesheet's `prefers-reduced-motion` rule shortens anything left. Script
+  asks `motionOk()` in `web/src/motion.ts`, which reads the media query on each
+  call: the pill is removed at once, and "New messages" jumps with
+  `behavior: "auto"`.
+- No animation library. CSS keyframes and transitions only.
 
 ## PWA
 
