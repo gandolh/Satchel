@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DURATION_FAST_MS } from "../motion";
 import { WIDE_QUERY } from "../polling";
 import css from "./index.css?inline";
 
@@ -13,7 +14,15 @@ const FIXTURE = {
     "shadow-float",
     "w-list",
     "font-title",
+    "motion-safe:press",
+    "motion-safe:animate-bubble-in",
+    "motion-safe:animate-bubble-arrive",
+    "motion-safe:animate-tick-draw",
+    "motion-safe:animate-fade-in",
+    "motion-safe:animate-pill-in",
+    "motion-safe:animate-pill-out",
   ],
+  motion: ["--duration-fast", "--duration-base", "--ease-out", "--ease-in"],
 };
 
 function selector(name: string): RegExp {
@@ -33,6 +42,14 @@ describe("styles/index.css", () => {
 
   it("generates the app's colour, type, radius, shadow, width and font tokens", () => {
     for (const name of FIXTURE.tokens) expect(css, name).toMatch(selector(name));
+  });
+
+  it("defines the motion tokens the keyframes and the press read", () => {
+    for (const name of FIXTURE.motion) expect(css, name).toMatch(new RegExp(`${name}:`));
+  });
+
+  it("keeps the exit timer in step with --duration-fast, which the pill's exit animation reads", () => {
+    expect(css).toMatch(new RegExp(`--duration-fast:\\s*${DURATION_FAST_MS}ms`));
   });
 
   it("keeps the 900px breakpoint in step with WIDE_QUERY, which the shell reads in JavaScript", () => {

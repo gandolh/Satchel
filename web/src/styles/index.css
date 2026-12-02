@@ -102,6 +102,71 @@
   --height-bar: 56px;
 
   --breakpoint-wide: 900px;
+
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+
+  --animate-bubble-in: bubble-in var(--duration-base) var(--ease-out) backwards;
+  --animate-bubble-arrive: bubble-arrive 180ms var(--ease-out) backwards;
+  --animate-tick-draw: tick-draw 160ms var(--ease-out) backwards;
+  --animate-fade-in: fade-in 160ms var(--ease-out) backwards;
+  --animate-pill-in: pill-in 160ms var(--ease-out) backwards;
+  --animate-pill-out: pill-out var(--duration-fast) var(--ease-in) forwards;
+
+  @keyframes bubble-in {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
+  @keyframes bubble-arrive {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+  @keyframes tick-draw {
+    from {
+      stroke-dasharray: 1;
+      stroke-dashoffset: 1;
+    }
+    to {
+      stroke-dasharray: 1;
+      stroke-dashoffset: 0;
+    }
+  }
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes pill-in {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+  }
+  @keyframes pill-out {
+    to {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+  }
+}
+
+@utility press {
+  transition:
+    color var(--duration-fast) var(--default-transition-timing-function),
+    background-color var(--duration-fast) var(--default-transition-timing-function),
+    border-color var(--duration-fast) var(--default-transition-timing-function),
+    scale var(--duration-fast) var(--ease-out);
+
+  &:active:not([data-disabled]) {
+    scale: 0.96;
+    transition-duration: var(--duration-fast), var(--duration-fast), var(--duration-fast), 90ms;
+  }
 }
 
 @layer base {
