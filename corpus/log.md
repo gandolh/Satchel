@@ -464,3 +464,7 @@ The owner asked for the look as well as the words. The brief now also runs impec
 ## [2026-12-01] brief | Brief 09: AI tells in Satchel's UI text and look, researched
 
 Done, research only. [wiki/ai-tells.md](wiki/ai-tells.md) shows what an unslop pass would change: the words 10 Change, 3 Owner, 15 Keep; the look 1 Change, 1 Owner, 11 Keep with the detector at 0 hits. The Change rows are in [todos/unslop-the-ui.md](todos/unslop-the-ui.md) and wait for the owner's go. See [briefs/done/09-find-the-ai-tells-in-the-ui-text.md](briefs/done/09-find-the-ai-tells-in-the-ui-text.md).
+
+## [2026-12-02] brief | Briefs 10 and 11: interactions, transitions and animations
+
+Filed from the owner's ask of 2026-12-02 ("Satchel looks good but kind of plain ... Keep the main layout as it is. Improve on interactions transitions and animations"). 10 is the thread (send, confirm, seen, arrival, the new-messages pill, the Send button), 11 is navigation and the list (screen slide on a phone, pane crossfade, unread badge, list reorder, pressed states). Both depend on my-personal-skills task 53 and override design.md's "motion is colour only" line. Premises checked: the app has no typing indicator, reactions, menus, dialogs or toasts, so none is planned. See [briefs/todo/10-messages-and-composer-motion.md](briefs/todo/10-messages-and-composer-motion.md).
