@@ -5,6 +5,7 @@ import {
   buildTimeline,
   canSend,
   dayLabel,
+  entranceOf,
   initialThreadState,
   isRetryable,
   seenByLabel,
@@ -230,6 +231,78 @@ describe("live events", () => {
       { type: "loaded", conversation: DIRECT, messages: [] },
     );
     expect(marker(state, "friend")).toMatchObject({ seenUpTo: 6, seenAt: T2 });
+  });
+});
+
+describe("the played-key set", () => {
+  const T1 = "2026-10-09T08:01:00.000Z";
+  const friend = (seq: number, clientId: string) => message(seq, clientId, T1, "friend");
+  const opened = run(
+    initialThreadState,
+    { type: "loaded", conversation: CONVERSATION, messages: [message(1, "c1"), friend(2, "c2")], more: true },
+    { type: "loaded", conversation: CONVERSATION, messages: [friend(3, "c3")] },
+  );
+
+  it("plays nothing for a thread's first load, every page of it", () => {
+    const firstPage = run(initialThreadState, {
+      type: "loaded",
+      conversation: CONVERSATION,
+      messages: [message(1, "c1"), friend(2, "c2")],
+      more: true,
+    });
+    expect(firstPage.settled).toBe(false);
+    expect(opened.settled).toBe(true);
+    for (const key of ["c1", "c2", "c3"]) expect(entranceOf(opened, key), key).toBe("none");
+  });
+
+  it("plays a new live message once, and a later fetch of it doesn't play it again", () => {
+    const arrived = run(opened, { type: "received", message: friend(4, "c4") });
+    expect(entranceOf(arrived, "c4")).toBe("received");
+    const polled = run(arrived, { type: "loaded", conversation: CONVERSATION, messages: [friend(4, "c4")] });
+    expect(entranceOf(polled, "c4")).toBe("received");
+    expect(polled.entrances).toBe(arrived.entrances);
+  });
+
+  it("plays a message fetched by a poll after the first load", () => {
+    const polled = run(opened, { type: "loaded", conversation: CONVERSATION, messages: [friend(4, "c4")] });
+    expect(entranceOf(polled, "c4")).toBe("received");
+  });
+
+  it("plays nothing for a message that comes in while the reader is higher up", () => {
+    const live = run(opened, { type: "received", message: friend(4, "c4"), quiet: true });
+    expect(entranceOf(live, "c4")).toBe("none");
+    const polled = run(opened, {
+      type: "loaded",
+      conversation: CONVERSATION,
+      messages: [friend(4, "c4")],
+      quiet: true,
+    });
+    expect(entranceOf(polled, "c4")).toBe("none");
+  });
+
+  it("doesn't replay a confirmed pending bubble, whichever answer confirms it", () => {
+    const sending = run(opened, { type: "sendStarted", clientId: A, text: "hello" });
+    expect(entranceOf(sending, A)).toBe("sent");
+    const confirmations: Parameters<typeof threadReducer>[1][] = [
+      { type: "sendSucceeded", message: message(5, A) },
+      { type: "received", message: message(5, A) },
+      { type: "loaded", conversation: CONVERSATION, messages: [message(5, A)] },
+    ];
+    for (const confirmation of confirmations) {
+      const confirmed = run(sending, confirmation);
+      expect(confirmed.pending, confirmation.type).toEqual([]);
+      expect(entranceOf(confirmed, A), confirmation.type).toBe("sent");
+    }
+  });
+
+  it("keeps a failed bubble's entrance through the retry", () => {
+    const retried = run(
+      opened,
+      { type: "sendStarted", clientId: A, text: "hello" },
+      { type: "sendFailed", clientId: A, retryable: true, error: "offline" },
+      { type: "retryStarted", clientId: A },
+    );
+    expect(entranceOf(retried, A)).toBe("sent");
   });
 });
 

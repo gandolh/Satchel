@@ -30,25 +30,31 @@ export function isRetryable(error: unknown): boolean {
   return error instanceof ApiError && error.status >= 500;
 }
 
+export type Entrance = "none" | "sent" | "received";
+
 export interface ThreadState {
   loaded: boolean;
+  settled: boolean;
   conversation: ConversationSummary | null;
   messages: Message[];
   cursor: number;
   pending: PendingMessage[];
+  entrances: ReadonlyMap<string, Entrance>;
 }
 
 export const initialThreadState: ThreadState = {
   loaded: false,
+  settled: false,
   conversation: null,
   messages: [],
   cursor: 0,
   pending: [],
+  entrances: new Map(),
 };
 
 export type ThreadAction =
-  | { type: "loaded"; conversation: ConversationSummary; messages: Message[] }
-  | { type: "received"; message: Message }
+  | { type: "loaded"; conversation: ConversationSummary; messages: Message[]; more?: boolean; quiet?: boolean }
+  | { type: "received"; message: Message; quiet?: boolean }
   | { type: "seenMoved"; member: string; seenUpTo: number; seenAt: string }
   | { type: "sendStarted"; clientId: string; text: string }
   | { type: "sendSucceeded"; message: Message }
@@ -80,6 +86,26 @@ function setStatus(
   });
 }
 
+function played(
+  entrances: ReadonlyMap<string, Entrance>,
+  keys: readonly string[],
+  entrance: Entrance,
+): ReadonlyMap<string, Entrance> {
+  const fresh = keys.filter((key) => !entrances.has(key));
+  if (fresh.length === 0) return entrances;
+  const next = new Map(entrances);
+  for (const key of fresh) next.set(key, entrance);
+  return next;
+}
+
+function arrival(state: ThreadState, quiet: boolean | undefined): Entrance {
+  return state.settled && quiet !== true ? "received" : "none";
+}
+
+export function entranceOf(state: ThreadState, key: string): Entrance {
+  return state.entrances.get(key) ?? "none";
+}
+
 export function threadReducer(state: ThreadState, action: ThreadAction): ThreadState {
   switch (action.type) {
     case "loaded": {
@@ -88,6 +114,12 @@ export function threadReducer(state: ThreadState, action: ThreadAction): ThreadS
       return {
         ...state,
         loaded: true,
+        settled: state.settled || action.more !== true,
+        entrances: played(
+          state.entrances,
+          action.messages.map((message) => message.clientId),
+          arrival(state, action.quiet),
+        ),
         conversation: state.conversation
           ? withNewerMarkers(action.conversation, state.conversation)
           : action.conversation,
@@ -106,6 +138,7 @@ export function threadReducer(state: ThreadState, action: ThreadAction): ThreadS
         messages,
         cursor: state.loaded ? Math.max(state.cursor, message.seq) : state.cursor,
         pending: reconcilePending(state.pending, messages),
+        entrances: played(state.entrances, [message.clientId], arrival(state, action.quiet)),
         conversation: conversation && {
           ...conversation,
           members: withMarker(conversation.members, message.sender, message.seq, message.sentAt),
@@ -125,10 +158,16 @@ export function threadReducer(state: ThreadState, action: ThreadAction): ThreadS
       return {
         ...state,
         pending: [...state.pending, { clientId: action.clientId, text: action.text, status: "sending" }],
+        entrances: played(state.entrances, [action.clientId], "sent"),
       };
     case "sendSucceeded": {
       const messages = mergeMessages(state.messages, [action.message]);
-      return { ...state, messages, pending: reconcilePending(state.pending, messages) };
+      return {
+        ...state,
+        messages,
+        pending: reconcilePending(state.pending, messages),
+        entrances: played(state.entrances, [action.message.clientId], "none"),
+      };
     }
     case "sendFailed":
       return {
