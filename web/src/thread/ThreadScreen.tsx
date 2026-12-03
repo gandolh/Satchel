@@ -373,7 +373,7 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
 }
 
 const pill = "rounded-pill bg-control px-3 py-1 text-small font-semibold text-muted";
-const messageRow = "flex flex-col motion-reduce:transition-none";
+const messageRow = "flex flex-col";
 const ENTRANCE: Record<Entrance, string | undefined> = {
   none: undefined,
   sent: "motion-safe:animate-bubble-in",

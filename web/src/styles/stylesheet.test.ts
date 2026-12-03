@@ -37,6 +37,14 @@ function rootRules(): string[] {
     .map(([, , body]) => body ?? "");
 }
 
+function reducedMotionRule(): string {
+  const rule = /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\*,\s*\*::before,\s*\*::after\s*\{([^{}]*)\}/.exec(
+    css,
+  );
+  expect(rule, "the reduced-motion rule for every element").not.toBeNull();
+  return rule?.[1] ?? "";
+}
+
 describe("styles/index.css", () => {
   it("generates nothing for Tailwind's cleared default scales", () => {
     for (const name of FIXTURE.cleared) expect(css, name).not.toMatch(selector(name));
@@ -60,6 +68,16 @@ describe("styles/index.css", () => {
     expect(css).toMatch(/\[data-nav="forward"\]::view-transition-new\(root\)\s*\{[^}]*280ms var\(--ease-nav\)/);
     expect(css).toMatch(/\[data-nav="back"\]::view-transition-old\(root\)\s*\{[^}]*240ms var\(--ease-nav\)/);
     expect(css).toMatch(/\[data-nav="pane"\]::view-transition-new\(pane\)\s*\{[^}]*140ms var\(--ease-out\)/);
+  });
+
+  it("drops every transition under reduced motion, so layout lands in the frame it changes", () => {
+    const body = reducedMotionRule();
+    expect(body).toMatch(/(^|;|\s)transition:\s*none\s*!important/);
+    expect(body).not.toMatch(/transition-duration/);
+  });
+
+  it("keeps animations ending under reduced motion, since the thread's entrances wait for animationend", () => {
+    expect(reducedMotionRule()).toMatch(/animation-duration:\s*0\.01ms\s*!important/);
   });
 
   it("keeps the 900px breakpoint in step with WIDE_QUERY, which the shell reads in JavaScript", () => {
