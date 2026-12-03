@@ -1,5 +1,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { appBase } from "./base";
+import { keepsTabBar, navKind, withTransition } from "./motion";
+import { WIDE_QUERY } from "./polling";
 
 export type Route =
   { name: "chats" } | { name: "thread"; id: string } | { name: "settings" } | { name: "new" } | { name: "share" };
@@ -51,8 +53,6 @@ export function sameRoute(a: Route, b: Route): boolean {
   return a.name === b.name && (a.name !== "thread" || (b.name === "thread" && a.id === b.id));
 }
 
-const NAVIGATE_EVENT = "satchel:navigate";
-
 interface HistoryState {
   satchelDepth?: number;
 }
@@ -62,33 +62,58 @@ function depth(): number {
   return typeof state?.satchelDepth === "number" ? state.satchelDepth : 0;
 }
 
-export function navigate(to: Route, options: { replace?: boolean } = {}): void {
+const listeners = new Set<() => void>();
+let shownPath: string | undefined;
+let listening = false;
+
+function currentPathname(): string {
+  shownPath ??= window.location.pathname;
+  return shownPath;
+}
+
+function show(): void {
+  shownPath = window.location.pathname;
+  for (const listener of [...listeners]) listener();
+}
+
+function transitionTo(path: string, update: () => void): void {
+  const from = matchRoute(currentPathname());
+  const to = matchRoute(path);
+  const wide = window.matchMedia(WIDE_QUERY).matches;
+  withTransition(update, navKind(from.name, to.name, wide), keepsTabBar(from.name, to.name));
+}
+
+export function navigate(to: Route, options: { replace?: boolean; back?: boolean } = {}): void {
   const path = pathFor(to);
   if (options.replace) {
     window.history.replaceState({ satchelDepth: depth() } satisfies HistoryState, "", path);
-  } else {
-    if (window.location.pathname === path) return;
-    window.history.pushState({ satchelDepth: depth() + 1 } satisfies HistoryState, "", path);
+    if (options.back) transitionTo(path, show);
+    else show();
+    return;
   }
-  window.dispatchEvent(new Event(NAVIGATE_EVENT));
+  if (window.location.pathname === path) return;
+  window.history.pushState({ satchelDepth: depth() + 1 } satisfies HistoryState, "", path);
+  transitionTo(path, show);
 }
 
 export function goBack(): void {
   if (depth() > 0) window.history.back();
-  else navigate(CHATS, { replace: true });
+  else navigate(CHATS, { replace: true, back: true });
+}
+
+function onPopState(): void {
+  transitionTo(window.location.pathname, show);
 }
 
 function subscribe(onChange: () => void): () => void {
-  window.addEventListener("popstate", onChange);
-  window.addEventListener(NAVIGATE_EVENT, onChange);
+  if (!listening) {
+    window.addEventListener("popstate", onPopState);
+    listening = true;
+  }
+  listeners.add(onChange);
   return () => {
-    window.removeEventListener("popstate", onChange);
-    window.removeEventListener(NAVIGATE_EVENT, onChange);
+    listeners.delete(onChange);
   };
-}
-
-function currentPathname(): string {
-  return window.location.pathname;
 }
 
 export function useRoute(): Route {

@@ -107,6 +107,7 @@
   --duration-base: 200ms;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-nav: cubic-bezier(0.32, 0.72, 0, 1);
 
   --animate-bubble-in: bubble-in var(--duration-base) var(--ease-out) backwards;
   --animate-bubble-arrive: bubble-arrive 180ms var(--ease-out) backwards;
@@ -114,6 +115,8 @@
   --animate-fade-in: fade-in 160ms var(--ease-out) backwards;
   --animate-pill-in: pill-in 160ms var(--ease-out) backwards;
   --animate-pill-out: pill-out var(--duration-fast) var(--ease-in) forwards;
+  --animate-tab-pill-in: tab-pill-in 160ms var(--ease-out) backwards;
+  --animate-badge-pop: badge-pop 160ms var(--ease-out) backwards;
 
   @keyframes bubble-in {
     from {
@@ -146,6 +149,17 @@
     from {
       opacity: 0;
       transform: scale(0.96);
+    }
+  }
+  @keyframes tab-pill-in {
+    from {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+  }
+  @keyframes badge-pop {
+    from {
+      transform: scale(0.8);
     }
   }
   @keyframes pill-out {
@@ -230,5 +244,89 @@
       transition-duration: 0.01ms !important;
       animation-duration: 0.01ms !important;
     }
+  }
+}
+
+@layer components {
+  @keyframes nav-in-right {
+    from {
+      transform: translateX(100%);
+    }
+  }
+  @keyframes nav-out-left {
+    to {
+      transform: translateX(-30%);
+      opacity: 0.82;
+    }
+  }
+  @keyframes nav-in-left {
+    from {
+      transform: translateX(-30%);
+      opacity: 0.82;
+    }
+  }
+  @keyframes nav-out-right {
+    to {
+      transform: translateX(100%);
+    }
+  }
+  @keyframes nav-fade-out {
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes nav-fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  :root[data-nav="forward"]::view-transition-old(root),
+  :root[data-nav="forward"]::view-transition-new(root),
+  :root[data-nav="back"]::view-transition-old(root),
+  :root[data-nav="back"]::view-transition-new(root) {
+    mix-blend-mode: normal;
+    animation-fill-mode: both;
+  }
+  :root[data-nav="forward"]::view-transition-old(root) {
+    animation: nav-out-left 280ms var(--ease-nav) both;
+  }
+  :root[data-nav="forward"]::view-transition-new(root) {
+    animation: nav-in-right 280ms var(--ease-nav) both;
+  }
+  :root[data-nav="back"]::view-transition-old(root) {
+    z-index: 1;
+    animation: nav-out-right 240ms var(--ease-nav) both;
+  }
+  :root[data-nav="back"]::view-transition-new(root) {
+    animation: nav-in-left 240ms var(--ease-nav) both;
+  }
+
+  :root[data-nav-tabs] [data-nav-tabbar] {
+    view-transition-name: tabbar;
+  }
+  :root[data-nav-tabs]::view-transition-old(tabbar) {
+    display: none;
+  }
+  :root[data-nav-tabs]::view-transition-new(tabbar) {
+    animation: none;
+  }
+
+  :root[data-nav="pane"]::view-transition-old(root),
+  :root[data-nav="pane"]::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+  :root[data-nav="pane"]::view-transition-old(root) {
+    display: none;
+  }
+  :root[data-nav="pane"] [data-nav-pane] {
+    view-transition-name: pane;
+  }
+  :root[data-nav="pane"]::view-transition-old(pane) {
+    animation: nav-fade-out 140ms var(--ease-out) both;
+  }
+  :root[data-nav="pane"]::view-transition-new(pane) {
+    animation: nav-fade-in 140ms var(--ease-out) both;
   }
 }

@@ -38,7 +38,9 @@ export function AppShell() {
         <div className="flex min-h-0 flex-col border-r border-line bg-surface">
           <ChatList selectedId={route.name === "thread" ? route.id : undefined} />
         </div>
-        <main className={main}>{pane ?? <EmptyPane />}</main>
+        <main className={main} data-nav-pane="">
+          {pane ?? <EmptyPane />}
+        </main>
       </div>
     );
   }

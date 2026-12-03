@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DURATION_FAST_MS } from "../motion";
+import { DURATION_FAST_MS, EASE_OUT } from "../motion";
 import { WIDE_QUERY } from "../polling";
 import css from "./index.css?inline";
 
@@ -21,8 +21,10 @@ const FIXTURE = {
     "motion-safe:animate-fade-in",
     "motion-safe:animate-pill-in",
     "motion-safe:animate-pill-out",
+    "motion-safe:animate-tab-pill-in",
+    "motion-safe:animate-badge-pop",
   ],
-  motion: ["--duration-fast", "--duration-base", "--ease-out", "--ease-in"],
+  motion: ["--duration-fast", "--duration-base", "--ease-out", "--ease-in", "--ease-nav"],
 };
 
 function selector(name: string): RegExp {
@@ -50,6 +52,14 @@ describe("styles/index.css", () => {
 
   it("keeps the exit timer in step with --duration-fast, which the pill's exit animation reads", () => {
     expect(css).toMatch(new RegExp(`--duration-fast:\\s*${DURATION_FAST_MS}ms`));
+  });
+
+  it("keeps the slide on the nav easing and the pane crossfade on the ease-out the script shares", () => {
+    expect(css).toMatch(/--ease-nav:\s*cubic-bezier\(0\.32, 0\.72, 0, 1\)/);
+    expect(css).toContain(`--ease-out: ${EASE_OUT}`);
+    expect(css).toMatch(/\[data-nav="forward"\]::view-transition-new\(root\)\s*\{[^}]*280ms var\(--ease-nav\)/);
+    expect(css).toMatch(/\[data-nav="back"\]::view-transition-old\(root\)\s*\{[^}]*240ms var\(--ease-nav\)/);
+    expect(css).toMatch(/\[data-nav="pane"\]::view-transition-new\(pane\)\s*\{[^}]*140ms var\(--ease-out\)/);
   });
 
   it("keeps the 900px breakpoint in step with WIDE_QUERY, which the shell reads in JavaScript", () => {
