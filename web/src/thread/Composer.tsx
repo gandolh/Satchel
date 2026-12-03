@@ -70,7 +70,7 @@ export function Composer({ onSend, initialText = "" }: { onSend: (text: string) 
           </span>
         )}
       </div>
-      <Button type="submit" className="min-h-12 px-6 text-input max-wide:px-5" disabled={!sendable}>
+      <Button type="submit" press className="min-h-12 px-6 text-input max-wide:px-5" disabled={!sendable}>
         Send
       </Button>
     </form>

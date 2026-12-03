@@ -161,11 +161,12 @@
     color var(--duration-fast) var(--default-transition-timing-function),
     background-color var(--duration-fast) var(--default-transition-timing-function),
     border-color var(--duration-fast) var(--default-transition-timing-function),
+    outline-color var(--duration-fast) var(--default-transition-timing-function),
     scale var(--duration-fast) var(--ease-out);
 
   &:active:not([data-disabled]) {
     scale: 0.96;
-    transition-duration: var(--duration-fast), var(--duration-fast), var(--duration-fast), 90ms;
+    transition-duration: var(--duration-fast), var(--duration-fast), var(--duration-fast), var(--duration-fast), 90ms;
   }
 }
 
