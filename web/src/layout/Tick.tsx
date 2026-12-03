@@ -1,8 +1,16 @@
 import type { TickState } from "@satchel/shared";
+import { useState } from "react";
 import { cn } from "../lib/cn";
 
-export function Tick({ state, onAccent = false }: { state: TickState; onAccent?: boolean }) {
+const DRAW = "motion-safe:animate-tick-draw";
+
+export type TickDraw = "all" | "changes";
+
+export function Tick({ state, onAccent = false, draw }: { state: TickState; onAccent?: boolean; draw?: TickDraw }) {
   const seen = state === "seen";
+  const [seenAtMount] = useState(seen);
+  const drawFirst = draw === "all";
+  const drawSecond = draw === "all" || (draw === "changes" && !seenAtMount);
   return (
     <span
       className={cn("inline-flex flex-none", !onAccent && "text-muted")}
@@ -20,7 +28,12 @@ export function Tick({ state, onAccent = false }: { state: TickState; onAccent?:
         aria-hidden="true"
         focusable="false"
       >
-        <path d={seen ? "M3 12.5l4.5 4.5L17 7.5M13.5 15.5l1.5 1.5L25 7.5" : "M5 12.5l4.5 4.5L19 7.5"} />
+        <path
+          className={drawFirst ? DRAW : undefined}
+          pathLength={1}
+          d={seen ? "M3 12.5l4.5 4.5L17 7.5" : "M5 12.5l4.5 4.5L19 7.5"}
+        />
+        {seen && <path className={drawSecond ? DRAW : undefined} pathLength={1} d="M13.5 15.5l1.5 1.5L25 7.5" />}
       </svg>
     </span>
   );

@@ -10,15 +10,18 @@ import { AiTag } from "../layout/AiTag";
 import { Avatar } from "../layout/Avatar";
 import { ScreenHeader } from "../layout/ScreenHeader";
 import { Tick } from "../layout/Tick";
+import { DURATION_FAST_MS, jumpToBottom, usePresence } from "../motion";
 import { isLiveConnected, useLiveCatchUp, useLiveEvents } from "../live";
 import { usePageVisible, usePolling } from "../polling";
 import { Composer } from "./Composer";
 import {
   buildTimeline,
+  entranceOf,
   initialThreadState,
   seenByLabel,
   isRetryable,
   threadReducer,
+  type Entrance,
   type PendingMessage,
 } from "./model";
 import { cn } from "../lib/cn";
@@ -56,6 +59,9 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
   const isInbox = conversation?.kind === "inbox";
   const isGroup = conversation?.kind === "group";
 
+  const scroller = useRef<HTMLDivElement>(null);
+  const atBottom = useRef(true);
+
   const fetchNew = async () => {
     let cursor = state.cursor;
     for (let page = 0; page < MAX_PAGES; page += 1) {
@@ -64,9 +70,16 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
         { after: cursor, limit: PAGE },
         { signal: AbortSignal.timeout(SEND_TIMEOUT_MS) },
       );
-      dispatch({ type: "loaded", conversation: response.conversation, messages: response.messages });
+      const more = response.messages.length === PAGE && page < MAX_PAGES - 1;
+      dispatch({
+        type: "loaded",
+        conversation: response.conversation,
+        messages: response.messages,
+        more,
+        quiet: !atBottom.current,
+      });
       cursor = response.messages.at(-1)?.seq ?? cursor;
-      if (response.messages.length < PAGE) break;
+      if (!more) break;
     }
     setOffline(false);
     setLoadError(null);
@@ -91,7 +104,7 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
 
   useLiveEvents((event) => {
     if (event.type === "message" && event.conversationId === conversationId) {
-      dispatch({ type: "received", message: event.message });
+      dispatch({ type: "received", message: event.message, quiet: !atBottom.current });
     } else if (event.type === "seen" && event.conversationId === conversationId) {
       dispatch({ type: "seenMoved", member: event.member, seenUpTo: event.seenUpTo, seenAt: event.seenAt });
     }
@@ -158,10 +171,9 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
     void post(bubble.clientId, bubble.text);
   };
 
-  const scroller = useRef<HTMLDivElement>(null);
-  const atBottom = useRef(true);
   const lastKey = useRef<string | null>(null);
   const [newBelow, setNewBelow] = useState(false);
+  const newMessagesPill = usePresence(newBelow, DURATION_FAST_MS);
 
   const now = new Date();
   const timeline = buildTimeline(state.messages, state.pending, now);
@@ -189,12 +201,15 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
     atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
     if (atBottom.current) setNewBelow(false);
   };
-  const jumpToBottom = () => {
-    const el = scroller.current;
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  const onNewMessages = () => {
+    if (scroller.current) jumpToBottom(scroller.current);
   };
 
   const line = seenLine(state.messages, members, me.subject);
+  const lineSeq = line?.seq ?? null;
+  const [lineAtLoad, setLineAtLoad] = useState<{ seq: number | null } | null>(null);
+  if (state.settled && lineAtLoad === null) setLineAtLoad({ seq: lineSeq });
+  const lineMoved = lineAtLoad !== null && lineSeq !== lineAtLoad.seq;
   const senderName = (message: Message) => members.find((member) => member.id === message.sender)?.displayName ?? "";
   const otherMember = members.find((member) => member.id !== me.subject);
 
@@ -235,8 +250,13 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
                   </li>
                 );
               }
+              const entrance = entranceOf(state, item.key);
               if (item.kind === "pending") {
-                return <PendingBubble key={item.key} bubble={item.pending} onRetry={retry} />;
+                return (
+                  <li key={item.key} className={cn("flex flex-col items-end", ENTRANCE[entrance])}>
+                    <PendingBubble bubble={item.pending} onRetry={retry} />
+                  </li>
+                );
               }
               const { message } = item;
               const own = message.sender === me.subject;
@@ -252,6 +272,7 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
                     "flex flex-col",
                     own ? "items-end" : "items-start",
                     startsRun && before?.kind === "message" && "mt-2",
+                    ENTRANCE[entrance],
                   )}
                 >
                   <div
@@ -270,11 +291,22 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
                     <p className={bubbleText}>{message.text}</p>
                     <span className={cn(bubbleMeta, own && "text-on-sent-meta")}>
                       {clockTime(new Date(message.sentAt))}
-                      {own && <Tick state={tickState(message, members, me.subject)} onAccent />}
+                      {own && (
+                        <Tick
+                          state={tickState(message, members, me.subject)}
+                          onAccent
+                          draw={entrance === "sent" ? "all" : "changes"}
+                        />
+                      )}
                     </span>
                   </div>
                   {line?.seq === message.seq && (
-                    <SeenLine line={line} avatarName={otherMember?.displayName ?? title} claude={claude || isInbox} />
+                    <SeenLine
+                      line={line}
+                      avatarName={otherMember?.displayName ?? title}
+                      claude={claude || isInbox}
+                      fadeIn={lineMoved}
+                    />
                   )}
                 </li>
               );
@@ -283,12 +315,21 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
         )}
       </div>
       {offline && (
-        <p className="flex-none bg-control px-4 py-2 text-center text-compact text-ink-2" role="status">
+        <p
+          className="flex-none bg-control px-4 py-2 text-center text-compact text-ink-2 motion-safe:animate-fade-in"
+          role="status"
+        >
           Can't reach Satchel. Trying again.
         </p>
       )}
-      {newBelow && (
-        <Button className="absolute right-4 bottom-21 shadow-float" onClick={jumpToBottom}>
+      {newMessagesPill !== "hidden" && (
+        <Button
+          className={cn(
+            "absolute right-4 bottom-21 shadow-float",
+            newMessagesPill === "leaving" ? "motion-safe:animate-pill-out" : "motion-safe:animate-pill-in",
+          )}
+          onClick={onNewMessages}
+        >
           New messages
         </Button>
       )}
@@ -298,12 +339,18 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
 }
 
 const pill = "rounded-pill bg-control px-3 py-1 text-small font-semibold text-muted";
+const ENTRANCE: Record<Entrance, string | undefined> = {
+  none: undefined,
+  sent: "motion-safe:animate-bubble-in",
+  received: "motion-safe:animate-bubble-arrive",
+};
 const bubbleClass =
   "block max-w-[min(78%,560px)] rounded-bubble bg-bubble-in px-3 py-2 text-left text-ink shadow-[inset_0_0_0_1px_var(--color-line)]";
 const failedBubble = "border-2 border-dashed border-bad bg-bg shadow-none";
 const bubbleText = "wrap-anywhere whitespace-pre-wrap";
 const bubbleMeta = "flex items-center justify-end gap-1 text-small tabular-nums text-muted";
 const seenClass = "mt-1 flex items-center gap-1 text-small text-muted";
+const seenFade = "motion-safe:animate-fade-in";
 
 function joinedCorners(own: boolean, startsRun: boolean, endsRun: boolean): string {
   if (own) return cn(!endsRun && "rounded-br-sm", !startsRun && "rounded-tr-sm");
@@ -313,12 +360,10 @@ function joinedCorners(own: boolean, startsRun: boolean, endsRun: boolean): stri
 function PendingBubble({ bubble, onRetry }: { bubble: PendingMessage; onRetry: (bubble: PendingMessage) => void }) {
   if (bubble.status === "sending") {
     return (
-      <li className="flex flex-col items-end">
-        <div className={cn(bubbleClass, "bg-sent text-on-sent shadow-none")}>
-          <p className={bubbleText}>{bubble.text}</p>
-          <span className={cn(bubbleMeta, "text-on-sent-meta")}>Sending…</span>
-        </div>
-      </li>
+      <div className={cn(bubbleClass, "bg-sent text-on-sent shadow-none")}>
+        <p className={bubbleText}>{bubble.text}</p>
+        <span className={cn(bubbleMeta, "text-on-sent-meta")}>Sending…</span>
+      </div>
     );
   }
   const failed = bubble.status === "failed";
@@ -328,7 +373,7 @@ function PendingBubble({ bubble, onRetry }: { bubble: PendingMessage; onRetry: (
     </>
   );
   return (
-    <li className="flex flex-col items-end">
+    <>
       {failed ? (
         <button type="button" className={cn(bubbleClass, failedBubble)} onClick={() => onRetry(bubble)}>
           {content}
@@ -339,7 +384,7 @@ function PendingBubble({ bubble, onRetry }: { bubble: PendingMessage; onRetry: (
       <p className="mt-1 text-small font-semibold text-bad" role="alert">
         {failed ? "Not sent. Tap to retry" : (bubble.error ?? "Not sent.")}
       </p>
-    </li>
+    </>
   );
 }
 
@@ -347,14 +392,17 @@ function SeenLine({
   line,
   avatarName,
   claude,
+  fadeIn,
 }: {
   line: NonNullable<ReturnType<typeof seenLine>>;
   avatarName: string;
   claude: boolean;
+  fadeIn: boolean;
 }) {
-  if (line.kind === "seenBy") return <p className={seenClass}>{seenByLabel(line.names)}</p>;
+  const className = cn(seenClass, fadeIn && seenFade);
+  if (line.kind === "seenBy") return <p className={className}>{seenByLabel(line.names)}</p>;
   return (
-    <p className={seenClass}>
+    <p className={className}>
       <Avatar name={avatarName} claude={claude} size="xs" />
       {line.seenAt ? `Seen ${clockTime(new Date(line.seenAt))}` : "Seen"}
     </p>
