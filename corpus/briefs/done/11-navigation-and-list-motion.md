@@ -2,7 +2,7 @@
 
 After this, moving between the chat list, a thread, the settings and the new-chat screen has a short transition, the list reacts when a message comes in, and the controls feel pressed, with the layout exactly as it is.
 
-**Depends on:** my-personal-skills task 53 (its Satchel and Postern section), and [brief 10](../done/10-messages-and-composer-motion.md) (it adds the tokens and `motion.ts` this brief reuses).
+**Depends on:** my-personal-skills task 53 (its Satchel and Postern section), and [brief 10](10-messages-and-composer-motion.md) (it adds the tokens and `motion.ts` this brief reuses).
 
 **Builder:** Sonnet. Each moment is small once the helper exists. The first View Transition is the one tricky part.
 
@@ -76,3 +76,29 @@ After the build, from the vps-deploy checkout: `node cli.ts satchel deploy` (web
 ## Owner decisions
 
 Asked 2026-12-02 (owner): "Satchel looks good but kind of plain. Maybe you can inspire from some work of juxtopposed or existing chat apps. I like the functionality and simple tho. Keep the main layout as it is. Improve on interactions transitions and animations." The owner delegated the sources and the moments. The controller's calls: which moments (menus, dialogs, typing and reactions skipped because the app has none), the durations and easings, the borrowed apps, and the back-gesture fallback.
+
+## Outcome
+
+Done 2026-12-03, ready for deploy (`node cli.ts satchel deploy`, web only). Commits: `fd0a605` (the view transition, tokens and rules), `b3c420b` (tab pill, badge, list slide, pressed buttons). `npm run check` exits 0; `bash corpus/lint.sh` passes.
+
+**What shipped.** `withTransition(update, kind, tabs)` in `web/src/motion.ts` runs the update inside `document.startViewTransition` with `flushSync`, sets `data-nav` on `<html>` while it runs, and calls the update directly when the API is missing, `motionOk()` is false or the kind is `none`. `router.ts` sends `navigate` and the `popstate` handler through it, with one shared popstate listener and its own shown path, so a render between the URL change and the callback cannot show the new screen early. The kind is decided by route rank: into a screen is forward, back to the list is back, and a wide screen is a `pane` crossfade. Moments 1 to 6 as written; `Button`'s `press` now defaults on, so every Button presses, not only Send.
+
+**Two calls the brief left open.** (1) Moment 1 and the Acceptance say `/settings` slides on a phone; moment 3 says a tab change crossfades. Settings is only reachable from the tab bar, so both cannot hold. Built: the slide on a phone, with the tab bar held still (`view-transition-name: tabbar`) and the pill animating; the 140 ms crossfade is the wide rail. To change it, `navKind` in `motion.ts` is one function. (2) The pane crossfade on a wide screen uses a named `main` (`data-nav-pane`) and hides the root's old image, so the list and rail do not fade.
+
+**Checked by hand**, with a Playwright script over Vite and a stubbed API and live socket, in desktop Chromium at 1280×800 and at 390×844 with touch emulation, with reduced motion off and on. Durations and easings were read from the running View Transition's pseudo-elements (`getComputedStyle(root, "::view-transition-new(root)")` and `getAnimations()`), the badge and tab pill from `animationstart`, the reorder from the `animate` calls.
+
+| Moment | 1280 | 1280 reduced | 390 touch | 390 touch reduced |
+|---|---|---|---|---|
+| 1 Phone slide: thread, `/new`, `/settings` (tab), `/share`, forward 280 ms and back 240 ms `--ease-nav`, `popstate` by `page.goBack()` and by the header back | n/a (wide) | n/a | checked | checked, instant |
+| 2 Wide pane crossfade 140 ms `--ease-out`, nothing slides, root not animated | checked | checked, instant | n/a | n/a |
+| 3 Tab and rail pill: scales in from 0.6 over 160 ms, old one out over 120 ms on `--ease-in`; tab bar held still | checked (rail) | checked, instant | checked (tab bar) | checked, instant |
+| 4 Badge pops over 160 ms when the count rises (0 to 1, 1 to 2), no pop on the first load | checked | checked, nothing plays | checked | checked, nothing plays |
+| 5 Reorder: only the moved rows animate (200 ms `--ease-out`), none on the first load, none for rows that did not move | checked | checked, nothing plays | checked | checked, nothing plays |
+| 6 Press: 0.96 over 90 ms, back over 120 ms, on the new-chat button (header and phone button); Switch thumb 160 ms `--ease-out` read from the compiled classes | checked (mouse hold) | checked, no scale | checked (computed styles; `:active` does not match under touch emulation) | checked, no scale |
+| 7 Not animated: theme switch, first paint, sign-in, empty pane's mark, list scroll | nothing added | | | |
+
+The list has no virtualisation, and the slide measures each row's top relative to the list, so scroll position does not enter it. A layout comparison before and after at both sizes found every rect equal except one added absolutely positioned pill inside each rail item. Where `startViewTransition` is missing the update runs directly (a unit test).
+
+**Not checked: Android Chrome**, including the back gesture, which no builder can drive. If the gesture double-slides or shows a blank frame, the recorded fallback is to make `onPopState` call `show` directly. Safari's own swipe-back may also play beside the slide on an iPhone; unchecked.
+
+**Deviations.** The two calls above. `NavPill.tsx` is new (the tab and rail pill, with the exit through `usePresence`). `Button`'s default changed.

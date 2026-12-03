@@ -14,7 +14,7 @@ On 2026-12-02 the owner wrote: "Satchel looks good but kind of plain. Maybe you 
 
 Today's motion, from the code: colour fades of 120 ms on buttons, rows, tabs and switches (`motion-safe:transition-colors motion-safe:duration-120`), one global `prefers-reduced-motion` rule in [index.css](../../../web/src/styles/index.css) that shortens CSS transitions and animations, and a smooth scroll in the "New messages" pill's handler ([ThreadScreen.tsx](../../../web/src/thread/ThreadScreen.tsx), `jumpToBottom`). There is no animation library, and Tailwind's default easings are cleared (`--ease-*: initial`). Everything else appears and disappears instantly: a sent bubble, an incoming bubble, the tick changing from sent to seen, the offline banner, the pill.
 
-This is the brief for the thread. [Brief 11](../todo/11-navigation-and-list-motion.md) is the list, the screen changes and the controls.
+This is the brief for the thread. [Brief 11](11-navigation-and-list-motion.md) is the list, the screen changes and the controls.
 
 Premises checked against the code: the app has no typing indicator, no reactions, no dialogs, no menus and no toasts, so none of those moments is in this brief and none is added. This brief adds no feature.
 

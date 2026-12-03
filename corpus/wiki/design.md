@@ -117,8 +117,22 @@ last part stays, and is wider now: nothing moves under reduced motion.
   fade in over 160 ms. The pill scales in from 0.96 over 160 ms and out over
   120 ms on `--ease-in`. The Send button, pressed, scales to 0.96 in 90 ms
   and back in 120 ms: `Button`'s `press` prop, which swaps the colour fade
-  for the `press` utility (the same 120 ms colour fade plus the scale). Other
-  Buttons keep the colour fade only. Colour changes keep their 120 ms fade.
+  for the `press` utility (the same 120 ms colour fade plus the scale). Every
+  `Button` presses since brief 11 (`press` defaults to on); the new-chat button
+  does too. Colour changes keep their 120 ms fade.
+- Screens move with a View Transition (`withTransition` in `web/src/motion.ts`,
+  called by `navigate` and the `popstate` handler in `router.ts`; it sets
+  `data-nav` on `<html>` while it runs). On a phone a screen slides in from the
+  right over 280 ms on `--ease-nav` (`cubic-bezier(0.32, 0.72, 0, 1)`) while
+  the list moves left 30% and dims, and back reverses over 240 ms; the tab bar
+  stays still between Chats and Settings. On a wide screen only the pane
+  crossfades over 140 ms. The tab pill scales in from 0.6 over 160 ms and the
+  old one fades out over 120 ms. An unread badge pops from 0.8 over 160 ms when
+  its count rises. When a message reorders the list, each moved row slides to
+  its place over 200 ms (a FLIP on `transform`; none on the first load). The
+  Switch thumb moves over 160 ms. Where `startViewTransition` is missing, every
+  change is instant. Not animated: the theme switch, sign-in, the first paint,
+  the empty pane.
 - Nothing plays when a thread opens, for day pills, or for a failed bubble,
   which only changes colour. The thread model keeps each key's entrance (none
   for what the first load rendered) and the keys whose entrance has ended:
