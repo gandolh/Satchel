@@ -14,7 +14,7 @@ export interface ButtonProps extends Omit<ComponentProps<typeof BaseButton>, "cl
   className?: string;
 }
 
-export function Button({ variant = "primary", press = false, className, ...props }: ButtonProps) {
+export function Button({ variant = "primary", press = true, className, ...props }: ButtonProps) {
   return (
     <BaseButton
       {...props}

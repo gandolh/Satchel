@@ -23,7 +23,7 @@ export function Switch({ className, ...props }: SwitchProps) {
       <BaseSwitch.Thumb
         className={cn(
           "absolute top-0.5 left-0.5 size-5 rounded-pill bg-outline",
-          "data-checked:translate-x-5 data-checked:bg-accent-ink motion-safe:transition-transform motion-safe:duration-120",
+          "data-checked:translate-x-5 data-checked:bg-accent-ink motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out",
         )}
       />
     </BaseSwitch.Root>

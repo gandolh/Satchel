@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { NetworkError, Unavailable } from "../api";
 import { useMe } from "../auth/session";
 import { Link } from "../layout/Link";
@@ -9,6 +9,7 @@ import { CHAT_LIST_POLL_MS, refreshConversations, useConversations, useLiveChats
 import { ChatRow } from "./ChatRow";
 import { Button } from "../components/ui/Button";
 import { cn } from "../lib/cn";
+import { motionOk, movedKeys, slideRows } from "../motion";
 import { NewChatIcon } from "../layout/icons";
 import { iconButton, listNote, screen, screenBody } from "../layout/looks";
 
@@ -23,6 +24,8 @@ export function ChatList({ selectedId }: { selectedId?: string }) {
   const { conversations, error } = useConversations();
   const connected = useLiveChats();
   usePolling(refreshConversations, { intervalMs: CHAT_LIST_POLL_MS, enabled: !connected });
+  const list = useRef<HTMLUListElement>(null);
+  const registerRow = useRowSlide(list, conversations?.map((conversation) => conversation.id) ?? null);
 
   return (
     <section className={cn(screen, "relative")}>
@@ -31,7 +34,11 @@ export function ChatList({ selectedId }: { selectedId?: string }) {
         level={1}
         large
         actions={
-          <Link to={NEW_CHAT} className={cn(iconButton, "-mr-2 ml-auto max-wide:hidden")} aria-label="New chat">
+          <Link
+            to={NEW_CHAT}
+            className={cn(iconButton, "-mr-2 ml-auto motion-safe:press max-wide:hidden")}
+            aria-label="New chat"
+          >
             <NewChatIcon />
           </Link>
         }
@@ -56,9 +63,9 @@ export function ChatList({ selectedId }: { selectedId?: string }) {
             {conversations.length === 0 ? (
               <p className={listNote}>No chats yet. Start one with the New chat button.</p>
             ) : (
-              <ul className="bg-surface">
+              <ul className="bg-surface" ref={list}>
                 {conversations.map((conversation) => (
-                  <li key={conversation.id}>
+                  <li key={conversation.id} ref={(el) => registerRow(conversation.id, el)}>
                     <ChatRow conversation={conversation} me={me.subject} selected={conversation.id === selectedId} />
                   </li>
                 ))}
@@ -69,13 +76,46 @@ export function ChatList({ selectedId }: { selectedId?: string }) {
       </div>
       <Link
         to={NEW_CHAT}
-        className="absolute right-[max(--spacing(4),env(safe-area-inset-right,0px))] bottom-4 grid size-14 place-items-center rounded-bubble bg-accent text-accent-ink shadow-float hover:bg-accent-press motion-safe:transition-colors motion-safe:duration-120 wide:hidden [&_svg]:size-6"
+        className="absolute right-[max(--spacing(4),env(safe-area-inset-right,0px))] bottom-4 grid size-14 place-items-center rounded-bubble bg-accent text-accent-ink shadow-float hover:bg-accent-press motion-safe:press wide:hidden [&_svg]:size-6"
         aria-label="New chat"
       >
         <NewChatIcon />
       </Link>
     </section>
   );
+}
+
+function useRowSlide(list: RefObject<HTMLUListElement | null>, keys: string[] | null) {
+  const items = useRef(new Map<string, HTMLLIElement>());
+  const before = useRef<{ keys: string[]; tops: Map<string, number> } | null>(null);
+  const order = keys?.join("\n") ?? null;
+
+  useLayoutEffect(() => {
+    const ul = list.current;
+    if (order === null || ul === null) {
+      before.current = null;
+      return;
+    }
+    for (const li of items.current.values()) for (const animation of li.getAnimations()) animation.cancel();
+    const base = ul.getBoundingClientRect().top;
+    const tops = new Map([...items.current].map(([key, li]) => [key, li.getBoundingClientRect().top - base]));
+    const nextKeys = order.split("\n");
+    const previous = before.current;
+    before.current = { keys: nextKeys, tops };
+    if (previous === null || !motionOk()) return;
+    const deltas = new Map<string, number>();
+    for (const key of movedKeys(previous.keys, nextKeys)) {
+      const was = previous.tops.get(key);
+      const now = tops.get(key);
+      if (was !== undefined && now !== undefined && was !== now) deltas.set(key, was - now);
+    }
+    slideRows(items.current, deltas);
+  });
+
+  return (key: string, el: HTMLLIElement | null) => {
+    if (el) items.current.set(key, el);
+    else items.current.delete(key);
+  };
 }
 
 function ListLoading() {

@@ -1,9 +1,11 @@
 import type { ConversationSummary } from "@satchel/shared";
+import { useState } from "react";
 import { AiTag } from "../layout/AiTag";
 import { Avatar } from "../layout/Avatar";
 import { Link } from "../layout/Link";
 import { safeX } from "../layout/looks";
 import { cn } from "../lib/cn";
+import { badgePops } from "../motion";
 import { Tick } from "../layout/Tick";
 import { threadRoute } from "../router";
 import { conversationSubtitle, conversationTitle, hasClaude, INBOX_SUBTITLE, lastMessagePreview } from "./conversation";
@@ -80,14 +82,31 @@ export function ChatRow({ conversation, me, selected }: ChatRowProps) {
               {conversation.kind === "group" ? conversationSubtitle(conversation, me) : "No messages yet"}
             </span>
           )}
-          {unread > 0 && (
-            <span className="inline-grid h-6 min-w-6 flex-none place-items-center rounded-pill bg-accent px-2 text-small font-semibold text-accent-ink tabular-nums">
-              <span aria-hidden="true">{unread > 99 ? "99+" : unread}</span>
-              <span className="sr-only">{unread === 1 ? "1 unread message" : `${unread} unread messages`}</span>
-            </span>
-          )}
+          <UnreadBadge count={unread} />
         </span>
       </span>
     </Link>
+  );
+}
+
+function UnreadBadge({ count }: { count: number }) {
+  const [last, setLast] = useState(count);
+  const [pops, setPops] = useState(false);
+  if (count !== last) {
+    setLast(count);
+    setPops(badgePops(last, count));
+  }
+  if (count === 0) return null;
+  return (
+    <span
+      key={count}
+      className={cn(
+        "inline-grid h-6 min-w-6 flex-none place-items-center rounded-pill bg-accent px-2 text-small font-semibold text-accent-ink tabular-nums",
+        pops && "motion-safe:animate-badge-pop",
+      )}
+    >
+      <span aria-hidden="true">{count > 99 ? "99+" : count}</span>
+      <span className="sr-only">{count === 1 ? "1 unread message" : `${count} unread messages`}</span>
+    </span>
   );
 }
