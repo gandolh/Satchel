@@ -270,6 +270,10 @@ export function followAdded(
   return before === null || reader.forced || reader.atBottom ? "pin" : "pill";
 }
 
+export function followGrowth(before: number | null, after: number, reader: { atBottom: boolean }): "stay" | "pin" {
+  return before !== null && after > before && reader.atBottom ? "pin" : "stay";
+}
+
 export const SEEN_BY_NAMES = 3;
 
 export function seenByLabel(names: readonly string[]): string {

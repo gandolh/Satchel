@@ -8,6 +8,7 @@ import {
   dayLabel,
   entranceOf,
   followAdded,
+  followGrowth,
   initialThreadState,
   isRetryable,
   runPlace,
@@ -426,6 +427,37 @@ describe("following what was added", () => {
       expect(follows(from, to)).toBe("stay");
       expect(follows(from, to, scrolledUp)).toBe("stay");
     }
+  });
+});
+
+describe("following growth", () => {
+  const atBottom = { atBottom: true };
+  const scrolledUp = { atBottom: false };
+
+  it("pins when the list grows at the bottom", () => {
+    expect(followGrowth(2400, 2408, atBottom)).toBe("pin");
+  });
+
+  it("moves nothing scrolled up, and never raises the pill", () => {
+    expect(followGrowth(2400, 2408, scrolledUp)).toBe("stay");
+  });
+
+  it("leaves the first measure, a shrink and no change alone", () => {
+    expect(followGrowth(null, 2400, atBottom)).toBe("stay");
+    expect(followGrowth(2408, 2400, atBottom)).toBe("stay");
+    expect(followGrowth(2400, 2400, atBottom)).toBe("stay");
+  });
+
+  it("covers a send that fails, which the count rule leaves alone", () => {
+    const opened = run(initialThreadState, {
+      type: "loaded",
+      conversation: CONVERSATION,
+      messages: [message(1, "c1")],
+    });
+    const sending = run(opened, { type: "sendStarted", clientId: A, text: "hi" });
+    const failed = run(sending, { type: "sendFailed", clientId: A, retryable: true, error: "offline" });
+    expect(followAdded(bubbleCount(sending), bubbleCount(failed), { forced: false, atBottom: true })).toBe("stay");
+    expect(followGrowth(2400, 2408, atBottom)).toBe("pin");
   });
 });
 

@@ -29,6 +29,7 @@ import {
   buildTimeline,
   entranceOf,
   followAdded,
+  followGrowth,
   initialThreadState,
   isRetryable,
   runPlace,
@@ -73,6 +74,7 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
   const isGroup = conversation?.kind === "group";
 
   const scroller = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLOListElement>(null);
   const atBottom = useRef(true);
 
   const fetchNew = async () => {
@@ -205,6 +207,20 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
     }
   }, [count, state.loaded]);
 
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    const ol = list.current;
+    if (!el || !ol) return;
+    let height: number | null = null;
+    const observer = new ResizeObserver(() => {
+      const next = ol.offsetHeight;
+      if (followGrowth(height, next, { atBottom: atBottom.current }) === "pin") el.scrollTop = el.scrollHeight;
+      height = next;
+    });
+    observer.observe(ol);
+    return () => observer.disconnect();
+  }, [state.loaded]);
+
   const onScroll = () => {
     const el = scroller.current;
     if (!el) return;
@@ -239,6 +255,7 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
           </p>
         ) : (
           <ol
+            ref={list}
             className={cn("flex min-h-full flex-col justify-end gap-0.5 py-3 wide:px-6 wide:py-4", safeX)}
             aria-label="Messages"
           >
