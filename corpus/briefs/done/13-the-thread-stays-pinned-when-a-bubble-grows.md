@@ -81,3 +81,30 @@ All settled. None of them is open.
 - Asked 2026-12-02 (owner) for satchel: improve interactions, transitions and animations, keeping the layout.
 - Controller's calls (2026-12-03): a `ResizeObserver` pin for growth (no pill), and `transition: none` as the global
   reduced-motion rule with the animation rule kept.
+
+## Outcome
+
+Done 2026-12-03, ready for deploy (`node cli.ts satchel deploy`, web only; it ships with briefs 10 to 12). Commits: `97a2b54` (the growth pin), `6d0f8c7` (the reduced-motion rule, with `messageRow`'s own class removed in the same commit). `npm run check` exits 0 with 685 tests; the four new `followGrowth` tests and the stylesheet's transition test failed first, then passed. `bash corpus/lint.sh` passes.
+
+**The growth pin.** `followGrowth(before, after, { atBottom })` in [model.ts](../../../web/src/thread/model.ts) returns `"pin"` when the list grew while the reader was at the bottom and `"stay"` otherwise, the first measure included. It has no `"pill"`. A `ResizeObserver` on the message list in [ThreadScreen.tsx](../../../web/src/thread/ThreadScreen.tsx) calls it with the list's height and the `atBottom` ref as the last scroll event left it. Growth fires no scroll event, so the ref still holds the answer from before the growth; the 48 px test run inside the callback would count the growth itself and fail for anything taller than 48 px. The callback runs after layout and before paint, so the pin lands in the frame the bubble grows. The count rule still decides arrivals and the pill.
+
+**The stylesheet.** The reduce block in [index.css](../../../web/src/styles/index.css) is `transition: none !important` for every element and pseudo-element, with `animation-duration: 0.01ms !important` kept. The stylesheet test reads that block and holds both lines.
+
+**Measured**, with a Playwright script over Vite and a stubbed API and live socket, in desktop Chromium at 1280×800 and at 390×844 with touch, each with reduced motion off and on. The rows are the same in all four runs unless a size or setting is named. The gap was read twice a frame: in `requestAnimationFrame`, and in a task posted from it, which runs after the frame's ResizeObserver callbacks. The first read shows 8 px in the frame a bubble fails, before the observer pins; the second, the one in the table, shows 0 px.
+
+| Check | Before | After |
+|---|---|---|
+| A send fails at the bottom (its bubble grows 8 px) | scroll ends 8 px short, and stays there | 0 px in every frame after the failure |
+| A send fails while the reader is 200 px up | nothing moves, no pill | the same |
+| A failed bubble at the tail, before the next arrival | already 8 px short | 0 px |
+| Under reduced motion with `messageRow`'s class removed: an arrival lands above a held bubble, which takes the run gap | its top margin is 0 px in the arrival's frame and the next; the scroll ends 8 px short | its top margin is 8 px in the arrival's frame (class gone); the scroll is at 0 px every frame |
+| Transitions started in the thread script, reduced motion on | 183 at 1280, 154 at 390 | 0 |
+| Elements whose transition lasts longer than 0 s, reduced motion on (chat list, thread, Settings at 1280) | all of them: 101, 279, 163 | 0 |
+
+Brief 12's measurements, in the same script and runs: a reply after someone else's message moves 0 px at the confirmation (40 and 400 ms), the corners don't change, an arrival above a sending or failed bubble pins at 0 px at the bottom and raises the pill higher up, and after a failed retry an arrival higher up raises the pill with the scroll unmoved.
+
+Brief 10's check and resize scripts, run before and after in the same four runs: every moment's animation log is the same, and the resize log is identical. The other differences are sample times and, under reduced motion, transitions: Send's computed transition went from `all` over 0.01 ms to `none`, and its colour change and the composer's focus outline no longer start one. Brief 11's check, before and after: identical with reduced motion off once the order of the View Transition's animations and the clock times are masked; under reduced motion only the new-chat button's transition changed, from `all` over 0.01 ms to `none`.
+
+Reduced motion, step 4's list, in a new script at 1280 and 390 with touch: the tab pill is on the new tab and gone from the old one in the first frame after the click; the badge reads 1, then 2 unread messages, with nothing animating; "New messages" shows on an arrival while scrolled up, a click lands at 0 px in the first frame and the pill is gone by the second; a click into a thread and `goBack` change the path and the heading in the first frame. The phone header's back calls `history.back()`, whose `popstate` lands a frame later, before and after alike. No transition starts anywhere in that script under reduced motion; before, 60 did at 1280 and 50 at 390.
+
+**Deviations.** None from the steps. **Not checked: Android Chrome**, which no builder can drive; nothing new moves, so the owner's Android check for briefs 10 and 11 covers it. **Left as it was, not measured:** the observer watches the list, as the brief says, so the scroller getting shorter (a taller composer, the phone keyboard) doesn't pin.

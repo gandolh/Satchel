@@ -143,7 +143,11 @@ last part stays, and is wider now: nothing moves under reduced motion.
   draws in for a bubble sent from this device, which the model tells apart
   from the played set.
 - Reduced motion has two paths. CSS motion sits under `motion-safe:`, and the
-  stylesheet's `prefers-reduced-motion` rule shortens anything left. Script
+  stylesheet's `prefers-reduced-motion` rule sets `transition: none` on every
+  element, so a layout change lands in the frame it happens, and cuts any
+  animation left to 0.01 ms, so code waiting for `animationend` still hears
+  it (since 2026-12-03; it used to give every element a 0.01 ms transition,
+  which moved layout a frame late). Script
   asks `motionOk()` in `web/src/motion.ts`, which reads the media query on each
   call: the pill is removed at once, and "New messages" jumps with
   `behavior: "auto"`.
