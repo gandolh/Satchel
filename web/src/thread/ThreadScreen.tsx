@@ -1,5 +1,14 @@
 import { CLAUDE_MEMBER, seenLine, tickState, type Message } from "@satchel/shared";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type AnimationEvent,
+} from "react";
 import { listMessages, markSeen, sendMessage, SignedOut, ApiError } from "../api";
 import { useMe } from "../auth/session";
 import { conversationSubtitle, conversationTitle, hasClaude, withNewerMarkers } from "../chats/conversation";
@@ -20,6 +29,7 @@ import {
   initialThreadState,
   seenByLabel,
   isRetryable,
+  sentHere,
   threadReducer,
   type Entrance,
   type PendingMessage,
@@ -251,9 +261,19 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
                 );
               }
               const entrance = entranceOf(state, item.key);
+              const onAnimationEnd =
+                entrance === "none"
+                  ? undefined
+                  : (event: AnimationEvent) => {
+                      if (event.target === event.currentTarget) dispatch({ type: "entered", key: item.key });
+                    };
               if (item.kind === "pending") {
                 return (
-                  <li key={item.key} className={cn("flex flex-col items-end", ENTRANCE[entrance])}>
+                  <li
+                    key={item.key}
+                    className={cn("flex flex-col items-end", ENTRANCE[entrance])}
+                    onAnimationEnd={onAnimationEnd}
+                  >
                     <PendingBubble bubble={item.pending} onRetry={retry} />
                   </li>
                 );
@@ -274,6 +294,7 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
                     startsRun && before?.kind === "message" && "mt-2",
                     ENTRANCE[entrance],
                   )}
+                  onAnimationEnd={onAnimationEnd}
                 >
                   <div
                     className={cn(
@@ -295,7 +316,7 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
                         <Tick
                           state={tickState(message, members, me.subject)}
                           onAccent
-                          draw={entrance === "sent" ? "all" : "changes"}
+                          draw={sentHere(state, item.key) ? "all" : "changes"}
                         />
                       )}
                     </span>

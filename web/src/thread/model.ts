@@ -40,6 +40,7 @@ export interface ThreadState {
   cursor: number;
   pending: PendingMessage[];
   entrances: ReadonlyMap<string, Entrance>;
+  played: ReadonlySet<string>;
 }
 
 export const initialThreadState: ThreadState = {
@@ -50,6 +51,7 @@ export const initialThreadState: ThreadState = {
   cursor: 0,
   pending: [],
   entrances: new Map(),
+  played: new Set(),
 };
 
 export type ThreadAction =
@@ -59,7 +61,8 @@ export type ThreadAction =
   | { type: "sendStarted"; clientId: string; text: string }
   | { type: "sendSucceeded"; message: Message }
   | { type: "sendFailed"; clientId: string; retryable: boolean; error: string }
-  | { type: "retryStarted"; clientId: string };
+  | { type: "retryStarted"; clientId: string }
+  | { type: "entered"; key: string };
 
 export function mergeMessages(existing: readonly Message[], incoming: readonly Message[]): Message[] {
   const bySeq = new Map<number, Message>();
@@ -103,7 +106,12 @@ function arrival(state: ThreadState, quiet: boolean | undefined): Entrance {
 }
 
 export function entranceOf(state: ThreadState, key: string): Entrance {
+  if (state.played.has(key)) return "none";
   return state.entrances.get(key) ?? "none";
+}
+
+export function sentHere(state: ThreadState, key: string): boolean {
+  return state.entrances.get(key) === "sent";
 }
 
 export function threadReducer(state: ThreadState, action: ThreadAction): ThreadState {
@@ -179,6 +187,9 @@ export function threadReducer(state: ThreadState, action: ThreadAction): ThreadS
       };
     case "retryStarted":
       return { ...state, pending: setStatus(state.pending, action.clientId, { status: "sending" }) };
+    case "entered":
+      if (state.played.has(action.key)) return state;
+      return { ...state, played: new Set(state.played).add(action.key) };
   }
 }
 

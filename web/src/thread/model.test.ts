@@ -9,6 +9,7 @@ import {
   initialThreadState,
   isRetryable,
   seenByLabel,
+  sentHere,
   textLength,
   threadReducer,
   type ThreadState,
@@ -293,6 +294,30 @@ describe("the played-key set", () => {
       expect(confirmed.pending, confirmation.type).toEqual([]);
       expect(entranceOf(confirmed, A), confirmation.type).toBe("sent");
     }
+  });
+
+  it("plays an entrance once: after it ends, the bubble has none, wherever it moves", () => {
+    const sending = run(opened, { type: "sendStarted", clientId: A, text: "hello" });
+    const entered = run(sending, { type: "entered", key: A });
+    expect(entranceOf(entered, A)).toBe("none");
+    expect(run(entered, { type: "entered", key: A })).toBe(entered);
+    const later = run(
+      entered,
+      { type: "sendStarted", clientId: "c9", text: "and another" },
+      { type: "sendSucceeded", message: message(5, "c9") },
+      { type: "sendFailed", clientId: A, retryable: true, error: "offline" },
+    );
+    expect(entranceOf(later, A)).toBe("none");
+    expect(entranceOf(later, "c9")).toBe("sent");
+    const confirmed = run(entered, { type: "sendSucceeded", message: message(5, A) });
+    expect(entranceOf(confirmed, A)).toBe("none");
+    expect(sentHere(confirmed, A)).toBe(true);
+  });
+
+  it("knows which bubbles were sent here, for the tick that draws in", () => {
+    const arrived = run(opened, { type: "received", message: friend(4, "c4") });
+    expect(sentHere(arrived, "c4")).toBe(false);
+    expect(sentHere(opened, "c1")).toBe(false);
   });
 
   it("keeps a failed bubble's entrance through the retry", () => {
