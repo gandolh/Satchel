@@ -19,14 +19,16 @@ export function joinedCorners(own: boolean, startsRun: boolean, endsRun: boolean
 
 export function PendingBubble({
   bubble,
+  corners,
   onRetry,
 }: {
   bubble: PendingMessage;
+  corners: string;
   onRetry: (bubble: PendingMessage) => void;
 }) {
   if (bubble.status === "sending") {
     return (
-      <div className={cn(bubbleClass, "bg-sent text-on-sent shadow-none")}>
+      <div className={cn(bubbleClass, "bg-sent text-on-sent shadow-none", corners)}>
         <p className={bubbleText}>{bubble.text}</p>
         <span className={cn(bubbleMeta, "text-on-sent-meta")}>Sending…</span>
       </div>
@@ -41,11 +43,11 @@ export function PendingBubble({
   return (
     <>
       {failed ? (
-        <button type="button" className={cn(bubbleClass, failedBubble)} onClick={() => onRetry(bubble)}>
+        <button type="button" className={cn(bubbleClass, failedBubble, corners)} onClick={() => onRetry(bubble)}>
           {content}
         </button>
       ) : (
-        <div className={cn(bubbleClass, failedBubble)}>{content}</div>
+        <div className={cn(bubbleClass, failedBubble, corners)}>{content}</div>
       )}
       <p className="mt-1 text-small font-semibold text-bad" role="alert">
         {failed ? "Not sent. Tap to retry" : (bubble.error ?? "Not sent.")}

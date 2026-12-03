@@ -236,6 +236,25 @@ export function buildTimeline(
   return items;
 }
 
+interface RunPlace {
+  startsRun: boolean;
+  endsRun: boolean;
+  gap: boolean;
+}
+
+function senderAt(timeline: readonly TimelineItem[], index: number, me: string): string | null {
+  const item = timeline[index];
+  if (item === undefined || item.kind === "day") return null;
+  return item.kind === "pending" ? me : item.message.sender;
+}
+
+export function runPlace(timeline: readonly TimelineItem[], index: number, me: string): RunPlace {
+  const sender = senderAt(timeline, index, me);
+  const before = senderAt(timeline, index - 1, me);
+  const after = senderAt(timeline, index + 1, me);
+  return { startsRun: before !== sender, endsRun: after !== sender, gap: before !== null && before !== sender };
+}
+
 export const SEEN_BY_NAMES = 3;
 
 export function seenByLabel(names: readonly string[]): string {

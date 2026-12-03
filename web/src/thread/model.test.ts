@@ -8,6 +8,7 @@ import {
   entranceOf,
   initialThreadState,
   isRetryable,
+  runPlace,
   seenByLabel,
   sentHere,
   textLength,
@@ -328,6 +329,49 @@ describe("the played-key set", () => {
       { type: "retryStarted", clientId: A },
     );
     expect(entranceOf(retried, A)).toBe("sent");
+  });
+});
+
+describe("a pending bubble's place in its run", () => {
+  const local = (minute: number) => new Date(2026, 9, 9, 10, minute).toISOString();
+  const now = new Date(2026, 9, 9, 12, 0);
+  const mine = (seq: number, clientId: string) => message(seq, clientId, local(seq));
+  const theirs = (seq: number, clientId: string) => message(seq, clientId, local(seq), "friend");
+  const open = (...messages: Message[]) =>
+    run(initialThreadState, { type: "loaded", conversation: CONVERSATION, messages });
+  const place = (state: ThreadState, key: string) => {
+    const timeline = buildTimeline(state.messages, state.pending, now);
+    return runPlace(
+      timeline,
+      timeline.findIndex((item) => item.key === key),
+      "me",
+    );
+  };
+
+  it("takes the run gap after someone else's message, and keeps it when its message is stored", () => {
+    const sending = run(open(mine(1, "c1"), theirs(2, "c2")), { type: "sendStarted", clientId: A, text: "reply" });
+    expect(place(sending, A)).toEqual({ startsRun: true, endsRun: true, gap: true });
+    const stored = run(sending, { type: "sendSucceeded", message: mine(3, A) });
+    expect(place(stored, A)).toEqual(place(sending, A));
+  });
+
+  it("stays joined after your own message, with the corners its stored message will have", () => {
+    const sending = run(open(theirs(1, "c1"), mine(2, "c2")), { type: "sendStarted", clientId: A, text: "and" });
+    expect(place(sending, A)).toEqual({ startsRun: false, endsRun: true, gap: false });
+    expect(place(sending, "c2")).toEqual({ startsRun: true, endsRun: false, gap: true });
+    const stored = run(sending, { type: "sendSucceeded", message: mine(3, A) });
+    for (const key of [A, "c2"]) expect(place(stored, key), key).toEqual(place(sending, key));
+  });
+
+  it("keeps its place when it fails, and pending bubbles join each other", () => {
+    const failed = run(
+      open(mine(1, "c1"), theirs(2, "c2")),
+      { type: "sendStarted", clientId: A, text: "one" },
+      { type: "sendFailed", clientId: A, retryable: true, error: "offline" },
+      { type: "sendStarted", clientId: B, text: "two" },
+    );
+    expect(place(failed, A)).toEqual({ startsRun: true, endsRun: false, gap: true });
+    expect(place(failed, B)).toEqual({ startsRun: false, endsRun: true, gap: false });
   });
 });
 

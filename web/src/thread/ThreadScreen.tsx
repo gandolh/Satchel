@@ -29,6 +29,7 @@ import {
   entranceOf,
   initialThreadState,
   isRetryable,
+  runPlace,
   sentHere,
   threadReducer,
   type Entrance,
@@ -267,33 +268,29 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
                   : (event: AnimationEvent) => {
                       if (event.target === event.currentTarget) dispatch({ type: "entered", key: item.key });
                     };
+              const { startsRun, endsRun, gap } = runPlace(timeline, index, me.subject);
               if (item.kind === "pending") {
                 return (
                   <li
                     key={item.key}
-                    className={cn("flex flex-col items-end", ENTRANCE[entrance])}
+                    className={cn("flex flex-col items-end", gap && "mt-2", ENTRANCE[entrance])}
                     onAnimationEnd={onAnimationEnd}
                   >
-                    <PendingBubble bubble={item.pending} onRetry={retry} />
+                    <PendingBubble
+                      bubble={item.pending}
+                      corners={joinedCorners(true, startsRun, endsRun)}
+                      onRetry={retry}
+                    />
                   </li>
                 );
               }
               const { message } = item;
               const own = message.sender === me.subject;
               const claude = message.sender === CLAUDE_MEMBER;
-              const before = timeline[index - 1];
-              const startsRun = !(before?.kind === "message" && before.message.sender === message.sender);
-              const after = timeline[index + 1];
-              const endsRun = !(after?.kind === "message" && after.message.sender === message.sender);
               return (
                 <li
                   key={item.key}
-                  className={cn(
-                    "flex flex-col",
-                    own ? "items-end" : "items-start",
-                    startsRun && before?.kind === "message" && "mt-2",
-                    ENTRANCE[entrance],
-                  )}
+                  className={cn("flex flex-col", own ? "items-end" : "items-start", gap && "mt-2", ENTRANCE[entrance])}
                   onAnimationEnd={onAnimationEnd}
                 >
                   <div
