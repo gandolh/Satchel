@@ -2,7 +2,7 @@
 
 After this, moving between the chat list, a thread, the settings and the new-chat screen has a short transition, the list reacts when a message comes in, and the controls feel pressed, with the layout exactly as it is.
 
-**Depends on:** my-personal-skills task 53 (its Satchel and Postern section), and [brief 10](10-messages-and-composer-motion.md) (it adds the tokens and `motion.ts` this brief reuses).
+**Depends on:** my-personal-skills task 53 (its Satchel and Postern section), and [brief 10](../done/10-messages-and-composer-motion.md) (it adds the tokens and `motion.ts` this brief reuses).
 
 **Builder:** Sonnet. Each moment is small once the helper exists. The first View Transition is the one tricky part.
 

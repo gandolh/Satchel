@@ -1,6 +1,6 @@
 ---
 summary: How the web app looks and behaves. A conventional messenger (chat list, thread, composer, settings) with no metaphor; the Clay on graphite colour and type tokens for light and dark; the tick, "Seen" and failed-send states; the motion and its reduced-motion paths; phone-first layout and the PWA install. Read before any UI brief.
-updated: 2026-12-02
+updated: 2026-12-03
 ---
 
 # Design
@@ -115,12 +115,19 @@ last part stays, and is wider now: nothing moves under reduced motion.
   messages" pill shows instead. A tick draws its stroke over 160 ms, the
   second one when the message is seen. The "Seen" line and the offline line
   fade in over 160 ms. The pill scales in from 0.96 over 160 ms and out over
-  120 ms on `--ease-in`. A pressed Button scales to 0.96 in 90 ms and back in
-  120 ms. Colour changes keep their 120 ms fade.
+  120 ms on `--ease-in`. The Send button, pressed, scales to 0.96 in 90 ms
+  and back in 120 ms: `Button`'s `press` prop, which swaps the colour fade
+  for the `press` utility (the same 120 ms colour fade plus the scale). Other
+  Buttons keep the colour fade only. Colour changes keep their 120 ms fade.
 - Nothing plays when a thread opens, for day pills, or for a failed bubble,
-  which only changes colour. The thread model keeps the keys that already
-  have an entrance, so a bubble enters once, and a confirmed pending bubble
-  doesn't enter again.
+  which only changes colour. The thread model keeps each key's entrance (none
+  for what the first load rendered) and the keys whose entrance has ended:
+  the li's `animationend` marks it played and the class goes, so a bubble
+  enters once even when the list moves it (a held or failed bubble moves below
+  each newly confirmed one). A pending bubble and its stored message share one
+  `li`, so a confirmation inside the rise doesn't restart it. The tick still
+  draws in for a bubble sent from this device, which the model tells apart
+  from the played set.
 - Reduced motion has two paths. CSS motion sits under `motion-safe:`, and the
   stylesheet's `prefers-reduced-motion` rule shortens anything left. Script
   asks `motionOk()` in `web/src/motion.ts`, which reads the media query on each

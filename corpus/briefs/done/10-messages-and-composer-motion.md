@@ -14,7 +14,7 @@ On 2026-12-02 the owner wrote: "Satchel looks good but kind of plain. Maybe you 
 
 Today's motion, from the code: colour fades of 120 ms on buttons, rows, tabs and switches (`motion-safe:transition-colors motion-safe:duration-120`), one global `prefers-reduced-motion` rule in [index.css](../../../web/src/styles/index.css) that shortens CSS transitions and animations, and a smooth scroll in the "New messages" pill's handler ([ThreadScreen.tsx](../../../web/src/thread/ThreadScreen.tsx), `jumpToBottom`). There is no animation library, and Tailwind's default easings are cleared (`--ease-*: initial`). Everything else appears and disappears instantly: a sent bubble, an incoming bubble, the tick changing from sent to seen, the offline banner, the pill.
 
-This is the brief for the thread. [Brief 11](11-navigation-and-list-motion.md) is the list, the screen changes and the controls.
+This is the brief for the thread. [Brief 11](../todo/11-navigation-and-list-motion.md) is the list, the screen changes and the controls.
 
 Premises checked against the code: the app has no typing indicator, no reactions, no dialogs, no menus and no toasts, so none of those moments is in this brief and none is added. This brief adds no feature.
 
@@ -82,3 +82,30 @@ After the build, from the vps-deploy checkout: `node cli.ts satchel deploy` (web
 ## Owner decisions
 
 Asked 2026-12-02 (owner): "Satchel looks good but kind of plain. Maybe you can inspire from some work of juxtopposed or existing chat apps. I like the functionality and simple tho. Keep the main layout as it is. Improve on interactions transitions and animations." The owner delegated the sources and the moments. The controller's calls: which moments (and that typing, reactions, menus and dialogs are skipped because the app has none), each duration and easing, the borrowed apps, and the played-key rule.
+
+## Outcome
+
+Done 2026-12-03, ready for deploy (`node cli.ts satchel deploy`, web only). Commits: `5881e65` (design.md records the override), `c56446a` (tokens, keyframes, the press utility, `motion.ts`), `f434da9` (the played-key set), `2d0bb0f` (the thread's moments), `d93efec` (the Send press), `cf99741` (an entrance plays once), `643a3a8` (the bubble parts move to `web/src/thread/bubbles.tsx`). `npm run check` exits 0 with 660 tests; `bash corpus/lint.sh` passes.
+
+**What shipped.** Moments 1 to 7 as written, each read from the running animation in the browser: the sent bubble's rise (200 ms, `--ease-out`), the first tick at the confirmation and the second at "seen" (160 ms), the "Seen" line's fade (160 ms), the arrival's 8 px rise (180 ms), the pill's scale in (160 ms, `--ease-out`) and out (120 ms, `--ease-in`, then unmounted), the offline line's fade (160 ms), and Send's press (0.96 in 90 ms, back in 120 ms) with its 120 ms colour fade on enable, disable and hover. Moment 8 plays nothing. Under reduced motion nothing animates, the pill goes on the next frame, and "New messages" jumps with `behavior: "auto"`.
+
+**The key rule, as built.** The model keeps each key's entrance (none for the first load, every page of it, and for a message that lands while the reader is higher up) and a played set that the li's own `animationend` fills; the class goes once the entrance has played. The pending bubble and its stored message share one `li` (same key, same element), so a confirmation inside the rise doesn't restart it. The played set was needed beyond the brief's plan: a sending or failed bubble moves below each newly confirmed one, and a moved `li` restarts its animation, so without it a held bubble rose again on every later send. The tick draws in for a bubble sent from this device (`sentHere`), which the model keeps apart from the played set.
+
+**Checked by hand**, with a Playwright script over Vite and a stubbed API and live socket, in desktop Chromium at 1280×800 and at 390×844 with touch emulation, each with reduced motion off and on:
+
+| Moment | 1280 | 1280 reduced | 390 touch | 390 touch reduced |
+|---|---|---|---|---|
+| 1 Sent bubble rises; no scroll jump (gap 0 every frame) | checked | checked, nothing moves | checked | checked, nothing moves |
+| 2 Confirmed: first tick draws, no second rise (confirm at 40 ms, 400 ms, live echo first) | checked | checked, nothing moves | checked | checked, nothing moves |
+| 3 Seen: second tick draws, Seen line fades | checked | checked, nothing moves | checked | checked, nothing moves |
+| 4 Arrival at the bottom rises, scroll pinned; higher up nothing moves | checked | checked, nothing moves | checked | checked, nothing moves |
+| 5 Pill in and out, unmounted after the exit | checked | checked, instant | checked | checked, instant |
+| 6 Offline line fades in | checked | checked, instant | checked | checked, instant |
+| 7 Send press and colour fade | checked (mouse hold) | checked, no scale | colour fade checked; the press not seen | checked, no scale |
+| 8 Opening, history scroll, day pills, failed bubble, retry: nothing plays | checked | checked | checked | checked |
+
+Also checked: a held bubble while a later one confirms (no replay), and resizing 390 → 1280 → 390 (no replay). Screenshots of five states (rest, sending, failed, the pill, offline) at both sizes, before and after the brief, differ by at most 4/255 per channel, at the double tick's crossing (it is two paths now). **Not checked: Android Chrome**, which no builder can drive; it is the owner step. Under touch emulation `:active` never matched during a held touch, so the Send dip was seen with a mouse only.
+
+**Deviations.** Only Send presses: `Button` gained a `press` prop that swaps `transition-colors duration-120` for the `press` utility, because moment 7 names Send and brief 11's moment 6 picks the other pressed buttons. The `press` utility lists `outline-color` too, so its fade matches `transition-colors` for a Button. The bubble parts moved to `web/src/thread/bubbles.tsx`, because the motion took `ThreadScreen.tsx` past the code-structure skill's 400-line mark (rule 11).
+
+**Found, not fixed (both predate this brief).** Replying right after someone else's message, your bubble drops 8 px at the confirmation: the stored `li` gets the `mt-2` that starts a run, the sending one doesn't, and the pin runs only when the tail's key changes, so the pinned scroll ends 8 px short (measured at both sizes). Giving the sending bubble the same gap is a layout change, so it is a question on the ticket. While a sending or failed bubble sits at the tail, a message that arrives neither pins the scroll nor shows the pill, because the tail's key doesn't change.
