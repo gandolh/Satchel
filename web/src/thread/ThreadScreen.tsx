@@ -25,8 +25,10 @@ import { usePageVisible, usePolling } from "../polling";
 import { bubbleClass, bubbleMeta, bubbleText, joinedCorners, PendingBubble, SeenLine } from "./bubbles";
 import { Composer } from "./Composer";
 import {
+  bubbleCount,
   buildTimeline,
   entranceOf,
+  followAdded,
   initialThreadState,
   isRetryable,
   runPlace,
@@ -177,34 +179,31 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
     void post(clientId, text);
   };
   const retry = (bubble: PendingMessage) => {
-    forceBottom.current = true;
     dispatch({ type: "retryStarted", clientId: bubble.clientId });
     void post(bubble.clientId, bubble.text);
   };
 
-  const lastKey = useRef<string | null>(null);
+  const lastCount = useRef<number | null>(null);
   const [newBelow, setNewBelow] = useState(false);
   const newMessagesPill = usePresence(newBelow, DURATION_FAST_MS);
 
   const now = new Date();
   const timeline = buildTimeline(state.messages, state.pending, now);
-  const tailKey = timeline.at(-1)?.key ?? null;
+  const count = bubbleCount(state);
 
   useLayoutEffect(() => {
     const el = scroller.current;
     if (!el || !state.loaded) return;
-    const first = lastKey.current === null;
-    const changed = tailKey !== lastKey.current;
-    lastKey.current = tailKey;
-    if (!changed) return;
-    if (first || forceBottom.current || atBottom.current) {
+    const follow = followAdded(lastCount.current, count, { forced: forceBottom.current, atBottom: atBottom.current });
+    lastCount.current = count;
+    if (follow === "pin") {
       el.scrollTop = el.scrollHeight;
       forceBottom.current = false;
       setNewBelow(false);
-    } else {
+    } else if (follow === "pill") {
       setNewBelow(true);
     }
-  }, [tailKey, state.loaded]);
+  }, [count, state.loaded]);
 
   const onScroll = () => {
     const el = scroller.current;
@@ -273,7 +272,7 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
                 return (
                   <li
                     key={item.key}
-                    className={cn("flex flex-col items-end", gap && "mt-2", ENTRANCE[entrance])}
+                    className={cn(messageRow, "items-end", gap && "mt-2", ENTRANCE[entrance])}
                     onAnimationEnd={onAnimationEnd}
                   >
                     <PendingBubble
@@ -290,7 +289,7 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
               return (
                 <li
                   key={item.key}
-                  className={cn("flex flex-col", own ? "items-end" : "items-start", gap && "mt-2", ENTRANCE[entrance])}
+                  className={cn(messageRow, own ? "items-end" : "items-start", gap && "mt-2", ENTRANCE[entrance])}
                   onAnimationEnd={onAnimationEnd}
                 >
                   <div
@@ -357,6 +356,7 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
 }
 
 const pill = "rounded-pill bg-control px-3 py-1 text-small font-semibold text-muted";
+const messageRow = "flex flex-col motion-reduce:transition-none";
 const ENTRANCE: Record<Entrance, string | undefined> = {
   none: undefined,
   sent: "motion-safe:animate-bubble-in",

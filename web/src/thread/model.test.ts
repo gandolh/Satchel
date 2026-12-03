@@ -2,10 +2,12 @@ import type { ConversationSummary, Message } from "@satchel/shared";
 import { describe, expect, it } from "vitest";
 import { ApiError, NetworkError } from "../errors";
 import {
+  bubbleCount,
   buildTimeline,
   canSend,
   dayLabel,
   entranceOf,
+  followAdded,
   initialThreadState,
   isRetryable,
   runPlace,
@@ -372,6 +374,58 @@ describe("a pending bubble's place in its run", () => {
     );
     expect(place(failed, A)).toEqual({ startsRun: true, endsRun: false, gap: true });
     expect(place(failed, B)).toEqual({ startsRun: false, endsRun: true, gap: false });
+  });
+});
+
+describe("following what was added", () => {
+  const T = "2026-10-09T08:01:00.000Z";
+  const friend = (seq: number, clientId: string) => message(seq, clientId, T, "friend");
+  const opened = run(initialThreadState, {
+    type: "loaded",
+    conversation: CONVERSATION,
+    messages: [message(1, "c1"), friend(2, "c2")],
+  });
+  const atBottom = { forced: false, atBottom: true };
+  const scrolledUp = { forced: false, atBottom: false };
+  const follows = (from: ThreadState, to: ThreadState, reader = atBottom) =>
+    followAdded(bubbleCount(from), bubbleCount(to), reader);
+  const tail = (state: ThreadState) => buildTimeline(state.messages, state.pending, new Date(T)).at(-1)?.key;
+
+  it("pins the first load, and your own send even when scrolled up", () => {
+    expect(followAdded(null, bubbleCount(opened), scrolledUp)).toBe("pin");
+    const sending = run(opened, { type: "sendStarted", clientId: A, text: "hi" });
+    expect(follows(opened, sending, { forced: true, atBottom: false })).toBe("pin");
+  });
+
+  it("pins an arrival above a held bubble at the bottom, and raises the pill when scrolled up", () => {
+    const sending = run(opened, { type: "sendStarted", clientId: A, text: "hi" });
+    const failed = run(sending, { type: "sendFailed", clientId: A, retryable: true, error: "offline" });
+    for (const held of [sending, failed]) {
+      const arrived = run(held, { type: "received", message: friend(3, "c3") });
+      expect(tail(arrived)).toBe(A);
+      expect(follows(held, arrived)).toBe("pin");
+      expect(follows(held, arrived, scrolledUp)).toBe("pill");
+    }
+  });
+
+  it("does neither for a confirmation, a reorder or a refresh that returns what is shown", () => {
+    const two = run(
+      opened,
+      { type: "sendStarted", clientId: A, text: "held" },
+      { type: "sendStarted", clientId: B, text: "quick" },
+    );
+    const reordered = run(two, { type: "sendSucceeded", message: message(3, B) });
+    expect([tail(two), tail(reordered)]).toEqual([B, A]);
+    const confirmed = run(reordered, { type: "sendSucceeded", message: message(4, A) });
+    const refreshed = run(confirmed, { type: "loaded", conversation: CONVERSATION, messages: confirmed.messages });
+    for (const [from, to] of [
+      [two, reordered],
+      [reordered, confirmed],
+      [confirmed, refreshed],
+    ] as const) {
+      expect(follows(from, to)).toBe("stay");
+      expect(follows(from, to, scrolledUp)).toBe("stay");
+    }
   });
 });
 

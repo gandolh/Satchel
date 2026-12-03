@@ -255,6 +255,21 @@ export function runPlace(timeline: readonly TimelineItem[], index: number, me: s
   return { startsRun: before !== sender, endsRun: after !== sender, gap: before !== null && before !== sender };
 }
 
+export function bubbleCount(state: Pick<ThreadState, "messages" | "pending">): number {
+  return state.messages.length + state.pending.length;
+}
+
+type Follow = "stay" | "pin" | "pill";
+
+export function followAdded(
+  before: number | null,
+  after: number,
+  reader: { forced: boolean; atBottom: boolean },
+): Follow {
+  if (before !== null && after <= before) return "stay";
+  return before === null || reader.forced || reader.atBottom ? "pin" : "pill";
+}
+
 export const SEEN_BY_NAMES = 3;
 
 export function seenByLabel(names: readonly string[]): string {
