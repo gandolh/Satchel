@@ -3,7 +3,7 @@
 Satchel is a small text messenger for its owner and a few friends. Its first chat, the Ideas inbox, is with Claude. The owner writes ideas there from a phone, and Claude Code reads them later at home through the `satchel` command.
 
 <p align="center">
-  <img src="docs/images/ideas-inbox.webp" width="300" alt="Phone screen of the Ideas inbox: five ideas in clay-coloured bubbles, the first three with double ticks and a 'Seen 21:10' line under the third, the two from today with single ticks">
+  <img src="docs/images/ideas-inbox.webp" width="300" alt="Phone screen of the Ideas inbox, headed Claude with an AI tag: five ideas in clay-coloured bubbles, the first three with double ticks and a 'Seen 21:10' line under the third, the two from today with single ticks">
 </p>
 
 At home, Claude runs the CLI and gets only what it hasn't read yet:
@@ -12,8 +12,8 @@ At home, Claude runs the CLI and gets only what it hasn't read yet:
 $ satchel unread
 Ideas inbox · 2 unread · seen up to #10
 
-#11  2026-11-16 08:31  About the backup script: compare file sizes first and only hash when two sizes match. Much faster.
-#12  2026-11-16 12:05  Small one: a "leave by" reminder that checks the tram times, not just the clock.
+#11  2026-12-07 08:31  About the backup script: compare file sizes first and only hash when two sizes match. Much faster.
+#12  2026-12-07 12:05  Small one: a "leave by" reminder that checks the tram times, not just the clock.
 
 Oldest first. Later messages can correct earlier ones. Gaps in numbers are normal.
 When you have read them all, run:  satchel seen 12
@@ -21,7 +21,7 @@ $ satchel seen 12
 Seen up to #12.
 ```
 
-**Status:** Personal project, built but not deployed yet. Built: the Ideas inbox, the `satchel` CLI, local accounts with "Sign in with Ward" as an option, friend chats, live updates, push notifications, the Android share target and Claude's replies. The web app was redesigned on 2026-11-13 ("Clay on graphite"), and that is not deployed either. Push was tried end to end in headless Chrome only; iPhone push, the share target and replies on a phone are untested.
+**Status:** Personal project, built but not deployed yet. Built: the Ideas inbox, the `satchel` CLI, local accounts with "Sign in with Ward" as an option, friend chats, live updates, push notifications, the Android share target and Claude's replies. The web app was redesigned on 2026-11-13 ("Clay on graphite"), Claude's name carries an "AI" tag since 2026-11-19, and the thread and screens gained motion on 2026-12-03; none of that is deployed either. The images show `main` on 2026-12-07. Push was tried end to end in headless Chrome only; iPhone push, the share target and replies on a phone are untested.
 
 ## What it does
 
@@ -38,7 +38,7 @@ A notes app would hold the ideas too. Satchel adds an exact read marker, so Clau
 
 | The chat list | A group with friends | Sending an idea |
 |---|---|---|
-| <img src="docs/images/chat-list.webp" width="250" alt="Chat list with the Ideas inbox pinned first, then Ana with two unread messages, the Weekend hike group and Theo"> | <img src="docs/images/group-chat.webp" width="250" alt="The Weekend hike group: messages from Maya, Theo and Ana over three days, and 'Seen by Maya, Theo' under the last message"> | <img src="docs/images/send-and-seen.gif" width="250" alt="Typing an idea in the Ideas inbox and sending it: it gets one tick, then the Seen line moves under it once Claude marks it seen"> |
+| <img src="docs/images/chat-list.webp" width="250" alt="Chat list with Claude's Ideas inbox pinned first, marked AI, then Ana with two unread messages, the Weekend hike group and Theo"> | <img src="docs/images/group-chat.webp" width="250" alt="The Weekend hike group: messages from Maya, Theo and Ana over three days, and 'Seen by Maya, Theo' under the last message"> | <img src="docs/images/send-and-seen.gif" width="250" alt="Typing an idea in the Ideas inbox and sending it: it gets one tick, then the Seen line moves under it once Claude marks it seen"> |
 
 In the GIF, the owner sends an idea and it gets one tick. Claude then runs `satchel seen` at home, and the "Seen" line moves under the new idea without a reload.
 
