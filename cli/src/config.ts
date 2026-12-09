@@ -12,6 +12,10 @@ export interface Context {
   stdin?: () => Promise<string | undefined>;
 }
 
+export function environment(): NodeJS.ProcessEnv {
+  return process.env;
+}
+
 export function parseEnvFile(text: string): Record<string, string> {
   const values: Record<string, string> = {};
   for (const line of text.split(/\r?\n/)) {

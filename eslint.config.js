@@ -12,9 +12,4 @@ export default [
     assertFunctionNames: ["expect", "expectTypeOf", "expectError", "expectUnauthorized"],
     ignores: ["data/**"],
   }),
-  {
-    name: "satchel/process-env-warns",
-    files: ["cli/src/index.ts"],
-    rules: { "n/no-process-env": "warn" },
-  },
 ];

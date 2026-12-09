@@ -30,6 +30,7 @@ import {
   entranceOf,
   followAdded,
   followGrowth,
+  followShrink,
   initialThreadState,
   isRetryable,
   runPlace,
@@ -212,12 +213,18 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
     const ol = list.current;
     if (!el || !ol) return;
     let height: number | null = null;
+    let viewport: number | null = null;
     const observer = new ResizeObserver(() => {
       const next = ol.offsetHeight;
-      if (followGrowth(height, next, { atBottom: atBottom.current }) === "pin") el.scrollTop = el.scrollHeight;
+      const shown = el.clientHeight;
+      const grew = followGrowth(height, next, { atBottom: atBottom.current }) === "pin";
+      const shrank = followShrink(viewport, shown, { atBottom: atBottom.current }) === "pin";
+      if (grew || shrank) el.scrollTop = el.scrollHeight;
       height = next;
+      viewport = shown;
     });
     observer.observe(ol);
+    observer.observe(el);
     return () => observer.disconnect();
   }, [state.loaded]);
 

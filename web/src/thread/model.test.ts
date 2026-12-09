@@ -9,6 +9,7 @@ import {
   entranceOf,
   followAdded,
   followGrowth,
+  followShrink,
   initialThreadState,
   isRetryable,
   runPlace,
@@ -458,6 +459,22 @@ describe("following growth", () => {
     const failed = run(sending, { type: "sendFailed", clientId: A, retryable: true, error: "offline" });
     expect(followAdded(bubbleCount(sending), bubbleCount(failed), { forced: false, atBottom: true })).toBe("stay");
     expect(followGrowth(2400, 2408, atBottom)).toBe("pin");
+  });
+});
+
+describe("followShrink", () => {
+  it("pins when the scroller gets shorter at the bottom", () => {
+    expect(followShrink(715, 669, { atBottom: true })).toBe("pin");
+  });
+
+  it("moves nothing when the reader had scrolled up", () => {
+    expect(followShrink(715, 669, { atBottom: false })).toBe("stay");
+  });
+
+  it("leaves the first measure, a growth and no change alone", () => {
+    expect(followShrink(null, 669, { atBottom: true })).toBe("stay");
+    expect(followShrink(669, 715, { atBottom: true })).toBe("stay");
+    expect(followShrink(669, 669, { atBottom: true })).toBe("stay");
   });
 });
 

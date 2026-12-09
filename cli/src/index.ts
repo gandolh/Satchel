@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { homedir } from "node:os";
+import { environment } from "./config.js";
 import { main } from "./main.js";
 
 async function readStdin(): Promise<string | undefined> {
@@ -13,7 +14,7 @@ async function readStdin(): Promise<string | undefined> {
 process.exitCode = await main(
   process.argv.slice(2),
   {
-    env: process.env,
+    env: environment(),
     home: homedir(),
     out: (line) => console.log(line),
     err: (line) => console.error(line),
