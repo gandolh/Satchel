@@ -98,3 +98,21 @@ All settled. None of them is open. The first four are the controller's calls of 
   `server` and `all` have nothing new to ship).
 - Rebuild the CLI where it's linked: `npm run build -w @satchel/cli`.
 - On the Android phone, open a thread at the bottom and tap the composer: the last message stays above the keyboard.
+
+## Outcome
+
+Done 2026-12-09, ready for deploy (`node cli.ts satchel deploy`, web only; rebuild the CLI where it's linked). Commit `d9b5526`. `npm run check` exits 0; `followShrink`'s three tests failed first (it didn't exist), then passed. `bash corpus/lint.sh` passes.
+
+**The pin.** `followShrink(before, after, { atBottom })` in [model.ts](../../../web/src/thread/model.ts) returns `"pin"` when the scroller's height shrank while the reader was at the bottom, else `"stay"`. The observer in [ThreadScreen.tsx](../../../web/src/thread/ThreadScreen.tsx) now watches the scroller as well as the list and pins on either rule. A mocked `ResizeObserver` can't drive the component (the tests run in Node with no DOM), so the decision is the pure function.
+
+**Measured**, headless Chromium at 390×844 with touch, a 40-message thread at the bottom, a stubbed API:
+
+| Check | Before | After |
+|---|---|---|
+| Composer at one line | gap 12 px, 0 px from the bottom | same |
+| Composer at three lines (scroller 715 to 669 px) | gap −34 px (last message under the composer), 46 px short | gap 12 px, 0 px from the bottom |
+| Scrolled up 300 px, composer shrinks, then grows | scroll offset unchanged by either | unchanged by either |
+
+**The CLI.** `cli/src/config.ts` gains `environment()`, which returns `process.env`; `index.ts` passes it. It is the CLI's own `config.ts`, not the server's (the CLI doesn't depend on the server at run time), and the house default allows `process.env` in `config.ts`. The `satchel/process-env-warns` block is gone from `eslint.config.js`. `satchel help` output is identical before and after, and the CLI's 27 tests pass.
+
+**Not checked: the Android keyboard**, which is the owner's test.

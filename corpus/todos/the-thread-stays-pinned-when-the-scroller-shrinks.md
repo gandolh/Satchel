@@ -17,4 +17,4 @@ Not measured yet. Before it becomes a brief: measure it at 390×844 with touch (
 Android with the keyboard opening, the owner's main phone. The likely shape is the same observer also watching the
 scroller and pinning on a shrink while `atBottom` holds, with no pill.
 
-Promoted 2026-12-09 to [brief 14](../briefs/todo/14-the-thread-stays-at-the-bottom-when-its-scroller-shrinks.md); measured there at 390×844 with touch: the last message ends 34 px under the composer at three lines.
+Promoted 2026-12-09 to [brief 14](../briefs/done/14-the-thread-stays-at-the-bottom-when-its-scroller-shrinks.md); measured there at 390×844 with touch: the last message ends 34 px under the composer at three lines.
