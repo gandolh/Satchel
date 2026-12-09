@@ -1,7 +1,7 @@
 ---
 title: The thread stays pinned when the scroller shrinks
 created: 2026-12-03
-status: open
+status: promoted
 tags: [thread, scroll, phone]
 ---
 
@@ -16,3 +16,5 @@ keyboard until the next arrival.
 Not measured yet. Before it becomes a brief: measure it at 390×844 with touch (a composer grown to three lines), and on
 Android with the keyboard opening, the owner's main phone. The likely shape is the same observer also watching the
 scroller and pinning on a shrink while `atBottom` holds, with no pill.
+
+Promoted 2026-12-09 to [brief 14](../briefs/todo/14-the-thread-stays-at-the-bottom-when-its-scroller-shrinks.md); measured there at 390×844 with touch: the last message ends 34 px under the composer at three lines.
