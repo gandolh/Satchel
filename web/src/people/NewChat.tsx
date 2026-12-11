@@ -15,7 +15,7 @@ import { Button } from "../components/ui/Button";
 function describe(error: unknown): string {
   if (error instanceof ApiError) return error.message;
   if (error instanceof NetworkError) return error.message;
-  return "Something went wrong. Try again.";
+  return "Couldn’t finish that. Try again.";
 }
 
 const personRow =
@@ -210,7 +210,7 @@ export function NewChat() {
                 <p className="min-w-0 flex-1 text-compact text-ink-2 tabular-nums wide:flex-[1_0_100%]" role="status">
                   {picked.length === 0
                     ? `Pick at least ${GROUP_MEMBERS_MIN} people.`
-                    : `${picked.length} picked${picked.length < GROUP_MEMBERS_MIN ? `, pick at least ${GROUP_MEMBERS_MIN}` : ""}${atMax ? `. That's the most a group can have (${GROUP_MEMBERS_MAX}).` : "."}`}
+                    : `${picked.length} picked${picked.length < GROUP_MEMBERS_MIN ? `, pick at least ${GROUP_MEMBERS_MIN}` : ""}${atMax ? `. That’s the most a group can have (${GROUP_MEMBERS_MAX}).` : "."}`}
                 </p>
                 <Button variant="quiet" onClick={() => (setGroup(false), setPicked([]))}>
                   Cancel

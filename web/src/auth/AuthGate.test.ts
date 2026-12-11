@@ -67,10 +67,10 @@ describe("GateScreen", () => {
     expect(renderGate({ kind: "checking" })).toContain("Loading…");
   });
 
-  it("offers Retry when Satchel is unreachable", () => {
+  it("offers Try again when Satchel is unreachable", () => {
     const html = renderGate({ kind: "unreachable" });
     expect(html).toContain("Satchel isn’t answering.");
-    expect(html).toContain(">Retry</button>");
+    expect(html).toContain(">Try again</button>");
   });
 });
 
@@ -93,7 +93,7 @@ describe("LoginView", () => {
 
   it("says why a Ward session ended, and points to the password", () => {
     expect(renderLogin({ reason: "ward_unavailable" })).toContain(
-      "Ward is unreachable right now. Sign in with your password.",
+      "Ward isn’t answering right now. Sign in with your password.",
     );
     expect(renderLogin({ reason: "ward_session_ended" })).toContain("Your Ward session ended. Sign in again.");
     expect(renderLogin({})).not.toContain('role="status"');
@@ -147,9 +147,9 @@ describe("messages", () => {
       "invalid_credentials",
       "password_too_short",
     ]) {
-      expect(settingsMessage({ code })).not.toBe("Something went wrong. Try again.");
+      expect(settingsMessage({ code })).not.toBe("Couldn’t finish that. Try again.");
     }
-    expect(settingsMessage({ code: "never_heard_of_it" })).toBe("Something went wrong. Try again.");
+    expect(settingsMessage({ code: "never_heard_of_it" })).toBe("Couldn’t finish that. Try again.");
   });
 
   it("session reasons that mean nothing say nothing", () => {

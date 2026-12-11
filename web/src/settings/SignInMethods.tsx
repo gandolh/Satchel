@@ -125,7 +125,7 @@ function SetPassword() {
   return (
     <form className="grid gap-3 border-t border-line pt-4" onSubmit={submit} onChange={reset}>
       <p className="text-muted">
-        You sign in with Ward. Set a password too, so you can still get in when Ward isn&rsquo;t reachable.
+        You sign in with Ward. Set a password too, so you can still get in when Ward isn&rsquo;t answering.
       </p>
       {reauthenticated && (
         <p className="text-muted" role="status">

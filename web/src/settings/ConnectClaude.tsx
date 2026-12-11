@@ -150,7 +150,7 @@ function ConnectClaudeCard() {
           </div>
           <p className="text-muted" role="status">
             {copied === "yes" && "Copied."}
-            {copied === "selected" && "Couldn't copy. The line is selected: copy it yourself."}
+            {copied === "selected" && "Couldn't copy. The line is selected. Copy it yourself."}
           </p>
         </div>
       )}
@@ -160,14 +160,14 @@ function ConnectClaudeCard() {
       ) : tokens.length === 0 ? (
         <p className="text-muted">No tokens yet.</p>
       ) : (
-        <ul className="grid gap-2">
+        <ul className="divide-y divide-line">
           {tokens.map((token) => {
             const revoked = token.revokedAt !== null;
             return (
               <li
                 key={token.id}
                 className={cn(
-                  "flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-md border border-line p-3",
+                  "flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-3 first:pt-0 last:pb-0",
                   revoked && "opacity-55",
                 )}
               >

@@ -98,7 +98,7 @@ export function GateScreen({ state, onRetry }: GateScreenProps) {
         <Gate title="Can’t reach Satchel">
           <GateMessage role="alert">Satchel isn&rsquo;t answering. Check your connection and try again.</GateMessage>
           <div className="mt-2 flex flex-wrap justify-center gap-3">
-            <Button onClick={onRetry}>Retry</Button>
+            <Button onClick={onRetry}>Try again</Button>
           </div>
         </Gate>
       );

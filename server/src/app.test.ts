@@ -142,7 +142,7 @@ describe("error mapping", () => {
 
   it("a reply that fails its response schema is 500 internal, logged with the field and never its value", async () => {
     const res = await inject({ method: "POST", url: "/test/schema", payload: { upTo: 7 } });
-    expect(expectError(res, 500, "internal")).toBe("Something went wrong on the server.");
+    expect(expectError(res, 500, "internal")).toBe("The server hit an error. Try again later.");
     expect(res.body).not.toContain("PRIVATE-MESSAGE-TEXT");
     const logs = t.logs.join("\n");
     expect(logs).toContain("POST /test/schema: the reply doesn't match its response schema");

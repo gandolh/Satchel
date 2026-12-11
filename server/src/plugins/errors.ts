@@ -10,7 +10,7 @@ export function sendError(reply: FastifyReply, code: ErrorCode, message: string)
   return reply.code(ERROR_STATUS[code]).send(apiError(code, message));
 }
 
-const INTERNAL_MESSAGE = "Something went wrong on the server.";
+const INTERNAL_MESSAGE = "The server hit an error. Try again later.";
 
 function codeForClientStatus(status: number): ErrorCode {
   if (status === 401) return "unauthorized";

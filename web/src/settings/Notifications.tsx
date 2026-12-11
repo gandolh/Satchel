@@ -76,7 +76,7 @@ export function NotificationsCard({
         <>
           <p className="text-muted">Couldn't check notifications. Try again.</p>
           <Button variant="quiet" onClick={onRetry}>
-            Retry
+            Try again
           </Button>
         </>
       )}

@@ -360,7 +360,7 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
           className="flex-none bg-control px-4 py-2 text-center text-compact text-ink-2 motion-safe:animate-fade-in"
           role="status"
         >
-          Can't reach Satchel. Trying again.
+          Can’t reach Satchel. Trying again.
         </p>
       )}
       {newMessagesPill !== "hidden" && (

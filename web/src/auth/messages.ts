@@ -37,7 +37,7 @@ export function wardSignInMessage(error: AuthError): string {
 export function sessionReasonMessage(reason: string | undefined): string | null {
   switch (reason) {
     case "ward_unavailable":
-      return "Ward is unreachable right now. Sign in with your password.";
+      return "Ward isn’t answering right now. Sign in with your password.";
     case "ward_session_ended":
       return "Your Ward session ended. Sign in again.";
     case "ward_misconfigured":
@@ -58,7 +58,7 @@ export function settingsMessage(error: AuthError): string {
     case "access_denied":
       return "Ward didn’t let you in here. Ask the owner for access.";
     case "invalid_callback":
-      return "That round trip expired. Try again.";
+      return "That sign-in expired. Try again.";
     case "ward_unavailable":
       return "Ward isn’t answering right now. Try again later.";
     case "ward_misconfigured":
@@ -88,7 +88,7 @@ export function settingsMessage(error: AuthError): string {
     case "network":
       return "Satchel can’t be reached. Check your connection.";
     default:
-      return "Something went wrong. Try again.";
+      return "Couldn’t finish that. Try again.";
   }
 }
 

@@ -16,7 +16,7 @@ export const conversationRoutes: FastifyPluginAsyncZod<ConversationRoutesOptions
   app,
   { store, live, push },
 ) => {
-  const notFound = () => new ApiError("not_found", "No such conversation");
+  const notFound = () => new ApiError("not_found", "No such chat.");
 
   function withKnownPeople<T>(create: () => T): T {
     try {

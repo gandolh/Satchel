@@ -28,7 +28,7 @@ describe("NotificationsCard", () => {
   it("offers a retry, not 'unsupported', when the check itself failed", () => {
     const html = render({ kind: "check-failed" });
     expect(html).toContain("Couldn&#x27;t check notifications. Try again.");
-    expect(html).toContain("Retry");
+    expect(html).toContain("Try again");
     expect(html).not.toContain("can&#x27;t show notifications");
     expect(html).not.toContain('role="switch"');
   });
