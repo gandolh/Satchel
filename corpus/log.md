@@ -488,3 +488,7 @@ Built, ready for deploy (`node cli.ts satchel deploy`, web only; it ships with 1
 ## [2026-12-09] brief | 14 The thread stays at the bottom when its scroller shrinks, and the CLI reads the environment through config
 
 Built, ready for deploy (`node cli.ts satchel deploy`, web only). The observer also watches the scroller and pins on a shrink while the reader is at the bottom (`followShrink`): at 390×844 a composer of three lines left the last message 34 px under it, now 12 px above, with nothing moving scrolled up. The CLI's entry reads `process.env` through `environment()` in `cli/src/config.ts`, and the lowered rule is gone from `eslint.config.js`, which closes the lowered-rules todo. The Android keyboard check is the owner's. See [briefs/done/14-the-thread-stays-at-the-bottom-when-its-scroller-shrinks.md](briefs/done/14-the-thread-stays-at-the-bottom-when-its-scroller-shrinks.md).
+
+## [2026-12-11] brief | 15 Unslop Satchel's UI text and look
+
+Built, ready for deploy (`node cli.ts satchel all` from vps-deploy: web and server). The sign-in, settings, gate, chat and server messages lost "unreachable", "round trip", "Something went wrong" and "Retry", two apostrophes are curly, and the Connect Claude token rows sit between hairlines instead of in their own boxes (the approved redesign draws no Settings screen). See [briefs/done/15-unslop-the-ui-text-and-look.md](briefs/done/15-unslop-the-ui-text-and-look.md).

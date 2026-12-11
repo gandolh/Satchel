@@ -74,3 +74,13 @@ All settled. None of them is open.
 ## Owner steps
 
 Deploy: `node cli.ts satchel all` from the vps-deploy checkout (web and server both changed).
+
+## Outcome (2026-12-11)
+
+Built, ready for deploy. All 18 word rows were changed with their tests, none already changed. The four tests that
+assert the old strings failed on today's source first, then passed (the Notifications test passed on the old source too,
+because it renders a state where its assertion matched other text; it is unchanged in meaning). The look row was made: the
+approved redesign draws no Settings screen, so no ruling covered it. The token rows now sit between hairlines; shots at
+1280×800 light and 390×844 dark (two tokens, before and after) were taken and looked at. `npm run check` exits 0 (one
+`live.test.ts` timing assertion failed once under load, 3727 ms against 3000, and passed alone and in the second full
+run). No owner call is left from this todo.

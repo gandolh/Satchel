@@ -1,11 +1,11 @@
 ---
 title: Unslop Satchel's UI text and look
 created: 2026-12-01
-status: promoted
+status: done
 ---
 
 The findings and the reasons are in [the wiki page](../wiki/ai-tells.md). Promoted to
-[brief 15](../briefs/todo/15-unslop-the-ui-text-and-look.md) on 2026-12-11, after the owner's go of 2026-12-09. Quoted strings keep the source's apostrophes. Paths are under `web/src/`
+[brief 15](../briefs/done/15-unslop-the-ui-text-and-look.md) on 2026-12-11 (owner's go 2026-12-09) and built the same day. Quoted strings keep the source's apostrophes. Paths are under `web/src/`
 unless they start with `server/`.
 
 ## The words

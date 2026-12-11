@@ -1,5 +1,5 @@
 ---
-summary: What an unslop pass would change in Satchel's UI text and look, researched 2026-12-01 (brief 09, nothing changed). The words are mostly clean (10 Change, 3 Owner, 15 Keep of 28 findings; no AI vocabulary, no em dash, no exclamation mark, no emoji; the "Something went wrong" fallbacks and drifting wording for Ward, retry and chat are the real tells). The look is clean (detector 0 hits on 79 files, with and without config; 13 judged findings, 1 Change, 1 Owner, 11 Keep). The Change rows wait in the todo for the owner's go.
+summary: What an unslop pass would change in Satchel's UI text and look, researched 2026-12-01 (brief 09, nothing changed). The words are mostly clean (10 Change, 3 Owner, 15 Keep of 28 findings; no AI vocabulary, no em dash, no exclamation mark, no emoji; the "Something went wrong" fallbacks and drifting wording for Ward, retry and chat are the real tells). The look is clean (detector 0 hits on 79 files, with and without config; 13 judged findings, 1 Change, 1 Owner, 11 Keep). The Change rows were built 2026-12-11 (brief 15).
 updated: 2026-12-01
 ---
 
