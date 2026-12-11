@@ -41,3 +41,14 @@ The image copies `.npmrc` before `npm ci` (`infrastructure/Dockerfile`), so the 
 - [ ] `npm run check` at the root: each passes.
 - [ ] `vendor/house-style/` at 1.7.0.
 - [ ] The outcome names each image's npm version; the controller's image build passes.
+
+## Outcome (2026-12-11)
+
+Built in 87848ff. `vendor/house-style/` is at 1.7.0. Each folder with a lockfile has
+`strict-allow-scripts=true`:
+
+- root: denied `better-sqlite3`, `esbuild`
+
+The image's npm stages (`deps`, `proddeps`) build with the change; its npm is 11.19.1, so the setting holds there. No lockfile moved. Moving from house-style 1.3.0 also brought in rule 14 (a bare `theme` storage key is an error), so the choice is now kept under `satchel.theme`; an older bare `theme` value is carried over once, in the store and the boot script.
+
+**Checks run:** `npm ci` in each folder and `npm run check` (exit 0). **Owner steps:** `node cli.ts satchel all`.

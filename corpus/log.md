@@ -492,3 +492,7 @@ Built, ready for deploy (`node cli.ts satchel deploy`, web only). The observer a
 ## [2026-12-11] brief | 15 Unslop Satchel's UI text and look
 
 Built, ready for deploy (`node cli.ts satchel all` from vps-deploy: web and server). The sign-in, settings, gate, chat and server messages lost "unreachable", "round trip", "Something went wrong" and "Retry", two apostrophes are curly, and the Connect Claude token rows sit between hairlines instead of in their own boxes (the approved redesign draws no Settings screen). See [briefs/done/15-unslop-the-ui-text-and-look.md](briefs/done/15-unslop-the-ui-text-and-look.md).
+
+## [2026-12-11] done | Brief 16: dependency install scripts run only when approved
+
+87848ff. house-style 1.7.0: `npm ci` fails on an install script `package.json` has not reviewed. root: denied `better-sqlite3`, `esbuild`. Moving from house-style 1.3.0 also brought in rule 14 (a bare `theme` storage key is an error), so the choice is now kept under `satchel.theme`; an older bare `theme` value is carried over once, in the store and the boot script. See [the brief](briefs/done/16-house-style-1-7-0-install-scripts-run-only-when-approved.md).
