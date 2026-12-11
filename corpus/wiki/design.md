@@ -91,7 +91,8 @@ Mono only in Settings for the token. Self-host the font files with the build
 Motion is in its own section below.
 
 Theme: a Light / Dark / System choice in Settings, kept on the device
-(`localStorage`), light on a first visit even when the system is dark. A script
+(`localStorage`, key `satchel.theme`; a choice under the older bare `theme`
+key is carried over once), light on a first visit even when the system is dark. A script
 in `index.html` sets `data-theme` on `<html>` before the first paint, and the
 browser bar's colour (the accent of each theme: `THEME_COLOR`, the boot script, the manifest) follows it. A dark theme is the same tokens, not `dark:`
 classes. The rail layout starts at 900 px: the `wide:` variant, and

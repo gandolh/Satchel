@@ -10,7 +10,12 @@
         var colors = { light: "#9e4502", dark: "#eb9c6a" };
         var theme = "light";
         try {
-          var stored = localStorage.getItem("theme");
+          var stored = localStorage.getItem("satchel.theme");
+          if (stored !== "light" && stored !== "dark" && stored !== "system") {
+            var legacy = localStorage.getItem("theme");
+            stored = legacy === "light" || legacy === "dark" || legacy === "system" ? legacy : null;
+            if (stored) localStorage.setItem("satchel.theme", stored);
+          }
           if (stored === "dark" || stored === "system") theme = stored;
         } catch (error) {
           // Storage is blocked: light.

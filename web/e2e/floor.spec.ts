@@ -7,7 +7,7 @@ type Theme = (typeof THEMES)[number];
 
 async function open(page: Page, screen: Screen, theme: Theme) {
   await page.emulateMedia({ colorScheme: theme === "light" ? "light" : "dark" });
-  await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
+  await page.addInitScript((value) => localStorage.setItem("satchel.theme", value), theme);
   await stubApi(page, screen.stubs);
   await page.goto(screen.path);
   await page.waitForTimeout(400);

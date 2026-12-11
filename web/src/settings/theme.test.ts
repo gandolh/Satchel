@@ -3,13 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Listener = () => void;
 
-function page(stored: string | null, system: "light" | "dark" = "dark") {
+function page(stored: string | null, system: "light" | "dark" = "dark", legacy: string | null = null) {
   const attributes = new Map<string, string>([
     ["color-scheme", ""],
     ["theme-color", ""],
   ]);
   const root = { dataset: {} as Record<string, string> };
-  const data = new Map<string, string>(stored === null ? [] : [["theme", stored]]);
+  const data = new Map<string, string>();
+  if (stored !== null) data.set("satchel.theme", stored);
+  if (legacy !== null) data.set("theme", legacy);
   const listeners = new Set<Listener>();
   let dark = system === "dark";
   vi.stubGlobal("localStorage", {
@@ -35,7 +37,8 @@ function page(stored: string | null, system: "light" | "dark" = "dark") {
     attribute: () => root.dataset.theme,
     scheme: () => attributes.get("color-scheme"),
     bar: () => attributes.get("theme-color"),
-    stored: () => data.get("theme"),
+    stored: () => data.get("satchel.theme"),
+    legacy: () => data.get("theme"),
     setSystem(next: "light" | "dark") {
       dark = next === "dark";
       for (const listener of listeners) listener();
@@ -66,8 +69,28 @@ describe("the theme store", () => {
     expect(p.attribute()).toBe(stored);
   });
 
+  it.each(["light", "dark", "system"] as const)(
+    "carries a bare %s over once, never touching the bare key",
+    async (old) => {
+      const p = page(null, "light", old);
+      const { setTheme } = await load();
+      expect(p.attribute()).toBe(old);
+      expect(p.stored()).toBe(old);
+      setTheme("light");
+      expect(p.stored()).toBe("light");
+      expect(p.legacy()).toBe(old);
+    },
+  );
+
+  it("prefers satchel.theme over the bare theme key", async () => {
+    const p = page("light", "light", "dark");
+    await load();
+    expect(p.attribute()).toBe("light");
+    expect(p.legacy()).toBe("dark");
+  });
+
   it("is light when the stored value is not a theme", async () => {
-    const p = page("sepia");
+    const p = page("sepia", "dark", "sepia");
     await load();
     expect(p.attribute()).toBe("light");
   });
