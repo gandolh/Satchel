@@ -496,3 +496,7 @@ Built, ready for deploy (`node cli.ts satchel all` from vps-deploy: web and serv
 ## [2026-12-11] done | Brief 16: dependency install scripts run only when approved
 
 87848ff. house-style 1.7.0: `npm ci` fails on an install script `package.json` has not reviewed. root: denied `better-sqlite3`, `esbuild`. Moving from house-style 1.3.0 also brought in rule 14 (a bare `theme` storage key is an error), so the choice is now kept under `satchel.theme`; an older bare `theme` value is carried over once, in the store and the boot script. See [the brief](briefs/done/16-house-style-1-7-0-install-scripts-run-only-when-approved.md).
+
+## [2026-12-12] todo | Brief 17 filed: security updates: the live connection, Node 24.24.0 and SQLite
+
+The owner asked for an audit of every dependency, not only npm's, with upgrades where there is a known fault, the end of support or a fix we need. Satchel keeps a WebSocket open for live messages, and the `ws` version it runs lets one client use up the server's memory. [Brief 17](briefs/todo/17-security-updates-the-live-connection-node-24-24-0-and-sqlite.md) has the versions, the reasons and the checks. The new versions were only resolved in a copy of the lockfile; nothing was installed or changed here.
