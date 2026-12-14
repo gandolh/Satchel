@@ -499,8 +499,12 @@ Built, ready for deploy (`node cli.ts satchel all` from vps-deploy: web and serv
 
 ## [2026-12-12] todo | Brief 17 filed: security updates: the live connection, Node 24.24.0 and SQLite
 
-The owner asked for an audit of every dependency, not only npm's, with upgrades where there is a known fault, the end of support or a fix we need. Satchel keeps a WebSocket open for live messages, and the `ws` version it runs lets one client use up the server's memory. [Brief 17](briefs/todo/17-security-updates-the-live-connection-node-24-24-0-and-sqlite.md) has the versions, the reasons and the checks. The new versions were only resolved in a copy of the lockfile; nothing was installed or changed here.
+The owner asked for an audit of every dependency, not only npm's, with upgrades where there is a known fault, the end of support or a fix we need. Satchel keeps a WebSocket open for live messages, and the `ws` version it runs lets one client use up the server's memory. [Brief 17](briefs/done/17-security-updates-the-live-connection-node-24-24-0-and-sqlite.md) has the versions, the reasons and the checks. The new versions were only resolved in a copy of the lockfile; nothing was installed or changed here.
 
 ## [2026-12-12] todo | Brief 18 filed: Node 26.15.0 and npm 11.21.3
 
 The owner asked to move every repo to Node 26, and npm with it. [Brief 18](briefs/todo/18-node-26-15-0-and-npm-11-21-3-in-the-image-and-locally.md) has the files and the versions; it comes after Brief 17. npm 11.21.3 comes with Node 26, and npm 12 waits for Node 27. A trial run in a container passed. No code or version changed here.
+
+## [2026-12-14] done | Brief 17: security updates: the live connection, Node 24.24.0 and SQLite
+
+543c463, cb1fe57, 4346e7a. house-style 1.9.0, `ws` 8.23.2, `better-sqlite3` 13.2.0, a `glob` override for `workbox-build`: `npm audit` 17 findings to 0. The image's Node is 24.24.0. Check: 692 tests pass. One flaky test found, filed as a todo. See [the brief](briefs/done/17-security-updates-the-live-connection-node-24-24-0-and-sqlite.md).

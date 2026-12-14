@@ -86,3 +86,14 @@ All settled. None is open.
 - The controller's image build passes, its container answers its health check, and `node --version` in it says v24.24.0.
 - The outcome names the owner step: deploy `satchel`.
 - `bash corpus/lint.sh` is clean.
+
+## Outcome (2026-12-14)
+
+Built in 543c463, the dependency commit after it, and the image commit. `vendor/house-style/` is at 1.9.0 (no focus-ring finding in `check-base-ui`); `eslint` 10.17.0, `typescript-eslint` 8.75.0. `better-sqlite3` 13.2.0, `overrides.workbox-build.glob` `^14.0.9`, and the refresh brought `ws` 8.23.2. The image's Node is 24.24.0 and the two wiki lines that said 24.22.1 now say 24.24.0. No app source changed.
+
+- `npm audit`: root 0 (was 17). `npm ls ws`: 8.23.2 only. `npm ci` passes with `strict-allow-scripts=true`; `better-sqlite3` and `esbuild` stay denied (nothing unreviewed).
+- `npm run check` exit 0: 41 test files, 692 tests. `npm run build` exit 0 (service worker `dist/sw.js`, 15 precache entries).
+- One earlier run of the gate failed 3 tests in `server/src/config.test.ts` (VAPID keys); the file passed 6 of 6 reruns and the next full gate passed. The test's `vapidPair()` makes a key with `createECDH(...).getPrivateKey()`, which drops a leading zero byte about once in 128 keys, so the private key is then 42 characters. It is a flaky test, not the update (todo filed).
+- Not run: the two-browser live check and the offline check (no browser walk; the server's websocket tests ran on `ws` 8.23.2), the image build, its health check and `node --version` in it (the controller's step).
+
+**Owner steps:** `node cli.ts satchel server`, once for this and Brief 18 together.
