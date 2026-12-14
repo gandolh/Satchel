@@ -65,7 +65,7 @@ Each phase got a three-finder review followed by fix rounds; see `log.md`.
 4. With the inbox open on the phone, `satchel reply <n> "…"` from Claude
    Code shows at once; with the app closed, the push arrives titled "Claude".
 5. The image tidy (brief 08): `node cli.ts satchel server`. The build stage
-   installs only the server, on `node:24.24.0-alpine`; the image that runs is
+   installs only the server, on `node:26.15.0-alpine`; the image that runs is
    the same within a megabyte.
 
 ## Known

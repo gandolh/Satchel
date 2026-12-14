@@ -66,7 +66,7 @@ More in [docs/architecture.md](docs/architecture.md).
 
 ## Run it locally
 
-Requires Node 24 or later. Satchel signs people in with its own local accounts, so nothing else has to run.
+Requires Node 26 or later. Satchel signs people in with its own local accounts, so nothing else has to run.
 
 ```bash
 npm install

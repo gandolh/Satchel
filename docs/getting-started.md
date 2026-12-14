@@ -5,7 +5,7 @@ Deploying is a separate, hand-run step in [owner-setup.md](owner-setup.md).
 
 ## Prerequisites
 
-- Node 24 or later (`engines` in `package.json`) and npm.
+- Node 26 or later (`engines` in `package.json`; `.nvmrc` has 26.15.0) and npm 11.21.3 or later.
 - Optional, for "Sign in with Ward": the local Ward container from the sibling
   `wzd_auth` repo (`wzd_auth/infrastructure/local`, see its README), answering
   on <http://localhost:8792>, and its local seed (`node seed.mjs` in that
