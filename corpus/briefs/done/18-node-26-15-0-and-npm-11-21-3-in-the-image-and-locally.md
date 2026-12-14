@@ -66,3 +66,12 @@ All settled. None is open.
 - The controller's image build passes, the container answers its health check, and `node --version` in it says v26.15.0.
 - The outcome names the owner step: deploy `satchel`, once for this and Brief 17 together.
 - `bash corpus/lint.sh` is clean.
+
+## Outcome (2026-12-14)
+
+Built in 93496ea. `.nvmrc` is 26.15.0; `engines` is node `>=26` and npm `>=11.21.3`; `@types/node` 26.6.12; every stage of `infrastructure/Dockerfile` is `node:26.15.0-alpine`. README, `docs/getting-started.md` and the two wiki lines that name the image say Node 26. No app source changed; the lockfile moved only for `@types/node`.
+
+- On Node 26.15.0 (npm 11.21.3): `npm ci` exit 0, `npm run check` exit 0 with 41 test files and 692 tests, the same as Brief 17's run. The lint, `better-sqlite3` 13.2.0 and the tests ran on 26 without a change. `nvm exec npm --version` at the root prints "Running node v26.15.0 (npm v11.21.3)".
+- Not run: the image build, its health check and `node --version` in it (the controller's step; Alpine and the `better-sqlite3` musl prebuild on 26 are untried).
+
+**Owner steps:** `node cli.ts satchel server`, once for Brief 17 and 18 together.

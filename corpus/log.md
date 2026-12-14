@@ -503,8 +503,12 @@ The owner asked for an audit of every dependency, not only npm's, with upgrades 
 
 ## [2026-12-12] todo | Brief 18 filed: Node 26.15.0 and npm 11.21.3
 
-The owner asked to move every repo to Node 26, and npm with it. [Brief 18](briefs/todo/18-node-26-15-0-and-npm-11-21-3-in-the-image-and-locally.md) has the files and the versions; it comes after Brief 17. npm 11.21.3 comes with Node 26, and npm 12 waits for Node 27. A trial run in a container passed. No code or version changed here.
+The owner asked to move every repo to Node 26, and npm with it. [Brief 18](briefs/done/18-node-26-15-0-and-npm-11-21-3-in-the-image-and-locally.md) has the files and the versions; it comes after Brief 17. npm 11.21.3 comes with Node 26, and npm 12 waits for Node 27. A trial run in a container passed. No code or version changed here.
 
 ## [2026-12-14] done | Brief 17: security updates: the live connection, Node 24.24.0 and SQLite
 
 543c463, cb1fe57, 4346e7a. house-style 1.9.0, `ws` 8.23.2, `better-sqlite3` 13.2.0, a `glob` override for `workbox-build`: `npm audit` 17 findings to 0. The image's Node is 24.24.0. Check: 692 tests pass. One flaky test found, filed as a todo. See [the brief](briefs/done/17-security-updates-the-live-connection-node-24-24-0-and-sqlite.md).
+
+## [2026-12-14] done | Brief 18: Node 26.15.0 and npm 11.21.3
+
+93496ea. `.nvmrc`, `engines`, `@types/node` 26.6.12 and the image are on Node 26.15.0. `npm ci` and `npm run check` pass on it with the same 692 tests as before. The image is built by the controller. See [the brief](briefs/done/18-node-26-15-0-and-npm-11-21-3-in-the-image-and-locally.md).
