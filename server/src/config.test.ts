@@ -1,4 +1,4 @@
-import { createECDH } from "node:crypto";
+import { createECDH, randomBytes } from "node:crypto";
 import { isAbsolute, join } from "node:path";
 import Fastify from "fastify";
 import { describe, expect, it } from "vitest";
@@ -149,11 +149,42 @@ describe("the other settings readers", () => {
   });
 });
 
+function vapidPairOf(ecdh: ReturnType<typeof createECDH>): { publicKey: string; privateKey: string } {
+  const key = ecdh.getPrivateKey();
+  const padded = Buffer.concat([Buffer.alloc(32 - key.length), key]);
+  return { publicKey: ecdh.getPublicKey("base64url"), privateKey: padded.toString("base64url") };
+}
+
 function vapidPair(): { publicKey: string; privateKey: string } {
   const ecdh = createECDH("prime256v1");
   ecdh.generateKeys();
-  return { publicKey: ecdh.getPublicKey("base64url"), privateKey: ecdh.getPrivateKey().toString("base64url") };
+  return vapidPairOf(ecdh);
 }
+
+describe("vapidPair", () => {
+  it("encodes a private key with a leading zero byte as 43 characters that loadConfig accepts", () => {
+    const ecdh = createECDH("prime256v1");
+    for (;;) {
+      try {
+        ecdh.setPrivateKey(Buffer.concat([Buffer.alloc(1), randomBytes(31)]));
+        break;
+      } catch {
+        continue;
+      }
+    }
+    expect(ecdh.getPrivateKey().length).toBeLessThan(32);
+    const pair = vapidPairOf(ecdh);
+    expect(pair.privateKey).toHaveLength(43);
+    expect(
+      loadConfig({
+        ...ENV,
+        VAPID_PUBLIC_KEY: pair.publicKey,
+        VAPID_PRIVATE_KEY: pair.privateKey,
+        VAPID_SUBJECT: "mailto:johndoe@example.com",
+      }).push,
+    ).not.toBeNull();
+  });
+});
 
 describe("loadConfig push settings", () => {
   const pair = vapidPair();
