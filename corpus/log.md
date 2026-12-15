@@ -512,3 +512,7 @@ The owner asked to move every repo to Node 26, and npm with it. [Brief 18](brief
 ## [2026-12-14] done | Brief 18: Node 26.15.0 and npm 11.21.3
 
 93496ea. `.nvmrc`, `engines`, `@types/node` 26.6.12 and the image are on Node 26.15.0. `npm ci` and `npm run check` pass on it with the same 692 tests as before. The image is built by the controller. See [the brief](briefs/done/18-node-26-15-0-and-npm-11-21-3-in-the-image-and-locally.md).
+
+## [2026-12-15] todo | Brief 19 filed: the VAPID test key is always 43 characters
+
+Promoted from the todo of 2026-12-14. The push-settings tests' key helper drops a leading zero byte about once in 256 runs, and three tests then fail. The helper pads the key; the app's own check stays. Nothing to deploy. See [the brief](briefs/todo/19-the-vapid-test-key-is-always-43-characters.md).
