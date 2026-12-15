@@ -62,3 +62,7 @@ All settled. None is open.
 - `npm run check` exits 0, with one test more than before.
 - `bash corpus/lint.sh` is clean.
 - Nothing to deploy: only a test changes. The end move is to done.
+
+## Outcome (2026-12-15)
+
+Commit 7124010. `vapidPair()` now left-pads the private key to 32 bytes before encoding, through a small `vapidPairOf(ecdh)` helper. A new test builds a key with a leading zero byte, checks the encoded key is 43 characters and that `loadConfig` accepts the pair; with the pad removed it fails (42 characters). `server/src/config.test.ts` passed 20 runs in a row. `npm run check` exit 0 with 693 tests (692 before). Nothing to deploy.

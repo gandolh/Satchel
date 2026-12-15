@@ -515,4 +515,8 @@ The owner asked to move every repo to Node 26, and npm with it. [Brief 18](brief
 
 ## [2026-12-15] todo | Brief 19 filed: the VAPID test key is always 43 characters
 
-Promoted from the todo of 2026-12-14. The push-settings tests' key helper drops a leading zero byte about once in 256 runs, and three tests then fail. The helper pads the key; the app's own check stays. Nothing to deploy. See [the brief](briefs/todo/19-the-vapid-test-key-is-always-43-characters.md).
+Promoted from the todo of 2026-12-14. The push-settings tests' key helper drops a leading zero byte about once in 256 runs, and three tests then fail. The helper pads the key; the app's own check stays. Nothing to deploy. See [the brief](briefs/done/19-the-vapid-test-key-is-always-43-characters.md).
+
+## [2026-12-15] done | Brief 19: the VAPID test key is always 43 characters
+
+7124010. The push-settings tests' key helper pads the private key to 32 bytes; a new test with a leading-zero key proves it. 20 runs of the file pass; 693 tests pass (692 before). The todo [vapid-test-key-flaky](todos/vapid-test-key-flaky.md) was already marked promoted. See [the brief](briefs/done/19-the-vapid-test-key-is-always-43-characters.md).
