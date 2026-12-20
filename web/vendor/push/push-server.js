@@ -20,10 +20,6 @@ function webPushSender(vapid, options) {
         });
     };
 }
-/**
- * Sends one push and says how it ended. Never throws: a 404 or 410 from the push service is `gone`, any other error
- * `failed`. Forgetting the device and logging are the app's.
- */
 async function deliverPush(send, target, payload, ttlSeconds) {
     try {
         if (ttlSeconds === undefined)

@@ -27,6 +27,8 @@ interface PushRequestOptions {
 type SendNotification = (target: PushTarget, payload: string, options: PushRequestOptions) => Promise<unknown>;
 /** Sends one push. `ttlSeconds` overrides the sender's TTL for this send. */
 type SendPush = (target: PushTarget, payload: string, ttlSeconds?: number) => Promise<void>;
+/** Sends one push with the TTL every send of the app names, as an app with a TTL per push writes it. */
+type SendPushWithTtl = (target: PushTarget, payload: string, ttlSeconds: number) => Promise<void>;
 /** What a sender passes to every send, beside the VAPID keys. */
 interface WebPushSenderOptions {
     sendNotification: SendNotification;
@@ -56,8 +58,9 @@ declare function webPushSender(vapid: VapidKeys, options: WebPushSenderOptions):
  * `failed`. Forgetting the device and logging are the app's.
  */
 declare function deliverPush(send: SendPush, target: PushTarget, payload: string, ttlSeconds?: number): Promise<PushOutcome>;
+declare function deliverPush(send: SendPushWithTtl, target: PushTarget, payload: string, ttlSeconds: number): Promise<PushOutcome>;
 /** The push service's host from an endpoint, or `unknown` when the endpoint is not a URL. */
 declare function pushServiceOf(endpoint: string): string;
 
 export { PUSH_TIMEOUT_MS, deliverPush, pushServiceOf, webPushSender };
-export type { PushOutcome, PushRequestOptions, PushTarget, PushUrgency, SendNotification, SendPush, VapidKeys, WebPushSenderOptions };
+export type { PushOutcome, PushRequestOptions, PushTarget, PushUrgency, SendNotification, SendPush, SendPushWithTtl, VapidKeys, WebPushSenderOptions };
