@@ -1,6 +1,6 @@
 ---
 summary: How Satchel is put together, as built on 2026-10-09 and re-based on local accounts on 2026-10-13 (Ward's move to local accounts). Workspaces, request paths, the session guard (the vendored ward-auth plugin plus Satchel's own half), "Sign in with Ward", the live socket's session re-check, the Claude bearer door, the server's layout (the estate's code structure since 2026-11-11), ports, data, local dev, the cross-repo changes and the deploy. Four npm workspaces; the PWA at the root of its own host, satchel.<domain>, and the API in a Docker container behind Caddy's handle_path at /satchel-api on that host (since 2026-10-22; /satchel in local dev); local accounts and sessions with Ward as a linked second way in; the Claude routes behind a bearer token.
-updated: 2026-11-11
+updated: 2026-12-20
 ---
 
 # Architecture
@@ -147,7 +147,7 @@ device's subscription is stored in `push_subs`. Every newly stored message
 is pushed to the other members' devices after the reply, never to Claude.
 In the inbox that means only Claude's replies push, to the owner (since 2026-10-28). The service worker
 ([web/src/sw.ts](../../web/src/sw.ts)) shows one notification per chat and
-skips it while that chat is focused. Code: [server/src/features/push/](../../server/src/features/push/).
+skips it while that chat is focused. Code: [server/src/features/push/](../../server/src/features/push/); since 2026-12-20 the sender, the delivery's outcome and the browser's helpers come from the vendored `push` 1.0.0 library (`server/vendor/push/`, `web/vendor/push/`), so a fix goes into the library.
 A subscription's endpoint must be a public https push service (`isPushEndpoint`
 in `shared/src/api.ts`): IP literals, `localhost` and single-label names are
 refused, so a member can't aim the server's pushes into its own network. An

@@ -1,6 +1,6 @@
 ---
 summary: How the web app looks and behaves. A conventional messenger (chat list, thread, composer, settings) with no metaphor; the Clay on graphite colour and type tokens for light and dark; the tick, "Seen" and failed-send states; the motion and its reduced-motion paths; phone-first layout and the PWA install. Read before any UI brief.
-updated: 2026-12-03
+updated: 2026-12-20
 ---
 
 # Design
@@ -92,8 +92,10 @@ Motion is in its own section below.
 
 Theme: a Light / Dark / System choice in Settings, kept on the device
 (`localStorage`, key `satchel.theme`; a choice under the older bare `theme`
-key is carried over once), light on a first visit even when the system is dark. A script
-in `index.html` sets `data-theme` on `<html>` before the first paint, and the
+key is carried over once), light on a first visit even when the system is dark. The store
+and its boot script come from the vendored `theme` 1.1.0 library (since 2026-12-20), with the options in
+`web/src/settings/theme-options.ts`; the boot script, which `themeBoot` in `web/vite.config.ts` puts in the
+page's `<head>`, sets `data-theme` on `<html>` and the `color-scheme` meta before the first paint, and the
 browser bar's colour (the accent of each theme: `THEME_COLOR`, the boot script, the manifest) follows it. A dark theme is the same tokens, not `dark:`
 classes. The rail layout starts at 900 px: the `wide:` variant, and
 `WIDE_QUERY` in `web/src/polling.ts`, which a test keeps equal.

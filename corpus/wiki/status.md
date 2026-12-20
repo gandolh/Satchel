@@ -1,6 +1,6 @@
 ---
 summary: Snapshot as of 2026-11-02, per area. Satchel is built (Ideas inbox and friends 2026-10-09, local accounts 2026-10-13, its own host 2026-10-22, Base UI controls 2026-10-23, the Android share target and Claude's replies 2026-10-28) and pushed, not deployed; the Android and reply checks wait on a phone. The server is in the estate's code structure (2026-11-11), waiting for a deploy. The web app is redesigned, "Clay on graphite" (2026-11-13), waiting for a deploy. The thread and the navigation have motion, a sent bubble keeps its place, an arrival behind a held one pins, and the thread stays at the bottom when a bubble grows (2026-12-03), ready for deploy. 685 tests (2026-12-03). What waits on the owner and what is still open.
-updated: 2026-12-03
+updated: 2026-12-20
 ---
 
 # Status
@@ -14,6 +14,7 @@ restarted at 01 on 2026-11-02 (see [log.md](../log.md)). 608 tests
 
 ## By area
 
+- **Push and theme from the vendored libraries** (2026-12-20). The push helpers (both halves) come from `push` 1.0.0 and the theme store and boot script from `theme` 1.1.0, vendored copies; nothing a user sees changed ([architecture.md](architecture.md), Push; [design.md](design.md)). 693 tests, the theme e2e spec unchanged. Ready for deploy: `node cli.ts satchel all` from vps-deploy.
 - **Thread motion** (2026-12-03). A sent bubble rises, ticks draw in, an arrival at the bottom rises, the "Seen" line, the offline line and the "New messages" pill fade or scale, and Send presses; the layout is unchanged and nothing moves under reduced motion ([design.md](design.md), Motion). Ready for deploy: `node cli.ts satchel deploy` from vps-deploy (web only), then the Android check: send and receive a few messages.
 - **Thread pin and run gap** (2026-12-03). A sending or failed bubble takes the run gap and corners its stored message will have, so a reply after someone else's message doesn't move at the confirmation; the pin follows what was added, so a message that arrives above a sending or failed bubble pins at the bottom or raises "New messages" ([the brief](../briefs/done/12-a-confirmed-bubble-keeps-its-place.md)). Ready for deploy with the motion: `node cli.ts satchel deploy` from vps-deploy (web only).
 - **Thread growth and reduced motion** (2026-12-03). Read at the bottom, the thread stays at the bottom when the message list grows, as when a send fails and its bubble grows 8 px; higher up nothing moves and "New messages" doesn't show. Under reduced motion no element has a transition, so a layout change lands in the frame it happens ([the brief](../briefs/done/13-the-thread-stays-pinned-when-a-bubble-grows.md)). Ready for deploy with the motion: `node cli.ts satchel deploy` from vps-deploy (web only).
