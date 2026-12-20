@@ -5,29 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="light" />
     <meta name="theme-color" content="#9e4502" />
-    <script>
-      (function () {
-        var colors = { light: "#9e4502", dark: "#eb9c6a" };
-        var theme = "light";
-        try {
-          var stored = localStorage.getItem("satchel.theme");
-          if (stored !== "light" && stored !== "dark" && stored !== "system") {
-            var legacy = localStorage.getItem("theme");
-            stored = legacy === "light" || legacy === "dark" || legacy === "system" ? legacy : null;
-            if (stored) localStorage.setItem("satchel.theme", stored);
-          }
-          if (stored === "dark" || stored === "system") theme = stored;
-        } catch (error) {
-          // Storage is blocked: light.
-        }
-        document.documentElement.dataset.theme = theme;
-        var dark = theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
-        document
-          .querySelector('meta[name="color-scheme"]')
-          .setAttribute("content", theme === "system" ? "light dark" : theme);
-        document.querySelector('meta[name="theme-color"]').setAttribute("content", dark ? colors.dark : colors.light);
-      })();
-    </script>
     <meta name="description" content="A small messenger, with an Ideas inbox Claude can read." />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />

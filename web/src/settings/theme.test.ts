@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { themeBootScript } from "../../vendor/theme/theme.js";
+import { THEME_OPTIONS } from "./theme-options";
 
 type Listener = () => void;
 
@@ -152,15 +154,13 @@ describe("the accent, written three times", () => {
     const css = /--color-accent:\s*light-dark\(\s*(#[0-9a-f]{6})\s*,\s*(#[0-9a-f]{6})\s*\)/i.exec(
       read("../styles/index.css"),
     );
-    const script = /colors\s*=\s*\{\s*light:\s*"(#[0-9a-f]{6})",\s*dark:\s*"(#[0-9a-f]{6})"\s*\}/i.exec(
-      read("../../index.html"),
-    );
+    const script = /dark \? "(#[0-9a-f]{6})" : "(#[0-9a-f]{6})"/i.exec(themeBootScript(THEME_OPTIONS));
     const meta = /<meta name="theme-color" content="(#[0-9a-f]{6})"/i.exec(read("../../index.html"));
     expect(css).not.toBeNull();
     expect(script).not.toBeNull();
     const { THEME_COLOR } = await import("./theme");
     expect([css?.[1], css?.[2]]).toEqual([THEME_COLOR.light, THEME_COLOR.dark]);
-    expect([script?.[1], script?.[2]]).toEqual([THEME_COLOR.light, THEME_COLOR.dark]);
+    expect([script?.[2], script?.[1]]).toEqual([THEME_COLOR.light, THEME_COLOR.dark]);
     expect(meta?.[1]).toBe(THEME_COLOR.light);
   });
 
