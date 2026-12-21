@@ -528,3 +528,7 @@ Promoted from the todo of 2026-12-14. The push-settings tests' key helper drops 
 ## [2026-12-20] done | Brief 21: the theme store comes from the vendored theme library
 
 892f47f. `theme` 1.1.0 vendored into `web/vendor/theme/`; the options in `theme-options.ts`, the boot script put in `<head>` by `themeBoot`, `index.html` without its inline script. One deviation: `vite.config.ts` imports the options without `.ts`, since the extension fails the typecheck; the outcome has the alternative. The theme e2e spec passes unchanged (3). See [the brief](briefs/done/21-the-theme-store-comes-from-the-vendored-theme-library.md) and [wiki/design.md](wiki/design.md).
+
+## [2026-12-21] done | Brief 22: the sign-in words, the sign-in form and the origin check come from Ward 1.3.0
+
+7518a3a. `ward-auth` 1.3.0 vendored (both copies); `messages.ts` on `authMessages("Satchel")`, the sign-in page on `useSignInForm` with two empty-field hints, `crossOriginWrite` on `sameOrigin`. Words changed to the shared set. New `LoginPage.test.tsx` runs under jsdom (dev dependencies added); 696 tests (693 before). Deploy: `node cli.ts satchel all`. See [the brief](briefs/done/22-the-sign-in-words-the-sign-in-form-and-the-origin-check-come-from-ward-1-3-0.md).

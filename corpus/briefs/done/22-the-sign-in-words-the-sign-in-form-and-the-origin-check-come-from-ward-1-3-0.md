@@ -95,3 +95,19 @@ All settled. None is open.
 
 - 2026-12-21, owner: one set of sign-in words for every app, with the app's name in them; a sign-in cancelled
   at Ward reads "Sign-in cancelled.". The form hook and the origin check are task 15's technical calls.
+
+## Outcome (2026-12-21)
+
+Built in 7518a3a. ward-auth 1.3.0 vendored into `server/vendor/ward/` and `web/vendor/ward/`. `messages.ts` is
+`authMessages("Satchel")` with the destructured exports and `settingsMessage = accountMessage`; `LoginView` takes its
+state from `useSignInForm` (the two hints, `aria-invalid` and `aria-describedby` on the marked field); `crossOriginWrite`
+is `!SAFE_METHODS.has(method) && !sameOrigin(...)`. Changed sentences updated in `AuthGate.test.ts` (apostrophes in
+rendered HTML read `&#x27;`) and `SignInMethods.test.ts`; no e2e spec names a changed sentence.
+
+Deviation: Satchel's web tests had no DOM environment, so the new `LoginPage.test.tsx` (3 tests: empty name marked and
+focused, empty password marked, a refusal clears and focuses the password, the name sent trimmed) runs under jsdom 31.0.0
+with Testing Library (react 16.3.2, dom 10.4.2, user-event 14.6.1), added as root dev dependencies at the versions the
+other apps pin; the file opts in with `// @vitest-environment jsdom`.
+
+Checks: `npm run check` exits 0 (696 tests, 693 before), `npm run build` exits 0, `bash corpus/lint.sh` clean.
+Owner step: `node cli.ts satchel all` from the vps-deploy checkout.

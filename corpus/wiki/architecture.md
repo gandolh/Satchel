@@ -61,7 +61,7 @@ app is the same build, made with `SATCHEL_BASE=/`.
 Two doors, never mixed:
 
 - **`/api/*` (except `/api/health`) and `/auth/*`**: the vendored `ward-auth`
-  plugin ([server/vendor/ward/](../../server/vendor/ward/), version 1.1.0,
+  plugin ([server/vendor/ward/](../../server/vendor/ward/), version 1.3.0,
   never edited), registered by
   [server/src/plugins/auth/index.ts](../../server/src/plugins/auth/index.ts)
   as the root guard. It owns
