@@ -1,8 +1,8 @@
-# Brief 22: The sign-in words and the origin check come from Ward 1.3.0
+# Brief 22: The sign-in words, the sign-in form and the origin check come from Ward 1.3.0
 
 **Depends on:** wzd_auth task 15 (ward-auth 1.3.0).
 
-**Builder:** Sonnet: two vendored copies, the messages module rewritten on the library and the origin check on Ward's.
+**Builder:** Sonnet: two vendored copies, the messages module rewritten on the library, the sign-in form on its hook and the origin check on Ward's.
 
 **Before you start:** run `brief-board guide`.
 
@@ -42,8 +42,13 @@ All settled. None is open.
   `export const settingsMessage = messages.accountMessage`, so no importer changes.
 - **The words users read** change to the shared set where Satchel's differed (the words are wzd_auth task 15's
   table), straight apostrophes included. `cancelled` gets "Sign-in cancelled.".
-- **The sign-in page keeps its own submit.** Moving it to `useSignInForm` would change how the form behaves and add
-  hints to its markup, which is more than a switch to shared code. A later brief may take the hook.
+- **The sign-in page moves to the shared form** (owner, 2026-12-21). `LoginView`'s `onLogin` prop returns
+  `Promise<boolean>`, and `LoginPage` passes `useLogin()`'s `login` to it as it is. `LoginView` takes its state from
+  `useSignInForm({ pending, login: onLogin })`, which replaces its `username` and `password` state and its `submit`.
+  So an empty field is now marked and focused rather than ignored, and a refused password is cleared and focused.
+  The two hints for an empty field are new here: "Enter your username." and "Enter your password." under their
+  fields, in the style the page uses for a field's error, with `aria-invalid` on the field and the hint tied to it
+  by `aria-describedby`. Typing in the marked field clears its hint (the hook does that).
 - **The origin check:** `crossOriginWrite` keeps its name, signature and export and becomes
   `!SAFE_METHODS.has(request.method) && !sameOrigin(request, publicOrigin)`, with `sameOrigin` imported from
   `../../../vendor/ward/ward-auth.js`. Tried on a scratch copy on 2026-12-21 with Ward's check in place:
@@ -51,28 +56,31 @@ All settled. None is open.
 - **Tests:** a test that asserts a sentence that changed gets the new sentence, and nothing else in it changes. Every
   other test, e2e included, passes unchanged. `npm run check` runs no e2e, so grep `e2e/` for each sentence that
   changed as well.
-- **Nothing else changes:** routes, payloads, markup, styles, the sign-in form's behaviour and every word outside the sign-in and settings messages.
+- **Nothing else changes:** routes, payloads, the rest of the markup, styles and every word outside the sign-in and
+  settings messages and the two hints.
 
 ## Files you OWN
 
 - `server/vendor/ward/` and `web/vendor/ward/` (generated)
-- `web/src/auth/messages.ts`, `server/src/plugins/auth/guard.ts`
+- `web/src/auth/messages.ts`, `web/src/auth/LoginPage.tsx`, `server/src/plugins/auth/guard.ts`
+- `web/src/auth/LoginPage.test.tsx` (new): an empty name is marked and focused, a refusal clears the password
 - test files, only for a sentence that changed
 - `corpus/wiki/` lines that name the Ward version or where the sign-in words live, `corpus/log.md`
 
 ## Files you must NOT touch
 
-- `web/src/auth/LoginPage.tsx`, `server/src/plugins/auth/origin.ts`, the vendored copies by hand, other repos
+- `server/src/plugins/auth/origin.ts`, the vendored copies by hand, other repos
 
 ## Steps
 
 1. Vendor ward-auth 1.3.0 into both folders.
-2. Rewrite the messages module and the origin check as decided.
+2. Rewrite the messages module, the sign-in page and the origin check as decided.
 3. Update only the test sentences that changed; `npm run check`; then `npm run build`.
 
 ## Acceptance
 
-- [ ] `npm run check` exits 0, and `git diff --stat` lists no test file other than those asserting a changed sentence.
+- [ ] `npm run check` exits 0, and `git diff --stat` lists no test file other than the new `LoginPage.test.tsx`, tests
+      rendering `LoginView` with an `onLogin` that now returns a promise, and those asserting a changed sentence.
 - [ ] `server/vendor/ward/README.md` and `web/vendor/ward/README.md` name ward-auth 1.3.0.
 - [ ] `web/src/auth/messages.ts` holds no `switch`: its words come from `authMessages`.
 - [ ] `grep -n "sec-fetch-site" server/src/plugins/auth/guard.ts` finds nothing.
