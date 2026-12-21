@@ -93,7 +93,7 @@ describe("LoginView", () => {
 
   it("says why a Ward session ended, and points to the password", () => {
     expect(renderLogin({ reason: "ward_unavailable" })).toContain(
-      "Ward isn’t answering right now. Sign in with your password.",
+      "Ward is unreachable right now, so your Ward sign-in has paused. Sign in with your password.",
     );
     expect(renderLogin({ reason: "ward_session_ended" })).toContain("Your Ward session ended. Sign in again.");
     expect(renderLogin({})).not.toContain('role="status"');
@@ -101,14 +101,14 @@ describe("LoginView", () => {
 
   it("shows Satchel's own words for a Ward refusal, not a code", () => {
     const html = renderLogin({ wardError: { code: "access_denied" } });
-    expect(html).toContain("Ward didn’t let you in here. Ask the owner for access.");
+    expect(html).toContain(
+      "Ward didn&#x27;t let you in to Satchel. Sign in with your password, or ask the owner to allow Satchel for your account in Ward.",
+    );
     expect(html).not.toContain("access_denied");
   });
 
   it("shows a failed password sign-in", () => {
-    expect(renderLogin({ error: { code: "invalid_credentials" } })).toContain(
-      "That username and password don’t match.",
-    );
+    expect(renderLogin({ error: { code: "invalid_credentials" } })).toContain("Wrong username or password.");
   });
 });
 
@@ -133,7 +133,9 @@ describe("messages", () => {
     ]) {
       expect(wardSignInMessage({ code }).length).toBeGreaterThan(10);
     }
-    expect(wardSignInMessage({ code: "something_new" })).toBe("Couldn’t sign in with Ward. Try again.");
+    expect(wardSignInMessage({ code: "something_new" })).toBe(
+      "Couldn't sign in with Ward. Try again, or sign in with your password.",
+    );
   });
 
   it("covers the settings codes, and falls back on an unknown one", () => {
@@ -147,9 +149,9 @@ describe("messages", () => {
       "invalid_credentials",
       "password_too_short",
     ]) {
-      expect(settingsMessage({ code })).not.toBe("Couldn’t finish that. Try again.");
+      expect(settingsMessage({ code })).not.toBe("That didn't work. Try again.");
     }
-    expect(settingsMessage({ code: "never_heard_of_it" })).toBe("Couldn’t finish that. Try again.");
+    expect(settingsMessage({ code: "never_heard_of_it" })).toBe("That didn't work. Try again.");
   });
 
   it("session reasons that mean nothing say nothing", () => {

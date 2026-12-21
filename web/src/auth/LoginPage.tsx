@@ -1,5 +1,11 @@
-import { useId, useState, type FormEvent } from "react";
-import { useLogin, useSession, useWardSignIn, type AuthError } from "../../vendor/ward/ward-auth-react.js";
+import { useId } from "react";
+import {
+  useLogin,
+  useSession,
+  useSignInForm,
+  useWardSignIn,
+  type AuthError,
+} from "../../vendor/ward/ward-auth-react.js";
 import { Gate, GateMessage } from "../layout/Gate";
 import { errorLine, field, fieldInput, fieldLabel } from "../layout/looks";
 import { returnToFor } from "../ward";
@@ -12,7 +18,7 @@ export interface LoginViewProps {
   pending?: boolean;
   error?: AuthError | null;
   wardError?: AuthError | null;
-  onLogin?: (username: string, password: string) => void;
+  onLogin?: (username: string, password: string) => Promise<boolean>;
   onWard?: () => void;
   onDismissWard?: () => void;
 }
@@ -28,15 +34,11 @@ export function LoginView({
   onDismissWard,
 }: LoginViewProps) {
   const id = useId();
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
+  const { username, password, setUsername, setPassword, missing, usernameRef, passwordRef, submit } = useSignInForm({
+    pending,
+    ...(onLogin ? { login: onLogin } : {}),
+  });
   const notice = sessionReasonMessage(reason);
-
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (pending || username.trim() === "" || password === "") return;
-    onLogin?.(username.trim(), password);
-  };
 
   return (
     <Gate title="Sign in to Satchel" busy={pending} className="w-full max-w-[340px]">
@@ -54,9 +56,17 @@ export function LoginView({
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
+            ref={usernameRef}
+            aria-invalid={missing === "username" ? true : undefined}
+            aria-describedby={missing === "username" ? `${id}-username-hint` : undefined}
             value={username}
             onChange={(event) => setUsername(event.target.value)}
           />
+          {missing === "username" && (
+            <p id={`${id}-username-hint`} className={errorLine}>
+              Enter your username.
+            </p>
+          )}
         </div>
         <div className={field}>
           <label className={fieldLabel} htmlFor={`${id}-password`}>
@@ -68,9 +78,17 @@ export function LoginView({
             name="password"
             type="password"
             autoComplete="current-password"
+            ref={passwordRef}
+            aria-invalid={missing === "password" ? true : undefined}
+            aria-describedby={missing === "password" ? `${id}-password-hint` : undefined}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
           />
+          {missing === "password" && (
+            <p id={`${id}-password-hint`} className={errorLine}>
+              Enter your password.
+            </p>
+          )}
         </div>
         {error !== null && (
           <p className={errorLine} role="alert">
@@ -119,7 +137,7 @@ export function LoginPage() {
       pending={pending}
       error={error}
       wardError={ward.error}
-      onLogin={(username, password) => void login(username, password)}
+      onLogin={login}
       onWard={() => void ward.signIn({ returnTo: returnToFor(window.location) })}
       onDismissWard={ward.reset}
     />

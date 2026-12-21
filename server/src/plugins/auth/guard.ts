@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { ApiError } from "../../lib/api-error.js";
 import { sendError } from "../errors.js";
 import type { Store } from "../../db/store.js";
+import { sameOrigin } from "../../../vendor/ward/ward-auth.js";
 
 export const OWNER_ROLE = "admin";
 
@@ -42,11 +43,7 @@ export function isApiRoute(request: FastifyRequest): boolean {
 const SAFE_METHODS: ReadonlySet<string> = new Set(["GET", "HEAD", "OPTIONS"]);
 
 export function crossOriginWrite(request: FastifyRequest, publicOrigin: string): boolean {
-  if (SAFE_METHODS.has(request.method)) return false;
-  const origin = request.headers.origin;
-  if (origin !== undefined) return origin !== publicOrigin;
-  const fetchSite = request.headers["sec-fetch-site"];
-  return fetchSite !== undefined && fetchSite !== "same-origin";
+  return !SAFE_METHODS.has(request.method) && !sameOrigin(request, publicOrigin);
 }
 
 export interface AccountGuardDeps {

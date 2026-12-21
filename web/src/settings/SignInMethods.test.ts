@@ -32,7 +32,7 @@ describe("link and unlink Ward", () => {
     expect(result.ok).toBe(false);
     expect(navigate).not.toHaveBeenCalled();
     if (result.ok) throw new Error("expected a refusal");
-    expect(settingsMessage(result.error)).toBe("That isn’t your current password.");
+    expect(settingsMessage(result.error)).toBe("That isn't your current password.");
   });
 
   it("says how long to wait after too many tries", () => {
@@ -43,6 +43,6 @@ describe("link and unlink Ward", () => {
 describe("the username screen's words", () => {
   it("name a taken name and a refused one", () => {
     expect(settingsMessage({ code: "username_taken" })).toContain("taken");
-    expect(settingsMessage({ code: "invalid_username" })).toContain("can’t be used");
+    expect(settingsMessage({ code: "invalid_username" })).toContain("Use 1 to 256 characters");
   });
 });
