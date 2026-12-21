@@ -68,3 +68,12 @@ All settled. None is open.
 ## Owner decisions
 
 - 2026-12-21, owner: write all the briefs. A brief per repo replaces the plan to let the next sweep carry the switch.
+
+## Outcome (2026-12-21)
+
+Built in 38d885c. `npm run house-style:sync -- house-style-v1.10.0` brought `vendor/house-style/bin/check-fast.mjs` and
+the 1.10.0 files. `check` runs `node vendor/house-style/bin/check.mjs` with the same five steps; `check:fast` is the
+typecheck then the vendored fast check. `scripts/check.mjs` and `scripts/check-fast.mjs` are deleted; no reference to
+either remains outside `corpus/`. `scripts/` still holds `conventions.json`, so knip's `scripts/*.mjs` entry stays; it
+now matches nothing and knip prints it as a configuration hint (exit 0). Checks: `npm run check` exits 0 (5 steps ok);
+`npm run check:fast` with one changed file exits 0.
