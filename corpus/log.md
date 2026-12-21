@@ -520,3 +520,11 @@ Promoted from the todo of 2026-12-14. The push-settings tests' key helper drops 
 ## [2026-12-15] done | Brief 19: the VAPID test key is always 43 characters
 
 7124010. The push-settings tests' key helper pads the private key to 32 bytes; a new test with a leading-zero key proves it. 20 runs of the file pass; 693 tests pass (692 before). The todo [vapid-test-key-flaky](todos/vapid-test-key-flaky.md) was already marked promoted. See [the brief](briefs/done/19-the-vapid-test-key-is-always-43-characters.md).
+
+## [2026-12-20] done | Brief 20: the push helpers come from the vendored push library
+
+4fea40e. `push` 1.0.0 vendored into `web/vendor/push/` and `server/vendor/push/`; `subscription.ts` re-exports it, `sender.ts` and `deliver` run on it. The push tests pass unchanged, 693 in all. Built from the libraries branch that holds the library, not yet merged there. Deploy with brief 21: `node cli.ts satchel all`. See [the brief](briefs/done/20-the-push-helpers-come-from-the-vendored-push-library.md) and [wiki/architecture.md](wiki/architecture.md).
+
+## [2026-12-20] done | Brief 21: the theme store comes from the vendored theme library
+
+892f47f. `theme` 1.1.0 vendored into `web/vendor/theme/`; the options in `theme-options.ts`, the boot script put in `<head>` by `themeBoot`, `index.html` without its inline script. One deviation: `vite.config.ts` imports the options without `.ts`, since the extension fails the typecheck; the outcome has the alternative. The theme e2e spec passes unchanged (3). See [the brief](briefs/done/21-the-theme-store-comes-from-the-vendored-theme-library.md) and [wiki/design.md](wiki/design.md).

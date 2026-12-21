@@ -4,6 +4,8 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv, type ProxyOptions } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
+import { THEME_OPTIONS } from "./src/settings/theme-options";
+import { themeBoot } from "./vendor/theme/theme-vite.js";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -27,6 +29,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       tailwindcss(),
+      themeBoot(THEME_OPTIONS),
       VitePWA({
         strategies: "injectManifest",
         srcDir: "src",

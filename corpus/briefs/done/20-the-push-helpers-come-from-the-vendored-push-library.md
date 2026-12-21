@@ -94,3 +94,20 @@ All settled. None of them is open.
 
 - Asked 2026-12-18 (owner): more of the estate's shared code as vendored libraries. The library and this switch are
   my-personal-skills task 74's calls; no user sees a change.
+
+## Outcome (2026-12-20)
+
+Built in 4fea40e. `push` 1.0.0 is vendored into `web/vendor/push/` and `server/vendor/push/`; both READMEs name
+`push 1.0.0`, the `libraries` repository and `packages/push/`. The copy was built from the libraries branch
+`claude/serene-lamport-lltlpq`, which holds the library and is not yet merged there; vendor again from `main` once it
+is, and expect no change. `subscription.ts` re-exports the eight names `Notifications.tsx`, `account.ts` and the test
+import, and `pushRegistration()` is the library's on `appBase()`. `PushSupport` is no longer exported: nothing
+imported it. `sender.ts` keeps `PUSH_TTL_SECONDS` and re-exports `PushTarget` and `SendPush`; `PUSH_TIMEOUT_MS` is not
+re-exported, because nothing outside the file imported it and knip would flag it. `deliver` acts on `deliverPush`'s
+outcome with today's log keys and words; `reasonOf` stays for `messageStored`.
+
+**Checks run:** the push tests pass with no test file changed; the brief's grep finds nothing; `npm run check` exits
+0 (693 tests, as before); `npm run build` exits 0; `bash corpus/lint.sh` is clean. **Checks skipped:**
+`brief-board guide`: the command isn't installed in this container, so the board wasn't updated. No `.env` was needed.
+No device showed a push. **Owner steps:** from the vps-deploy checkout, `node cli.ts satchel all`, once for this brief
+and brief 21.
