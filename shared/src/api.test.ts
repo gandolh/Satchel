@@ -321,6 +321,18 @@ describe("paging queries", () => {
   });
 });
 
+describe("a Claude history request and its answer", () => {
+  it("keeps a missing `after` apart from 0", () => {
+    expect(claudeMessagesQuerySchema.parse({})).toEqual({ limit: PAGE_LIMIT_DEFAULT });
+    expect(claudeMessagesQuerySchema.parse({ after: "0" }).after).toBe(0);
+    expect(claudeMessagesQuerySchema.safeParse({ after: "-1" }).success).toBe(false);
+  });
+
+  it("reads the answer of a server that doesn't send `older` yet", () => {
+    expect(routes.claudeMessages.response.parse({ messages: [] })).toEqual({ messages: [] });
+  });
+});
+
 describe("claudeMessagesQuerySchema since", () => {
   it("turns a bare date into midnight UTC", () => {
     expect(claudeMessagesQuerySchema.parse({ since: "2026-10-01" }).since).toBe("2026-10-01T00:00:00.000Z");

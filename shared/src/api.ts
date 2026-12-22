@@ -178,8 +178,9 @@ export const claudeUnreadResponseSchema = z.strictObject({
 });
 export type ClaudeUnreadResponse = z.infer<typeof claudeUnreadResponseSchema>;
 
+/** No `after` and no `since` asks for the newest messages, so a missing `after` isn't a 0 here. */
 export const claudeMessagesQuerySchema = z.object({
-  after,
+  after: z.coerce.number<number>().int().nonnegative().optional(),
   since: since.optional(),
   limit,
 });
@@ -194,8 +195,10 @@ export const claudeHistoryMessageSchema = z.strictObject({
 });
 export type ClaudeHistoryMessage = z.infer<typeof claudeHistoryMessageSchema>;
 
+/** `older`: the newest messages were asked for and there are some before them. An older server doesn't send it. */
 export const claudeMessagesResponseSchema = z.strictObject({
   messages: z.array(claudeHistoryMessageSchema),
+  older: z.boolean().optional(),
 });
 export type ClaudeMessagesResponse = z.infer<typeof claudeMessagesResponseSchema>;
 

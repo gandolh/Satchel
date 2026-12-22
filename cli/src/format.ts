@@ -28,12 +28,14 @@ export const CLAUDE_REPLY_STATE = "Claude's reply";
 
 export function renderHistory(
   messages: { seq: number; sentAt: string; text: string; seen: boolean; fromClaude: boolean }[],
+  older = false,
 ): string {
   if (messages.length === 0) return "Ideas inbox · no messages match";
   const state = (m: { seen: boolean; fromClaude: boolean }) =>
     m.fromClaude ? CLAUDE_REPLY_STATE : m.seen ? "seen" : "unread";
   return [
     `Ideas inbox · ${messages.length} message${messages.length === 1 ? "" : "s"}`,
+    ...(older ? ["Older messages exist. To read from the start:  satchel history --after 0"] : []),
     "",
     messages.map((m) => block(m.seq, m.sentAt, m.text, state(m))).join("\n"),
   ].join("\n");

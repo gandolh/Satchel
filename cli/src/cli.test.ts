@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { CLAUDE_MEMBER } from "@satchel/shared";
 import { startTestApp, type TestApp } from "@satchel/server/testing";
 import { DEFAULT_URL, parseEnvFile, resolveConfig, type Context } from "./config.js";
+import { renderHistory } from "./format.js";
 import { main } from "./main.js";
 
 const PACKAGE_ROOT = new URL("../", import.meta.url);
@@ -125,6 +126,31 @@ describe("history", () => {
     expect(later.out).toContain(`#${b}  `);
     expect((await run(["history", "--since", "not a date"])).code).toBe(2);
     expect((await run(["history", "--limit", "x"])).code).toBe(1);
+  });
+
+  const olderLine = "Older messages exist. To read from the start:  satchel history --after 0";
+
+  it("shows a reply just sent in an inbox of more than 200 messages, and says there are older ones", async () => {
+    const first = say("the first of many");
+    for (let n = 0; n < 200; n += 1) say(`filler ${n}`);
+    await run(["reply", String(first), "answered"]);
+
+    const newest = await run(["history"]);
+    const [heading, older, blank] = newest.out.split("\n");
+    expect([heading, older, blank]).toEqual(["Ideas inbox · 200 messages", olderLine, ""]);
+    expect(newest.out.split("\n").at(-1)).toMatch(new RegExp(`\\(Claude's reply\\)  Re #${first}: answered$`));
+    expect(newest.out).not.toContain("the first of many");
+
+    const fromTheStart = await run(["history", "--after", "0"]);
+    expect(fromTheStart.out).not.toContain(olderLine);
+    expect(fromTheStart.out).not.toContain("answered");
+  });
+
+  it("prints no line about older messages without them, or when the server doesn't say", () => {
+    const messages = [{ seq: 7, sentAt: "2026-10-09T08:00:00.000Z", text: "idea", seen: true, fromClaude: false }];
+    for (const older of [false, undefined]) {
+      expect(renderHistory(messages, older)).toMatch(/^Ideas inbox · 1 message\n\n#7 {2}/);
+    }
   });
 });
 

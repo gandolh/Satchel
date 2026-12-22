@@ -77,10 +77,14 @@ async function seen(token: string, upTo: number) {
   return seenResponseSchema.parse(res.json()).seenUpTo;
 }
 
-async function history(token: string, query = "") {
+async function historyPage(token: string, query = "") {
   const res = await t.app.inject({ method: "GET", url: `/claude/messages${query}`, headers: bearer(token) });
   expect(res.statusCode).toBe(200);
-  return claudeMessagesResponseSchema.parse(res.json()).messages;
+  return claudeMessagesResponseSchema.parse(res.json());
+}
+
+async function history(token: string, query = "") {
+  return (await historyPage(token, query)).messages;
 }
 
 function replyRequest(token: string, payload: object, url = "/claude/messages") {
@@ -209,6 +213,41 @@ describe("GET /claude/messages", () => {
 
     const page = await history(token, `?after=${seqs[1]}&limit=2`);
     expect(page.map((m) => m.seq)).toEqual([seqs[2], seqs[3]]);
+  });
+
+  describe("in a long inbox", () => {
+    async function inboxOf(count: number) {
+      const a = await owner(A);
+      const { token } = await createToken(a);
+      for (let n = 1; n <= count; n += 1) post(a, String(n));
+      return async (query: string) => {
+        const { messages, older } = await historyPage(token, query);
+        return { first: messages[0]?.text, last: messages.at(-1)?.text, count: messages.length, older };
+      };
+    }
+
+    it("shows the newest 200, oldest first, and says there are older ones when nothing was asked for", async () => {
+      const page = await inboxOf(250);
+      expect(await page("")).toEqual({ first: "51", last: "250", count: 200, older: true });
+      expect(await page("?limit=2")).toEqual({ first: "249", last: "250", count: 2, older: true });
+    });
+
+    it("starts at the first message for after=0 or a since, and says nothing of older ones", async () => {
+      const page = await inboxOf(250);
+      expect(await page("?after=0")).toEqual({ first: "1", last: "200", count: 200, older: false });
+      expect(await page("?since=2026-10-01")).toEqual({ first: "1", last: "200", count: 200, older: false });
+      expect(await page("?after=0&since=2026-10-01&limit=3")).toEqual({
+        first: "1",
+        last: "3",
+        count: 3,
+        older: false,
+      });
+    });
+
+    it("has nothing older when all of them fit", async () => {
+      const page = await inboxOf(200);
+      expect(await page("")).toEqual({ first: "1", last: "200", count: 200, older: false });
+    });
   });
 
   it("since filters on sentAt", async () => {

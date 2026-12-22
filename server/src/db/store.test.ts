@@ -313,6 +313,23 @@ describe("appendMessage", () => {
   });
 });
 
+describe("newestMessages", () => {
+  it("gives the last ones oldest first, and says whether one came before them", () => {
+    const inbox = store.ensureInbox(A);
+    const other = store.ensureInbox(B);
+    const texts = (limit: number) => {
+      const { messages, older } = store.newestMessages(inbox, limit);
+      return { texts: messages.map((m) => m.text), older };
+    };
+    expect(texts(2)).toEqual({ texts: [], older: false });
+
+    send(other, B, "elsewhere");
+    for (const text of ["one", "two", "three"]) send(inbox, A, text);
+    expect(texts(2)).toEqual({ texts: ["two", "three"], older: true });
+    expect(texts(3)).toEqual({ texts: ["one", "two", "three"], older: false });
+  });
+});
+
 describe("listMessages and latestSeq", () => {
   it("pages ascending by seq with after and limit, and filters by since", () => {
     const inbox = store.ensureInbox(A);

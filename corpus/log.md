@@ -550,7 +550,7 @@ My-personal-skills read this repo for code whose steps can happen in more than o
 Agents read this repo on 2026-12-22 for faults, dead code and structure, and each finding was read again in the code
 before it became a brief. Nothing was built.
 
-- [Brief 25](briefs/todo/25-satchel-history-starts-with-the-newest-messages.md), satchel history starts with the
+- [Brief 25](briefs/done/25-satchel-history-starts-with-the-newest-messages.md), satchel history starts with the
   newest messages: with no flags the CLI showed the oldest 200.
 - [Brief 26](briefs/todo/26-push-1-1-0-replaces-satchels-own-on-and-off.md), push 1.1.0 replaces Satchel's own on and
   off: Satchel's flow became the library's; the app drops its copy.
@@ -687,3 +687,10 @@ session check as after a failed account check. A sign-out that fails says so. Re
 - A send whose answer breaks off reads "Not sent" with a retry, where it read as refused, with "Delete".
 
 Ready for deploy: `node cli.ts satchel deploy` from vps-deploy.
+
+## [2026-12-22] done | Brief 25: `satchel history` starts with the newest messages
+
+With no flag it shows the newest 200, oldest first, and names `--after 0` when there are older ones. The answer has an
+optional `older`, so a CLI from before this stops on `history` after the deploy until it is rebuilt. Ready for deploy:
+`node cli.ts satchel server` from vps-deploy, then `npm run build` here. See
+[the brief](briefs/done/25-satchel-history-starts-with-the-newest-messages.md).

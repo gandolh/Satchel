@@ -84,7 +84,7 @@ export async function main(argv: string[], ctx: Context, packageRoot: URL): Prom
           limit: values.limit === undefined ? undefined : nonNegativeInt(String(values.limit), "--limit"),
         };
         const res = await client(ctx).history(query);
-        ctx.out(renderHistory(res.messages));
+        ctx.out(renderHistory(res.messages, res.older));
         return 0;
       }
       case "reply": {

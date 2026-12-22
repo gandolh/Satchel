@@ -99,3 +99,16 @@ All settled. None is open.
 - `git diff` shows no change under `web/` and none in the `.tla` files.
 - `npm run check` exits 0. Deploy step: `server`, the owner's, then `npm run build` in this repo so that the linked CLI
   matches.
+
+## Outcome (2026-12-22)
+
+Built as written.
+
+- **The store** has `newestMessages(conversationId, limit)`, which asks for one message more than `limit` and returns
+  `{ messages, older }`. The route calls it when neither `after` nor `since` was sent.
+- **The CLI** prints the line about older messages under the heading. The guide says what the default shows in step 5,
+  in step 8 and in the list of commands; its copy in `corpus/wiki/claude-access.md` says the same.
+- **Tests**: six were seen to fail before the change. One sends a reply through the CLI in an inbox of more than 200
+  messages and finds it in `satchel history`.
+
+Ready for deploy: `node cli.ts satchel server` from vps-deploy, then `npm run build` in this repo.

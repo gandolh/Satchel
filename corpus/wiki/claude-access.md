@@ -1,6 +1,6 @@
 ---
 summary: How Claude reaches the Ideas inbox. The the-board pattern Satchel copies, the satchel CLI's commands and output (reading, marking seen, and since 2026-10-28 replying), where it finds the address and Claude token, how the token is created, bound and revoked, what the guide tells Claude, exit codes, and the one CLAUDE.md line that makes "check my inbox" work.
-updated: 2026-11-02
+updated: 2026-12-22
 ---
 
 # Claude access
@@ -58,7 +58,7 @@ run time; `npm link` links the whole package, so it ships with the CLI.
 | `satchel guide` | nothing | the guide, below |
 | `satchel unread` | `GET /claude/unread` | unread messages oldest first, then the exact `satchel seen N` to run |
 | `satchel seen <n>` | `POST /claude/seen` | `Seen up to #n.` |
-| `satchel history [--after n] [--since date] [--limit n]` | `GET /claude/messages` | older messages, each `(seen)`, `(unread)` or `(Claude's reply)` |
+| `satchel history [--after n] [--since date] [--limit n]` | `GET /claude/messages` | messages oldest first, each `(seen)`, `(unread)` or `(Claude's reply)`: the newest 200, or with `--after` or `--since` the first 200 from there on |
 | `satchel reply <n> [text]` | `POST /claude/messages` | `Replied as #m.` The text goes in as `Re #n: text`; with no text it is read from stdin |
 
 `satchel reply` posts as the `claude` member, by the same store
@@ -67,6 +67,11 @@ person's send it leaves Claude's seen marker alone; see
 [messages-and-seen.md](messages-and-seen.md). Each run makes a new client ID.
 The route stores a repeated one once, but the CLI doesn't retry, so after a
 timeout check `satchel history` before running it again.
+
+`satchel history` with neither flag shows the newest messages, so a reply that
+arrived is there however long the inbox is. When there are older ones it says so
+under the heading and names `satchel history --after 0`. The answer's `older` tells
+it; a full page after `--after` or `--since` says nothing about what follows.
 
 `unread` output, one message per block:
 
@@ -102,15 +107,17 @@ without it.`
 3. Tell the owner what you found, grouped by idea, with the message numbers.
 4. Run the `satchel seen N` line that `unread` printed. Never use a number you
    haven't read.
-5. To look back at older ideas, use `satchel history`. Nothing is ever deleted.
+5. To look back at older ideas, use `satchel history`. It shows the newest 200
+   messages; `satchel history --after 0` starts from the first one. Nothing is
+   ever deleted.
 6. If Satchel can't be reached, tell the owner once and carry on without it.
 7. Never print, copy or write down the token or the contents of
    `~/.config/satchel/env`.
 8. When a message asks something, Claude may answer it in the inbox with
    `satchel reply N "answer"`: a few lines, never a secret, a password or the
    token. It still tells the owner in the session, and a reply marks nothing
-   seen, so step 4 still applies. After an exit 3 it checks `satchel history`
-   before sending again.
+   seen, so step 4 still applies. After an exit 3 it checks `satchel history`,
+   which shows the newest messages, before sending again.
 
 ## The ping
 

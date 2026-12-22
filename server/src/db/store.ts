@@ -249,6 +249,9 @@ export function createStore(db: Db, clock: Clock) {
      WHERE conversation_id = @conversationId AND seq > @after AND (@since IS NULL OR sent_at >= @since)
      ORDER BY seq LIMIT @limit`,
   );
+  const newestMessagesStmt = db.prepare<[string, number], MessageRow>(
+    `SELECT ${MESSAGE_COLUMNS} FROM messages WHERE conversation_id = ? ORDER BY seq DESC LIMIT ?`,
+  );
   const unreadStmt = db.prepare<[string, number, string], MessageRow>(
     `SELECT ${MESSAGE_COLUMNS} FROM messages
      WHERE conversation_id = ? AND seq > ? AND sender <> ?
@@ -525,6 +528,12 @@ export function createStore(db: Db, clock: Clock) {
           since: options.since ?? null,
         })
         .map(toMessage);
+    },
+
+    /** The last `limit` messages, oldest first, and whether there are older ones. */
+    newestMessages(conversationId: string, limit: number): { messages: Message[]; older: boolean } {
+      const rows = newestMessagesStmt.all(conversationId, limit + 1);
+      return { messages: rows.slice(0, limit).reverse().map(toMessage), older: rows.length > limit };
     },
 
     latestSeq,

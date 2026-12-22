@@ -74,16 +74,20 @@ export const claudeRoutes: FastifyPluginAsyncZod<ClaudeRoutesOptions> = async (a
       const { conversationId } = claudeToken(request);
       const { after, since, limit } = request.query;
       const seenUpTo = store.seenUpTo(conversationId, CLAUDE_MEMBER);
-      const messages = store
-        .listMessages(conversationId, { after, since, limit })
-        .map(({ seq, sentAt, text, sender }) => ({
+      const { messages, older } =
+        after === undefined && since === undefined
+          ? store.newestMessages(conversationId, limit)
+          : { messages: store.listMessages(conversationId, { after, since, limit }), older: false };
+      return {
+        messages: messages.map(({ seq, sentAt, text, sender }) => ({
           seq,
           sentAt,
           text,
           seen: seq <= seenUpTo,
           fromClaude: sender === CLAUDE_MEMBER,
-        }));
-      return { messages };
+        })),
+        older,
+      };
     },
   );
 
