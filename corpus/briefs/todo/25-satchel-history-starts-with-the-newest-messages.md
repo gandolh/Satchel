@@ -45,3 +45,13 @@ All settled. None is open.
 
 - The test passes, and the existing `after`, `since` and `limit` tests pass unchanged.
 - `npm run check` exits 0. Deploy step: `all`, the owner's, because the CLI comes with the server.
+
+## Note from brief 24 (2026-12-22)
+
+- With the newest 200 on top of older unread ones, the last number in the list covers messages that were not printed.
+  The chat page has that fault today: it sends "seen" for its newest message while older ones are missing
+  (`CatchUp.today-seen.cfg` in `.claude/skills/verify-thread-catch-up/`). So the new line in `history` names no `seen`
+  command, and step 4 of the guide stays as it is.
+- `server/src/db/store.ts` is one of the files that model covers. Your statement changes no step in it, so
+  `check:conventions` passes again after `node vendor/house-style/bin/check-models.mjs sync verify-thread-catch-up`,
+  which needs Java 11.

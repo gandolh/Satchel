@@ -1,0 +1,99 @@
+---
+name: verify-thread-catch-up
+description: Model-checks how an open chat catches up, so that every stored message reaches the screen once and "seen" is sent only for messages that are there. Use before and after a change to threadReducer, fetchNew, the markSeen effect, live.ts, polling.ts, the message routes, publish.ts, hub.ts or appendMessage, and when check-models.mjs says verify-thread-catch-up failed.
+---
+
+# Verify catching up on a chat
+
+Two small TLA+ models of the code, checked by TLC in every order the steps can happen, and a replay of each broken path
+on the real chat screen.
+
+| Model | Rule | The harm when it breaks |
+|---|---|---|
+| `CatchUp.tla` | `EveryMessageIsOnTheScreen`: once nothing is loading and no sign is up, every stored message is there | You don't know that someone wrote to you |
+| `CatchUp.tla` | `EachMessageOnceInOrder`: each message is there once, in the order of `seq` | A message twice, or an answer above its question |
+| `CatchUp.tla` | `SeenIsOnTheScreen`: the page sends "seen" only for messages that are there | Your friend reads "Seen", and your list shows no unread message |
+| `CatchUp.tla` | `TryingAgainIsTrue`: "Can't reach Satchel. Trying again." is up only while something is tried again | You think you are cut off |
+| `CatchUp.tla` | `TheMarkerIsOnTheScreen`: your marker on the server covers only messages that are there | The same as for "seen" |
+| `Sending.tla` | `AMessageIsStoredOnce`: a message sent again with its client ID is stored once | Your friend gets it twice, and it can't be taken back |
+| `Sending.tla` | `YourMessageIsThereOnce`: your message is there once, unsent or stored | It looks sent twice, or lost |
+
+## What it found
+
+The code of 2026-12-22 keeps `EachMessageOnceInOrder` and both rules of `Sending`. It breaks the other four.
+
+- **A chat stops at its 2000th message** (`CatchUp.today-long-chat.cfg`). `fetchNew` asks for at most ten pages of 200
+  and then reports that all went well. While the live connection is up nothing asks for the rest, and no sign says so.
+  [Task 28](../../../corpus/briefs/todo/28-a-chat-shows-all-its-messages-however-long-it-is.md).
+- **A live message hides the pages that are still to come** (`CatchUp.today-missing.cfg`). It moves `cursor` to the
+  newest `seq` once one page is loaded. When the next page fails, the next try starts after the newest message.
+  [Task 29](../../../corpus/briefs/todo/29-a-chat-counts-as-loaded-when-its-last-page-is-in.md).
+- **"Seen" goes out between two pages** (`CatchUp.today-seen.cfg`). `markSeen` takes the newest message on the screen,
+  and a live one gets there before the pages below it. Nothing has to fail. Task 29 again, because the change to
+  `markSeen` alone leaves the first path open (`CatchUp.only-seen.cfg`).
+- **A refused page is never asked for again** (`CatchUp.today-refused.cfg`). After a 4xx or an answer the page can't
+  read, the catch-up counts as done. `showLoadFailure` reads `state.loaded` from the render that started it, so on a
+  chat that was just opened no sign appears either.
+  [Task 30](../../../corpus/briefs/todo/30-a-refused-page-of-messages-is-asked-for-again.md), after task 29: without it
+  the next try skips the same messages (`CatchUp.only-refused.cfg`).
+- **The sign stays after the connection is back** (`CatchUp.today-sign.cfg`). A poll from before the reconnect fails
+  after it, and with the connection up no later request takes the sign down.
+  [Task 31](../../../corpus/briefs/todo/31-the-sign-goes-away-when-the-connection-is-back.md), after task 30: hiding the
+  sign first also hides a refused page (`CatchUp.only-sign.cfg`).
+- **Writing marks what you haven't got yet** (`CatchUp.today-your-message.cfg`). Your friend writes, you press Send
+  before that message reaches you, and the server moves your marker to yours. "Sending marks seen" is a decision
+  ([messages-and-seen.md](../../../corpus/wiki/messages-and-seen.md)), so this one waits for the owner and has no task.
+  `CatchUp.fixed-your-message.cfg` holds with a server that leaves the marker alone, as it does for Claude's replies.
+
+`CatchUp.fixed.cfg` holds with tasks 28 to 31 in. The three rules that hold today each have a config that breaks them:
+messages added without a look at `seq` (`CatchUp.at-the-end.cfg`), a retry with a new client ID
+(`Sending.new-client-id.cfg`), and an unsent bubble that only the answer takes away (`Sending.answer-only.cfg`).
+
+## Run it
+
+```sh
+node vendor/house-style/bin/check-models.mjs run verify-thread-catch-up
+npx vitest run catch-up.replay
+```
+
+The first needs Java 11 or later and takes under two minutes. The second runs
+`web/src/thread/catch-up.replay.test.ts`: the real `ThreadScreen` and `live.ts` on a made-up server, with made-up
+messages. In it a plain test does the steps and an `it.fails` test names the rule. An `it.fails` that turns red means
+the bug is gone. The marker has no replay there. Its server half is the test "moves the sender's own marker on send" in
+`server/src/features/conversations/routes.test.ts`.
+
+## When you change the code
+
+1. Change the model in the same way. The comment over each action names its function. One action is the code between
+   two `await`s, one SQL transaction, or one message on its way.
+2. Run both commands. Read a broken rule's path with `/statechart`, then find each of its steps in the code. If a step
+   can't happen there, the model is wrong. If every step can, it is a bug, and a replay shows it.
+3. `node vendor/house-style/bin/check-models.mjs sync verify-thread-catch-up` records the files' contents, once every
+   run gives its recorded result. Run it only after steps 1 and 2.
+
+A change to `server/src/db/store.ts` outside `appendMessage`, `listMessages` and the marker needs only step 3.
+
+## When a finding is fixed
+
+1. Remove `.fails` from its replay.
+2. Set the fixed value in every `today` config, because each of them describes the code as it is. In `model.json` the
+   config of the fixed rule becomes `holds`.
+3. Move "(the code today)" in the model's comment to the new value.
+4. Keep one config with the old value that still breaks the rule: copy the `today` config first, under a name such as
+   `CatchUp.ten-pages.cfg`.
+5. Move the finding's line above to the past tense, repoint its link to `done/`, and `sync`.
+
+## What it covers, and what it doesn't
+
+- `CatchUp`: one open chat with up to four messages in pages of one, two requests under way at once, and any number of
+  failures and dropped connections. Pages of two with five messages, and three requests at once, were tried once with
+  the fixes in and changed nothing.
+- `Sending`: one message, sent and tried again twice. A request the page gave up on can still arrive, before or after
+  the next one.
+- "On the screen" means in the list. A message you have to scroll to counts as there, and so does one under the
+  "New messages" button.
+- **A connection that is dead without a close event is left out.** The server's pings are answered by the browser and
+  `live.ts` never sees them, so the page takes such a connection for a live one until it is closed or the page was away
+  for more than 5 seconds.
+- Left out: a hidden tab (it doesn't poll, send "seen" or reconnect), a failed `markSeen` (it is sent again and adds no
+  higher number), the chat list, a chat that doesn't exist, and signing out.

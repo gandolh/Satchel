@@ -1,0 +1,263 @@
+------------------------------ MODULE CatchUp ------------------------------
+(***************************************************************************)
+(* One open chat catches up: in pages when it opens or reconnects, one by  *)
+(* one over the live connection, and by polling while that is down. The    *)
+(* page and the server each run one thing at a time, so only an await lets *)
+(* something else in. The messages of the chat are 1, 2, 3, ... here; the  *)
+(* real seq has gaps, because all chats share one counter.                 *)
+(***************************************************************************)
+EXTENDS Naturals, Sequences, FiniteSets
+
+CONSTANTS
+  StoredAtOpen,  \* messages in the chat when it is opened, all of them from others
+  SeenAtOpen,    \* how many of those you had seen before
+  MaxStored,     \* messages at the end
+  YouWrite,      \* TRUE: you write some of the new ones
+  PageSize,      \* messages in a page (200 in the code)
+  MaxPages,      \* pages one fetchNew asks for (10 in the code). 0: it goes on until a page isn't full
+  Requests,      \* the fetchNew runs that can be under way at once
+  Failures,      \* TRUE: a request for messages can fail: no network, a timeout, a 5xx
+  Refusals,      \* TRUE: it can also fail with an error the page doesn't retry: a 4xx, an answer it can't read
+  Cursor,        \* when a live message moves the cursor, which is where the next request starts:
+                 \*   "after a page"     as soon as one page is loaded (the code today)
+                 \*   "after all pages"  once the last page was loaded
+  Seen,          \* when "seen" is sent: "after a page" (the code today) or "after all pages"
+  Merge,         \* "by seq" (the code today) or "at the end"
+  Refused,       \* a catch-up that failed with such an error "is over" (the code today) or "drops the connection",
+                 \* as after any other failure
+  Sign,          \* "Can't reach Satchel. Trying again.", while the live connection is up,
+                 \* "stays" (the code today) or "is hidden"
+  WritingMarks   \* TRUE: your marker moves to a message you write (the code today)
+
+Idle == [by |-> "nobody", answered |-> FALSE, after |-> 0, last |-> 0, page |-> 0, wasLoaded |-> FALSE]
+
+VARIABLES
+  stored,    \* how many messages the server has
+  mine,      \* those you wrote
+  answers,   \* those whose answer to the send is on its way to the page
+  marker,    \* your seen marker on the server
+  seenSent,  \* the highest number the page sent as "seen"
+  page,      \* ThreadState: [loaded, settled, cursor, shown], and ThreadScreen's offline and loadError
+  request,   \* [Requests -> one run of fetchNew]
+  link,      \* the live connection: "down", "syncing" or "live"
+  heard,     \* the last message that came to the page over this connection
+  buffered   \* what live.ts holds back while it syncs
+
+vars == <<stored, mine, answers, marker, seenSent, page, request, link, heard, buffered>>
+
+Max(a, b) == IF a > b THEN a ELSE b
+Min(a, b) == IF a < b THEN a ELSE b
+Range(q) == {q[i] : i \in 1..Len(q)}
+Shown == Range(page.shown)
+
+Ask(by, after, n, wasLoaded) ==
+  [by |-> by, answered |-> FALSE, after |-> after, last |-> 0, page |-> n, wasLoaded |-> wasLoaded]
+Running(r) == request[r].by # "nobody"
+Free == {r \in Requests : ~Running(r)}
+FirstFree == CHOOSE r \in Free : \A other \in Free : r <= other
+FetchNew(by) == [request EXCEPT ![FirstFree] = Ask(by, page.cursor, 1, page.loaded)]
+
+(* A run that nobody waits for any more goes on: nothing aborts it, and what it brings is still shown. *)
+LeftOver(requests, by) ==
+  [r \in Requests |-> IF requests[r].by = by THEN [requests[r] EXCEPT !.by = "left over"] ELSE requests[r]]
+
+(* web/src/thread/model.ts, mergeMessages: a map by seq, sorted. *)
+RECURSIVE Insert(_, _), MergeMessages(_, _)
+Insert(q, s) ==
+  IF q = <<>> \/ s < Head(q) THEN <<s>> \o q
+  ELSE IF s = Head(q) THEN q
+  ELSE <<Head(q)>> \o Insert(Tail(q), s)
+MergeMessages(q, incoming) ==
+  IF Merge = "at the end" THEN q \o incoming
+  ELSE IF incoming = <<>> THEN q
+  ELSE MergeMessages(Insert(q, Head(incoming)), Tail(incoming))
+
+(* web/src/thread/model.ts, threadReducer "received". *)
+Received(p, s) ==
+  IF s \in Range(p.shown) THEN p
+  ELSE [p EXCEPT !.shown = MergeMessages(p.shown, <<s>>),
+                 !.cursor = IF IF Cursor = "after a page" THEN p.loaded ELSE p.settled
+                            THEN Max(p.cursor, s) ELSE p.cursor]
+
+RECURSIVE ReceivedAll(_, _)
+ReceivedAll(p, q) == IF q = <<>> THEN p ELSE ReceivedAll(Received(p, Head(q)), Tail(q))
+
+(* The chat is opened from the list while the live connection is up, or before it is. *)
+Init ==
+  /\ stored = StoredAtOpen
+  /\ mine = {}
+  /\ answers = {}
+  /\ marker = SeenAtOpen
+  /\ seenSent = 0
+  /\ page = [loaded |-> FALSE, settled |-> FALSE, cursor |-> 0, shown |-> <<>>, offline |-> FALSE, loadError |-> FALSE]
+  /\ buffered = <<>>
+  /\ \/ /\ link = "live"
+        /\ heard = stored
+        /\ request = [r \in Requests |-> IF r = 1 THEN Ask("catch up", 0, 1, FALSE) ELSE Idle]
+     \/ /\ link = "down"
+        /\ heard = 0
+        /\ request = [r \in Requests |-> IF r = 1 THEN Ask("poll", 0, 1, FALSE) ELSE Idle]
+
+(* server/src/features/conversations/routes.ts, POST messages: appendMessage, then live.messageStored, *)
+(* with no await between them. Someone else writes.                                                      *)
+AppendMessage ==
+  /\ stored < MaxStored
+  /\ stored' = stored + 1
+  /\ UNCHANGED <<mine, answers, marker, seenSent, page, request, link, heard, buffered>>
+
+(* The same route when you write. Your marker moves to your own message (store.ts, appendMessage). *)
+AppendYourMessage ==
+  /\ YouWrite
+  /\ stored < MaxStored
+  /\ stored' = stored + 1
+  /\ mine' = mine \cup {stored + 1}
+  /\ answers' = answers \cup {stored + 1}
+  /\ marker' = IF WritingMarks THEN stored + 1 ELSE marker
+  /\ UNCHANGED <<seenSent, page, request, link, heard, buffered>>
+
+(* web/src/thread/model.ts, threadReducer "sendSucceeded": it shows the message and leaves the cursor. *)
+SendSucceeded == \E s \in answers :
+  /\ answers' = answers \ {s}
+  /\ page' = [page EXCEPT !.shown = IF s \in Shown THEN @ ELSE MergeMessages(@, <<s>>)]
+  /\ UNCHANGED <<stored, mine, marker, seenSent, request, link, heard, buffered>>
+
+(* web/src/live.ts, ws.onmessage: shown at once when live, held back while it syncs. *)
+OnMessage ==
+  /\ link # "down"
+  /\ heard < stored
+  /\ heard' = heard + 1
+  /\ IF link = "live"
+     THEN page' = Received(page, heard + 1) /\ UNCHANGED buffered
+     ELSE buffered' = Append(buffered, heard + 1) /\ UNCHANGED page
+  /\ UNCHANGED <<stored, mine, answers, marker, seenSent, request, link>>
+
+(* The server answers GET messages: getConversation and listMessages, with no await between them. *)
+ListMessages == \E r \in Requests :
+  /\ Running(r)
+  /\ ~request[r].answered
+  /\ request' = [request EXCEPT ![r].answered = TRUE, ![r].last = Min(request[r].after + PageSize, stored)]
+  /\ UNCHANGED <<stored, mine, answers, marker, seenSent, page, link, heard, buffered>>
+
+(* web/src/thread/ThreadScreen.tsx, fetchNew after its await: "loaded" is dispatched, and the next page is asked *)
+(* for from the last message of this one. After the last page the sign comes down.                               *)
+Loaded == \E r \in Requests :
+  /\ request[r].answered
+  /\ LET q == request[r]
+         messages == [i \in 1..(q.last - q.after) |-> q.after + i]
+         more == Len(messages) = PageSize /\ (MaxPages = 0 \/ q.page < MaxPages)
+     IN
+     /\ page' = [loaded |-> TRUE,
+                 settled |-> page.settled \/ ~more,
+                 cursor |-> IF messages = <<>> THEN page.cursor ELSE Max(page.cursor, q.last),
+                 shown |-> MergeMessages(page.shown, messages),
+                 offline |-> page.offline /\ more,
+                 loadError |-> page.loadError /\ more]
+     /\ request' = [request EXCEPT ![r] = IF more THEN Ask(q.by, q.last, q.page + 1, q.wasLoaded) ELSE Idle]
+  /\ UNCHANGED <<stored, mine, answers, marker, seenSent, link, heard, buffered>>
+
+(* ThreadScreen.tsx, showLoadFailure. It reads state.loaded from the render in which fetchNew started. When no page *)
+(* was there yet it sets loadError, which is drawn only until the first page is there.                              *)
+ShowLoadFailure(q) ==
+  IF q.wasLoaded THEN [page EXCEPT !.offline = TRUE] ELSE [page EXCEPT !.loadError = TRUE]
+
+(* What a request that failed leaves behind. A catch-up drops its connection (live.ts, drop), and the page polls *)
+(* again; a poll comes again in 3 seconds.                                                                       *)
+GiveUp(r, drops) ==
+  /\ request' = [request EXCEPT ![r] = Idle]
+  /\ page' = ShowLoadFailure(request[r])
+  /\ link' = IF drops THEN "down" ELSE link
+  /\ heard' = IF drops THEN 0 ELSE heard
+  /\ buffered' = IF drops THEN <<>> ELSE buffered
+  /\ UNCHANGED <<stored, mine, answers, marker, seenSent>>
+
+(* A request for messages fails with an error the page retries. *)
+PageFails == \E r \in Requests :
+  Failures /\ Running(r) /\ GiveUp(r, request[r].by = "catch up")
+
+(* It fails with an error the page doesn't retry (ThreadScreen.tsx, useLiveCatchUp: only isRetryable is thrown on). *)
+PageRefused == \E r \in Requests :
+  Refusals /\ Running(r) /\ GiveUp(r, request[r].by = "catch up" /\ Refused = "drops the connection")
+
+(* web/src/live.ts, ws.onclose: what was on its way over this connection is gone. *)
+OnClose ==
+  /\ link # "down"
+  /\ link' = "down"
+  /\ heard' = 0
+  /\ buffered' = <<>>
+  /\ request' = LeftOver(request, "catch up")
+  /\ UNCHANGED <<stored, mine, answers, marker, seenSent, page>>
+
+(* web/src/polling.ts, usePolling: at once when the connection is lost, then every 3 seconds, one at a time. *)
+Poll ==
+  /\ link # "live"
+  /\ \A r \in Requests : request[r].by # "poll"
+  /\ Free # {}
+  /\ request' = FetchNew("poll")
+  /\ UNCHANGED <<stored, mine, answers, marker, seenSent, page, link, heard, buffered>>
+
+(* web/src/live.ts, ws.onopen: sync up to its await. The server had added the socket to the hub by then. *)
+Sync ==
+  /\ link = "down"
+  /\ Free # {}
+  /\ link' = "syncing"
+  /\ heard' = stored
+  /\ request' = FetchNew("catch up")
+  /\ UNCHANGED <<stored, mine, answers, marker, seenSent, page, buffered>>
+
+(* web/src/live.ts, sync after its await: the held-back messages are shown, and the polling stops. *)
+SyncEnds ==
+  /\ link = "syncing"
+  /\ \A r \in Requests : request[r].by # "catch up"
+  /\ link' = "live"
+  /\ page' = ReceivedAll(page, buffered)
+  /\ buffered' = <<>>
+  /\ request' = LeftOver(request, "poll")
+  /\ UNCHANGED <<stored, mine, answers, marker, seenSent, heard>>
+
+(* web/src/thread/ThreadScreen.tsx, the effect that calls markSeen with the newest message from others. *)
+MarkSeen ==
+  /\ IF Seen = "after a page" THEN page.loaded ELSE page.settled
+  /\ \E upTo \in Shown \ mine :
+     /\ \A s \in Shown \ mine : s <= upTo
+     /\ upTo > marker
+     /\ seenSent' = upTo
+     /\ marker' = upTo
+  /\ UNCHANGED <<stored, mine, answers, page, request, link, heard, buffered>>
+
+Next ==
+  \/ AppendMessage
+  \/ AppendYourMessage
+  \/ SendSucceeded
+  \/ OnMessage
+  \/ ListMessages
+  \/ Loaded
+  \/ PageFails
+  \/ PageRefused
+  \/ OnClose
+  \/ Poll
+  \/ Sync
+  \/ SyncEnds
+  \/ MarkSeen
+
+Spec == Init /\ [][Next]_vars
+
+(* The connection is up, everything it carried has arrived, and no request for messages is under way. Without a *)
+(* connection the page polls, so something is always about to load.                                            *)
+Quiet == link = "live" /\ heard = stored /\ \A r \in Requests : ~Running(r)
+SignIsUp == page.offline /\ (Sign = "is hidden" => link # "live")
+
+(* 1. Once nothing is loading and no sign is up, every stored message is on the screen. *)
+EveryMessageIsOnTheScreen == Quiet /\ page.loaded /\ ~SignIsUp => 1..stored \subseteq Shown
+
+(* 2. Each message is there once, in the order of seq. *)
+EachMessageOnceInOrder == \A i, j \in 1..Len(page.shown) : i < j => page.shown[i] < page.shown[j]
+
+(* 3. The page never sends "seen" for a message that is not on the screen. *)
+SeenIsOnTheScreen == \A s \in (SeenAtOpen + 1)..seenSent : s \in Shown \cup mine
+
+(* 3, for the marker on the server, which also moves when you write. *)
+TheMarkerIsOnTheScreen == \A s \in (SeenAtOpen + 1)..marker : s \in Shown \cup mine
+
+(* "Can't reach Satchel. Trying again." is up only while something is tried again. *)
+TryingAgainIsTrue == SignIsUp => ~Quiet
+=============================================================================

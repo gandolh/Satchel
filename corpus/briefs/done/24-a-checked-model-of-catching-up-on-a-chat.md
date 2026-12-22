@@ -125,3 +125,40 @@ leaves out, and the commit it was read from.
 - Before: merge my-personal-skills' branch, push the tag `house-style-v1.11.0`, update the plugin to 0.98.0.
 - Before: Java 11 or later on the machine that builds this (`java -version`). TLC downloads itself.
 - After: read what broke, if anything did, and say which fix goes first.
+
+## Outcome (2026-12-22)
+
+Built in the commit ending in "(brief 24)", after the house-style 1.11.0 sync, which needed no fix.
+`.claude/skills/verify-thread-catch-up/` has two models, `CatchUp` and `Sending`, with 16 configs.
+`check:conventions` runs `check-models.mjs`.
+
+**The two suspicions**
+
+1. **It happens.** A live message moves `cursor` past the pages to come, and when the next page fails they are never
+   fetched. [Brief 29](../todo/29-a-chat-counts-as-loaded-when-its-last-page-is-in.md).
+2. **It happens, and nothing has to fail.** "Seen" goes out for the live message while the pages below it are still
+   loading. Brief 29 too, because the fix for this one alone doesn't hold.
+
+**What the model found besides**
+
+- A chat of more than 2000 messages, opened while live, stops at the 2000th
+  ([brief 28](../todo/28-a-chat-shows-all-its-messages-however-long-it-is.md)). It costs the most, because it happens
+  every time. It goes first.
+- A page refused with an error nobody retries is never asked for again
+  ([brief 30](../todo/30-a-refused-page-of-messages-is-asked-for-again.md)).
+- "Can't reach Satchel. Trying again." can stay after the connection is back
+  ([brief 31](../todo/31-the-sign-goes-away-when-the-connection-is-back.md)).
+- Your own message marks a friend's message as seen that isn't on your screen yet. That follows a decision, so it is a
+  [question for the owner](../../wiki/open-questions.md) and not a brief.
+
+Rule 2 (each message once, in order) and rule 4 (stored once) hold.
+
+**Differences from the brief.** The replay drives the real `ThreadScreen` and `live.ts` in jsdom, not only the reducer,
+because three of the faults are in the component. `messages-and-seen.md` still said grey and blue ticks, which the
+redesign had replaced with one and two, so that table is corrected.
+
+**Checks.** `npm run check` exits 0 with 705 tests, up from 696, 5 of them expected to fail. A first run failed on a
+test in `live.test.ts` that measures with `Date.now()` while the machine's clock jumped 25 seconds. `check-models.mjs run`
+gives the recorded result for all 16 configs. In a scratch copy, one changed line in `mergeMessages` made
+`check-models.mjs` fail and the model break its rule, and the four fixes made all five replays pass. The charts were
+drawn with Mermaid 11.17.2. They were not looked at on GitHub, because nothing is pushed.

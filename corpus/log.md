@@ -543,7 +543,7 @@ From 8.3.5. GHSA-p4f5-76q4-ffq7 (critical): a dev server reachable from the netw
 
 ## [2026-12-22] todo | Brief 24 filed: a checked model of catching up on a chat, and charts of the main flows
 
-My-personal-skills read this repo for code whose steps can happen in more than one order. What qualifies: catching up on a chat. The reading left two suspicions, none run yet. The brief also asks for `docs/user-flows.md` and takes house-style 1.11.0. See [the brief](briefs/todo/24-a-checked-model-of-catching-up-on-a-chat.md).
+My-personal-skills read this repo for code whose steps can happen in more than one order. What qualifies: catching up on a chat. The reading left two suspicions, none run yet. The brief also asks for `docs/user-flows.md` and takes house-style 1.11.0. See [the brief](briefs/done/24-a-checked-model-of-catching-up-on-a-chat.md).
 
 ## [2026-12-22] todo | Briefs 25 to 27 filed: an improvements sweep
 
@@ -560,3 +560,14 @@ before it became a brief. Nothing was built.
 ## [2026-12-22] done | Dependencies: faulty packages moved
 
 From a dependency audit. `semver` 6.3.1 to 6.3.2 and 7.8.5 to 7.8.6 (GHSA-rfgr-cjwv-66j6). The 7.x copy that reaches the server is under `fastify`, which compares plugin versions with it, not outside input. `@playwright/test` 1.62.0 to 1.66.0, because its Chromium was eight majors behind Chrome. `npm run check` passes (696 tests), the build, and the browser specs (132 passed, 59 skipped). No deploy of its own: it ships with the next one.
+
+## [2026-12-22] done | Brief 24: a checked model of catching up on a chat, and charts of the main flows
+
+`.claude/skills/verify-thread-catch-up/` runs an open chat's pages, live messages, failures and sends in every order. Both suspicions are real, and the model found three more faults. Each has a test that is expected to fail and a brief:
+
+- [Brief 28](briefs/todo/28-a-chat-shows-all-its-messages-however-long-it-is.md), a chat stops at its 2000th message. First, because it happens every time.
+- [Brief 29](briefs/todo/29-a-chat-counts-as-loaded-when-its-last-page-is-in.md), a live message between two pages hides the pages to come and marks them as seen (both suspicions).
+- [Brief 30](briefs/todo/30-a-refused-page-of-messages-is-asked-for-again.md), a refused page is never asked for again. After 29.
+- [Brief 31](briefs/todo/31-the-sign-goes-away-when-the-connection-is-back.md), "Can't reach Satchel" stays after the connection is back. After 30.
+
+One question is open: whether your own message still marks the ones before it as seen ([open-questions.md](wiki/open-questions.md)). `docs/user-flows.md` charts the four main flows. house-style 1.11.0; `check:conventions` runs `check-models.mjs`. 705 tests. See [the brief](briefs/done/24-a-checked-model-of-catching-up-on-a-chat.md).

@@ -1,6 +1,6 @@
 ---
-summary: How messages are numbered, stored and marked seen. The server seq and why gaps are normal, client IDs and safe retries, the forward-only seen marker, how unread counts, ticks, "Seen" lines and group "Seen by" are derived from it, and the race the two-call read protects against.
-updated: 2026-11-02
+summary: How messages are numbered, stored and marked seen. The server seq and why gaps are normal, client IDs and safe retries, the forward-only seen marker, how unread counts, ticks, "Seen" lines and group "Seen by" are derived from it, the race the two-call read protects against, and what the checked model of an open chat says: four faults and one open question about the marker (2026-12-22).
+updated: 2026-12-22
 ---
 
 # Messages and seen
@@ -61,8 +61,8 @@ Every member of a conversation has `members.seen_up_to`, a seq (0 at join).
 | Shown where | Derived how |
 |---|---|
 | Unread count in the chat list | messages in the conversation with seq above my marker |
-| One grey tick on my message | some other member's marker is below its seq |
-| Two blue ticks on my message | every other member's marker is at or above its seq |
+| One tick on my message | some other member's marker is below its seq |
+| Two ticks on my message | every other member's marker is at or above its seq |
 | "Seen 21:40" under a message | the newest of my messages at or below the other member's marker, in a one-to-one chat or the inbox. The time is when the marker last moved |
 | "Seen by Maria, Andrei" in a group | the members whose marker is at or above my last message |
 | Claude's `unread` | inbox messages above Claude's marker |
@@ -90,3 +90,32 @@ lost.
 `seq` is one counter for the whole database. The inbox shows #41 then #44 when
 two friend messages arrived in between. The CLI and the guide say gaps are
 normal, so Claude doesn't report missing messages.
+
+## How an open chat catches up, and what the model says
+
+An open chat gets its messages in pages of 200 (`fetchNew` in
+[ThreadScreen.tsx](../../web/src/thread/ThreadScreen.tsx)), one by one over the
+live connection, and by polling every 3 seconds while that is down. `cursor` in
+[model.ts](../../web/src/thread/model.ts) is the `seq` the next request starts
+after. Everything up to `cursor` must be on the screen, or it is never fetched.
+
+`.claude/skills/verify-thread-catch-up/` runs these steps in every order
+(2026-12-22). Two rules hold: each message is on the screen once, in the order
+of `seq`, and a message sent again with its client ID is stored once. The code
+breaks the others, and each path is replayed in
+`web/src/thread/catch-up.replay.test.ts`:
+
+- A chat opened while live stops at its 2000th message
+  ([brief 28](../briefs/todo/28-a-chat-shows-all-its-messages-however-long-it-is.md)).
+- A live message between two pages moves `cursor` past the pages to come, and
+  is marked as seen with everything below it
+  ([brief 29](../briefs/todo/29-a-chat-counts-as-loaded-when-its-last-page-is-in.md)).
+- A page refused with an error nobody retries is never asked for again
+  ([brief 30](../briefs/todo/30-a-refused-page-of-messages-is-asked-for-again.md)).
+- "Can't reach Satchel. Trying again." can stay after the connection is back
+  ([brief 31](../briefs/todo/31-the-sign-goes-away-when-the-connection-is-back.md)).
+
+"Sending marks seen" is not always true either. A message that is stored just
+before yours, and hasn't reached your screen, is marked as seen with it. The
+owner decides whether that stays: see
+[open-questions.md](open-questions.md).
