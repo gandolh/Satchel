@@ -4,6 +4,7 @@ import { Button } from "../components/ui/Button";
 import { Gate, GateMessage } from "../layout/Gate";
 import { live } from "../live";
 import { forgetPushSubscription, rebindPushSubscription } from "../push/account";
+import { drafts } from "../thread/drafts";
 import { LoginPage } from "./LoginPage";
 import { checkSession, MeContext, type GateState } from "./session";
 
@@ -114,7 +115,10 @@ export function SignOutButton() {
       onClick={() => {
         void forgetPushSubscription()
           .catch(() => undefined)
-          .then(() => logout());
+          .then(() => logout())
+          .then((ok) => {
+            if (ok) drafts.signOut();
+          });
       }}
     >
       {pending ? "Signing out…" : "Sign out"}

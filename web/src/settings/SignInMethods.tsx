@@ -13,6 +13,7 @@ import { settingsMessage } from "../auth/messages";
 import { Button } from "../components/ui/Button";
 import { Card } from "../layout/Card";
 import { errorLine, field, fieldInput, fieldLabel } from "../layout/looks";
+import { drafts } from "../thread/drafts";
 
 export function SignInMethods() {
   const session = useSession();
@@ -274,7 +275,15 @@ function WardAccount({ linked, hasPassword, fromWard }: { linked: boolean; hasPa
       <ErrorLine error={out.error} />
       {fromWard && (
         <div className="flex flex-wrap gap-3">
-          <Button variant="quiet" disabled={out.pending} onClick={() => void out.signOut()}>
+          <Button
+            variant="quiet"
+            disabled={out.pending}
+            onClick={() =>
+              void out.signOut().then((ok) => {
+                if (ok) drafts.signOut();
+              })
+            }
+          >
             Sign out of Ward too
           </Button>
         </div>

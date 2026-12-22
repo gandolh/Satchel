@@ -554,7 +554,7 @@ before it became a brief. Nothing was built.
   newest messages: with no flags the CLI showed the oldest 200.
 - [Brief 26](briefs/todo/26-push-1-1-0-replaces-satchels-own-on-and-off.md), push 1.1.0 replaces Satchel's own on and
   off: Satchel's flow became the library's; the app drops its copy.
-- [Brief 27](briefs/todo/27-a-half-typed-message-is-still-there-when-you-come-back.md), A half-typed message is still
+- [Brief 27](briefs/done/27-a-half-typed-message-is-still-there-when-you-come-back.md), A half-typed message is still
   there when you come back: leaving a chat no longer empties the field.
 
 ## [2026-12-22] done | Dependencies: faulty packages moved
@@ -619,3 +619,8 @@ answer the app can't read is asked for again, with the sign up while that fails.
 The sign is drawn only while the live connection isn't up. With briefs 28 to 30, the four faults the checked model found
 are fixed. Ready for deploy: `node cli.ts satchel deploy` from vps-deploy. See
 [the brief](briefs/done/31-the-sign-goes-away-when-the-connection-is-back.md).
+
+## [2026-12-22] done | Brief 27: a half-typed message is still there when you come back
+
+The tab keeps one draft per account and chat until it is sent, emptied or the account signs out. Ready for deploy:
+`node cli.ts satchel deploy` from vps-deploy. See [the brief](briefs/done/27-a-half-typed-message-is-still-there-when-you-come-back.md).

@@ -374,7 +374,7 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
           New messages
         </Button>
       )}
-      <Composer onSend={send} initialText={draft} />
+      <Composer account={me.subject} conversationId={conversationId} onSend={send} sharedText={draft} />
     </section>
   );
 }

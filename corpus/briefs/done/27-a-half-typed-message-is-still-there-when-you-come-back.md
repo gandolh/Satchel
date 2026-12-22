@@ -52,3 +52,13 @@ All settled. None is open.
 - With `sessionStorage` blocked the composer works as today.
 - The model's runs give their recorded results.
 - `npm run check` exits 0. Deploy step: web only, the owner's.
+
+## Outcome (2026-12-22)
+
+Built in the commit ending in "(brief 27)". `web/src/thread/drafts.ts` keeps the drafts in the tab's sessionStorage under
+`satchel:draft:<account>:<conversation>`, as `{ text, after? }`, where `after` is the draft set aside under a shared
+text. Two things go further than the brief, both so that typed text doesn't outlive a sign-out. The account is in the
+key, so another account on the device never sees a draft left by a session that ran out. And a sign-out writes a mark to
+localStorage, so another tab drops its own drafts. "Sign out of Ward too" clears them as well as the Sign out button. A
+session ended by unlinking Ward does not. The model's files are synced and every run gave its recorded result. Ready for
+deploy: `node cli.ts satchel deploy` from vps-deploy.

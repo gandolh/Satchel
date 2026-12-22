@@ -1,6 +1,6 @@
 ---
 summary: How the web app looks and behaves. A conventional messenger (chat list, thread, composer, settings) with no metaphor; the Clay on graphite colour and type tokens for light and dark; the tick, "Seen" and failed-send states; the motion and its reduced-motion paths; phone-first layout and the PWA install. Read before any UI brief.
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Design
@@ -174,6 +174,14 @@ Ward" round trip (that returns to the bare `/share`, since a share can be
 longer than the 512-character `returnTo`). Signed in, it becomes an in-memory
 draft the composer shows once; the text never goes to the server, and the
 composer isn't focused, so Android's keyboard doesn't cover the thread.
+
+A half-typed message is kept in the tab's sessionStorage, one per account and
+conversation (`web/src/thread/drafts.ts`), so Back, another chat or a tab Android
+closed don't lose it. A shared text takes the field, and the draft under it comes
+back once that is sent. Sending or emptying the field deletes it. Sign out and
+"Sign out of Ward too" delete them all, and leave a random mark in localStorage
+that makes other tabs drop theirs. A session that ran out keeps them for the same
+account. The chat list doesn't mark them.
 
 The service worker is built with `injectManifest` and registered as `prompt`:
 a new version applies the next time the page is hidden, so nobody is reloaded

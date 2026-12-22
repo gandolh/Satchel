@@ -18,12 +18,10 @@ stateDiagram-v2
   s6: The idea is gone
   [*] --> s0
   s0 --> s1: you type
-  s1 --> s0: you leave the chat, and the text is gone
   s1 --> s2: you press Send
   s1 --> s3: you type on
   s2 --> s4: you are offline, or no answer comes in 10 seconds
   s2 --> s5: the server has stored it
-  s3 --> s0: you leave the chat, and the text is gone
   s3 --> s1: you shorten it
   s4 --> s2: you tap it
   s4 --> s6: you leave the chat or reload [it never arrived]
@@ -35,8 +33,8 @@ kept only as long as the chat is open, and nothing sends it again by itself.
 
 Left out: text shared from another app, which opens the inbox with the text in the field, and a message the server
 refuses, which shows the reason and can't be sent again.
-[Task 27](../corpus/briefs/todo/27-a-half-typed-message-is-still-there-when-you-come-back.md) keeps what you typed when
-you leave the chat.
+What you typed and didn't send is still in the field when you come back to the chat, until you sign out. It stays in
+that browser tab.
 
 ## Claude reads the inbox and marks it as seen
 

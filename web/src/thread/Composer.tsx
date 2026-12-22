@@ -1,15 +1,27 @@
 import { MAX_TEXT_LENGTH } from "@satchel/shared";
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { cn } from "../lib/cn";
 import { useMediaQuery } from "../polling";
+import { drafts } from "./drafts";
 import { canSend, COUNTER_FROM, textLength } from "./model";
 import { Button } from "../components/ui/Button";
 
 const TOUCH_QUERY = "(pointer: coarse)";
 const MAX_LINES = 5;
 
-export function Composer({ onSend, initialText = "" }: { onSend: (text: string) => void; initialText?: string }) {
-  const [text, setText] = useState(initialText);
+export interface ComposerProps {
+  account: string;
+  conversationId: string;
+  onSend: (text: string) => void;
+  /** A text shared into the app, shown in place of the draft until it is sent. */
+  sharedText?: string;
+}
+
+export function Composer({ account, conversationId, onSend, sharedText }: ComposerProps) {
+  const [text, setText] = useState(() => sharedText ?? drafts.load(account, conversationId));
+  useEffect(() => {
+    if (sharedText !== undefined) drafts.share(account, conversationId, sharedText);
+  }, [account, conversationId, sharedText]);
   const field = useRef<HTMLTextAreaElement>(null);
   const touch = useMediaQuery(TOUCH_QUERY);
 
@@ -29,7 +41,7 @@ export function Composer({ onSend, initialText = "" }: { onSend: (text: string) 
   const send = () => {
     if (!canSend(text)) return;
     onSend(text);
-    setText("");
+    setText(drafts.sent(account, conversationId));
     field.current?.focus();
   };
 
@@ -56,7 +68,10 @@ export function Composer({ onSend, initialText = "" }: { onSend: (text: string) 
           placeholder="Message"
           aria-label="Message"
           enterKeyHint={touch ? "enter" : "send"}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => {
+            setText(event.target.value);
+            drafts.save(account, conversationId, event.target.value);
+          }}
           onKeyDown={onKeyDown}
         />
         {length >= COUNTER_FROM && (

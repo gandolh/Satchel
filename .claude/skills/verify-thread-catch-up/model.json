@@ -35,7 +35,7 @@
   "confirmed": {
     "code": {
       "web/src/thread/model.ts": "44c62a5e46a5995fc6271e9da7af1836856fed3e",
-      "web/src/thread/ThreadScreen.tsx": "c94d943aab7c916858cbe6062d767ffdc954fdd3",
+      "web/src/thread/ThreadScreen.tsx": "671c43259bf549dc941fd67e9e25c7c27949317a",
       "web/src/live.ts": "bd6c482acc57a2389ded4a174ec20dab7a634bda",
       "web/src/polling.ts": "f58ba5b70817e2fbdc9729803ebe804ba688c423",
       "server/src/features/conversations/routes.ts": "5ba2beb4095b32e36fc7707fb3db1955f7c96d30",
