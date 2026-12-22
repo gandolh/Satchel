@@ -556,3 +556,7 @@ before it became a brief. Nothing was built.
   off: Satchel's flow became the library's; the app drops its copy.
 - [Brief 27](briefs/todo/27-a-half-typed-message-is-still-there-when-you-come-back.md), A half-typed message is still
   there when you come back: leaving a chat no longer empties the field.
+
+## [2026-12-22] done | Dependencies: faulty packages moved
+
+From a dependency audit. `semver` 6.3.1 to 6.3.2 and 7.8.5 to 7.8.6 (GHSA-rfgr-cjwv-66j6). The 7.x copy that reaches the server is under `fastify`, which compares plugin versions with it, not outside input. `@playwright/test` 1.62.0 to 1.66.0, because its Chromium was eight majors behind Chrome. `npm run check` passes (696 tests), the build, and the browser specs (132 passed, 59 skipped). No deploy of its own: it ships with the next one.
