@@ -59,3 +59,11 @@ All settled. None is open.
 - `CatchUp.today-missing.cfg` and `CatchUp.today-seen.cfg` hold, and one config with each old value still breaks its
   rule.
 - `npm run check` exits 0. Deploy step: `deploy`, the owner's.
+
+## Outcome (2026-12-22)
+
+Built in the commit ending in "(brief 29)". A live message moves `cursor` only when `state.settled` is true
+(`web/src/thread/model.ts`), and "seen" is sent only then (`web/src/thread/ThreadScreen.tsx`). The two replays pass
+without `.fails`, and `model.test.ts` has the reducer case. `CatchUp.today-missing.cfg` and `CatchUp.today-seen.cfg`
+hold; `CatchUp.early-cursor.cfg` and `CatchUp.early-seen.cfg` each set one value back and break their rule.
+`npm run check` exits 0. Ready for deploy with brief 28: `node cli.ts satchel deploy` from vps-deploy.

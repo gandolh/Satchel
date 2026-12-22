@@ -19,9 +19,9 @@ CONSTANTS
   Failures,      \* TRUE: a request for messages can fail: no network, a timeout, a 5xx
   Refusals,      \* TRUE: it can also fail with an error the page doesn't retry: a 4xx, an answer it can't read
   Cursor,        \* when a live message moves the cursor, which is where the next request starts:
-                 \*   "after a page"     as soon as one page is loaded (the code today)
-                 \*   "after all pages"  once the last page was loaded
-  Seen,          \* when "seen" is sent: "after a page" (the code today) or "after all pages"
+                 \*   "after a page"     as soon as one page is loaded
+                 \*   "after all pages"  once the last page was loaded (the code today)
+  Seen,          \* when "seen" is sent: "after a page" or "after all pages" (the code today)
   Merge,         \* "by seq" (the code today) or "at the end"
   Refused,       \* a catch-up that failed with such an error "is over" (the code today) or "drops the connection",
                  \* as after any other failure

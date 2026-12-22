@@ -20,18 +20,20 @@ on the real chat screen.
 
 ## What it found
 
-The code of 2026-12-22 keeps `EachMessageOnceInOrder` and both rules of `Sending`. It breaks the other four.
+The code of 2026-12-22 kept `EachMessageOnceInOrder` and both rules of `Sending`, and broke the other four. With tasks
+28 and 29 in, it keeps `SeenIsOnTheScreen` as well.
 
 - **A chat stopped at its 2000th message** (`CatchUp.ten-pages.cfg`). `fetchNew` asked for at most ten pages of 200
   and then reported that all went well. While the live connection was up nothing asked for the rest, and no sign said so.
   Fixed: it goes on until a page isn't full, and `CatchUp.today-long-chat.cfg` holds.
   [Task 28](../../../corpus/briefs/done/28-a-chat-shows-all-its-messages-however-long-it-is.md).
-- **A live message hides the pages that are still to come** (`CatchUp.today-missing.cfg`). It moves `cursor` to the
-  newest `seq` once one page is loaded. When the next page fails, the next try starts after the newest message.
-  [Task 29](../../../corpus/briefs/todo/29-a-chat-counts-as-loaded-when-its-last-page-is-in.md).
-- **"Seen" goes out between two pages** (`CatchUp.today-seen.cfg`). `markSeen` takes the newest message on the screen,
-  and a live one gets there before the pages below it. Nothing has to fail. Task 29 again, because the change to
-  `markSeen` alone leaves the first path open (`CatchUp.only-seen.cfg`).
+- **A live message hid the pages still to come** (`CatchUp.early-cursor.cfg`). It moved `cursor` to the newest `seq`
+  once one page was loaded. When the next page failed, the next try started after the newest message.
+- **"Seen" went out between two pages** (`CatchUp.early-seen.cfg`). `markSeen` takes the newest message on the screen,
+  and a live one got there before the pages below it. Nothing had to fail.
+  Fixed: both wait for the last page, and `CatchUp.today-missing.cfg` and `CatchUp.today-seen.cfg` hold. The change to
+  `markSeen` alone would have left the first path open (`CatchUp.only-seen.cfg`).
+  [Task 29](../../../corpus/briefs/done/29-a-chat-counts-as-loaded-when-its-last-page-is-in.md).
 - **A refused page is never asked for again** (`CatchUp.today-refused.cfg`). After a 4xx or an answer the page can't
   read, the catch-up counts as done. `showLoadFailure` reads `state.loaded` from the render that started it, so on a
   chat that was just opened no sign appears either.
@@ -46,7 +48,7 @@ The code of 2026-12-22 keeps `EachMessageOnceInOrder` and both rules of `Sending
   ([messages-and-seen.md](../../../corpus/wiki/messages-and-seen.md)), so this one waits for the owner and has no task.
   `CatchUp.fixed-your-message.cfg` holds with a server that leaves the marker alone, as it does for Claude's replies.
 
-`CatchUp.fixed.cfg` holds with tasks 29 to 31 in as well. The three rules that hold today each have a config that breaks them:
+`CatchUp.fixed.cfg` holds with tasks 30 and 31 in as well. The three rules that hold today each have a config that breaks them:
 messages added without a look at `seq` (`CatchUp.at-the-end.cfg`), a retry with a new client ID
 (`Sending.new-client-id.cfg`), and an unsent bubble that only the answer takes away (`Sending.answer-only.cfg`).
 

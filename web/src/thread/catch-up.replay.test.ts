@@ -187,11 +187,11 @@ describe("a message arrives between two pages, and the next page fails", () => {
     expect(signIsUp()).toBe(false);
   });
 
-  it.fails("every stored message is on the screen", () => {
+  it("every stored message is on the screen", () => {
     expect(shown).toEqual(oneTo(451));
   });
 
-  it.fails("seen was sent only for messages on the screen", () => {
+  it("seen was sent only for messages on the screen", () => {
     const upTo = Math.max(...whenItArrived.seen);
     expect(whenItArrived.shown).toEqual(expect.arrayContaining(oneTo(upTo)));
   });

@@ -88,6 +88,22 @@ describe("pending bubble reconciliation", () => {
     expect(next.messages.map((m) => m.seq)).toEqual([3, 4, 5]);
     expect(next.cursor).toBe(5);
   });
+
+  it("does not let a live message between two pages move the polling cursor past the next page", () => {
+    const state = run(
+      initialThreadState,
+      { type: "loaded", conversation: CONVERSATION, messages: [message(3, "c3")], more: true },
+      { type: "received", message: message(5, "c5") },
+    );
+    expect(state.cursor).toBe(3);
+    const next = run(state, {
+      type: "loaded",
+      conversation: CONVERSATION,
+      messages: [message(4, "c4"), message(5, "c5")],
+    });
+    expect(next.messages.map((m) => m.seq)).toEqual([3, 4, 5]);
+    expect(next.cursor).toBe(5);
+  });
 });
 
 describe("failed then retry", () => {

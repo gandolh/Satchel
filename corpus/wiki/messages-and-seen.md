@@ -1,5 +1,5 @@
 ---
-summary: How messages are numbered, stored and marked seen. The server seq and why gaps are normal, client IDs and safe retries, the forward-only seen marker, how unread counts, ticks, "Seen" lines and group "Seen by" are derived from it, the race the two-call read protects against, and what the checked model of an open chat says: four faults and one open question about the marker (2026-12-22).
+summary: How messages are numbered, stored and marked seen. The server seq and why gaps are normal, client IDs and safe retries, the forward-only seen marker, how unread counts, ticks, "Seen" lines and group "Seen by" are derived from it, the race the two-call read protects against, and what the checked model of an open chat says: two faults left of four, and one open question about the marker (2026-12-22).
 updated: 2026-12-22
 ---
 
@@ -98,19 +98,21 @@ An open chat gets its messages in pages of 200 (`fetchNew` in
 live connection, and by polling every 3 seconds while that is down. `cursor` in
 [model.ts](../../web/src/thread/model.ts) is the `seq` the next request starts
 after. Everything up to `cursor` must be on the screen, or it is never fetched.
+So a live message moves `cursor`, and the page sends "seen", only once the last
+page is in (`settled` in the thread state).
 
 `.claude/skills/verify-thread-catch-up/` runs these steps in every order
 (2026-12-22). Two rules hold: each message is on the screen once, in the order
 of `seq`, and a message sent again with its client ID is stored once. A chat
 loads in pages of 200 until one isn't full; it stopped at 2000 messages until
 [brief 28](../briefs/done/28-a-chat-shows-all-its-messages-however-long-it-is.md).
+"Seen" is sent only for messages that are there; a live message between two
+pages broke that until
+[brief 29](../briefs/done/29-a-chat-counts-as-loaded-when-its-last-page-is-in.md).
 The code
 breaks the others, and each path is replayed in
 `web/src/thread/catch-up.replay.test.ts`:
 
-- A live message between two pages moves `cursor` past the pages to come, and
-  is marked as seen with everything below it
-  ([brief 29](../briefs/todo/29-a-chat-counts-as-loaded-when-its-last-page-is-in.md)).
 - A page refused with an error nobody retries is never asked for again
   ([brief 30](../briefs/todo/30-a-refused-page-of-messages-is-asked-for-again.md)).
 - "Can't reach Satchel. Trying again." can stay after the connection is back

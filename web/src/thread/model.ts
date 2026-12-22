@@ -144,7 +144,7 @@ export function threadReducer(state: ThreadState, action: ThreadAction): ThreadS
       return {
         ...state,
         messages,
-        cursor: state.loaded ? Math.max(state.cursor, message.seq) : state.cursor,
+        cursor: state.settled ? Math.max(state.cursor, message.seq) : state.cursor,
         pending: reconcilePending(state.pending, messages),
         entrances: played(state.entrances, [message.clientId], arrival(state, action.quiet)),
         conversation: conversation && {

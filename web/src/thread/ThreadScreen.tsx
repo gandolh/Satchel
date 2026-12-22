@@ -136,7 +136,7 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
   const seenTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(seenTimer.current), []);
   useEffect(() => {
-    if (!visible || !state.loaded) return;
+    if (!visible || !state.settled) return;
     if (newestFromOthers <= Math.max(seenBase, marked.current)) return;
     const upTo = newestFromOthers;
     marked.current = upTo;
@@ -148,7 +148,7 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
         seenTimer.current = setTimeout(() => setSeenRetry((n) => n + 1), THREAD_POLL_MS);
       },
     );
-  }, [visible, state.loaded, newestFromOthers, seenBase, conversationId, seenRetry]);
+  }, [visible, state.settled, newestFromOthers, seenBase, conversationId, seenRetry]);
 
   const post = useCallback(
     async (clientId: string, text: string) => {

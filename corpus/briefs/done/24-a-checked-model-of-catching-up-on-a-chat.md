@@ -135,7 +135,7 @@ Built in the commit ending in "(brief 24)", after the house-style 1.11.0 sync, w
 **The two suspicions**
 
 1. **It happens.** A live message moves `cursor` past the pages to come, and when the next page fails they are never
-   fetched. [Brief 29](../todo/29-a-chat-counts-as-loaded-when-its-last-page-is-in.md).
+   fetched. [Brief 29](../done/29-a-chat-counts-as-loaded-when-its-last-page-is-in.md).
 2. **It happens, and nothing has to fail.** "Seen" goes out for the live message while the pages below it are still
    loading. Brief 29 too, because the fix for this one alone doesn't hold.
 
