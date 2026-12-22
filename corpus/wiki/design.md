@@ -178,10 +178,11 @@ composer isn't focused, so Android's keyboard doesn't cover the thread.
 A half-typed message is kept in the tab's sessionStorage, one per account and
 conversation (`web/src/thread/drafts.ts`), so Back, another chat or a tab Android
 closed don't lose it. A shared text takes the field, and the draft under it comes
-back once that is sent. Sending or emptying the field deletes it. Sign out and
-"Sign out of Ward too" delete them all, and leave a random mark in localStorage
-that makes other tabs drop theirs. A session that ran out keeps them for the same
-account. The chat list doesn't mark them.
+back once that is sent. Sending or emptying the field deletes it. Sign out,
+"Sign out of Ward too" and an unlink from Ward that ends the session delete them
+all, and leave a random mark in localStorage that makes other tabs drop theirs. A
+chat still open in such a tab keeps nothing more. A session that ran out keeps them
+for the same account. The chat list doesn't mark them.
 
 The service worker is built with `injectManifest` and registered as `prompt`:
 a new version applies the next time the page is hidden, so nobody is reloaded

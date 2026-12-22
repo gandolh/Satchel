@@ -629,3 +629,9 @@ The tab keeps one draft per account and chat until it is sent, emptied or the ac
 
 The name in a chat row is cut with an ellipsis and the time stays on screen. Ready for deploy:
 `node cli.ts satchel deploy` from vps-deploy. See [the brief](briefs/done/37-a-long-group-name-leaves-room-for-the-time.md).
+
+## [2026-12-22] fix | A signed-out tab keeps no text
+
+Two gaps a review found in brief 27. A chat open in a second tab could store its text again after the sign-out; it now
+keeps nothing until a chat is opened again. Unlinking Ward deletes the half-typed messages when it ends the session. Ready
+for deploy with brief 27: `node cli.ts satchel deploy` from vps-deploy.

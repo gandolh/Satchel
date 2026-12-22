@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import {
+  getAuthClient,
   useChangePassword,
   useRenameUser,
   useSession,
@@ -212,10 +213,10 @@ function WardAccount({ linked, hasPassword, fromWard }: { linked: boolean; hasPa
     event.preventDefault();
     if (unlink.pending || password === "") return;
     void unlink.unlink(password).then((ok) => {
-      if (ok) {
-        setConfirming(false);
-        setPassword("");
-      }
+      if (!ok) return;
+      setConfirming(false);
+      setPassword("");
+      if (getAuthClient().getState().status === "signed_out") drafts.signOut();
     });
   };
   const cancel = () => {

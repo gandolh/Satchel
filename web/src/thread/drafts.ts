@@ -13,12 +13,16 @@ interface Entry {
 
 /**
  * Half-typed messages: one per account and conversation, in the tab's storage. A sign-out leaves a mark on the device,
- * so another tab of this app drops its copies too. Where storage is blocked or full, nothing is kept.
+ * so another tab of this app drops its copies too, and keeps nothing more from the chat it still shows. Where storage is
+ * blocked or full, nothing is kept.
  */
 export function createDraftStore(tab: TabStorage | null, device: DeviceStorage | null) {
   const keyOf = (account: string, conversationId: string) => `${DRAFT_PREFIX}${account}:${conversationId}`;
+  /** From a sign-out until a chat is opened again. */
+  let signedOut = false;
 
   function removeAll(): void {
+    signedOut = true;
     try {
       if (!tab) return;
       const keys = Array.from({ length: tab.length }, (_, i) => tab.key(i));
@@ -76,18 +80,21 @@ export function createDraftStore(tab: TabStorage | null, device: DeviceStorage |
     load(account: string, conversationId: string): string {
       const key = keyOf(account, conversationId);
       const { text, after } = read(key);
+      signedOut = false;
       if (text !== "" || !after) return text;
       write(key, { text: after });
       return after;
     },
     save(account: string, conversationId: string, text: string): void {
       const key = keyOf(account, conversationId);
-      write(key, { text, after: read(key).after });
+      const { after } = read(key);
+      if (!signedOut) write(key, { text, after });
     },
     /** A text shared into the app takes the field; what was typed there waits under it. */
     share(account: string, conversationId: string, shared: string): void {
       const key = keyOf(account, conversationId);
       const stored = read(key);
+      signedOut = false;
       const typed = stored.text === shared ? undefined : stored.text || undefined;
       write(key, { text: shared, after: stored.after ?? typed });
     },

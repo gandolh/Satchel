@@ -98,6 +98,31 @@ describe("drafts", () => {
     expect(otherTab.load("ana", "c1")).toBe("typed since");
   });
 
+  it("keeps nothing more from a chat that was open at the sign-out, until a chat is opened again", () => {
+    const device = memoryStorage();
+    const tab = memoryStorage();
+    const otherTab = createDraftStore(tab, device);
+    otherTab.load("ana", "c1");
+    otherTab.save("ana", "c1", "private");
+    createDraftStore(memoryStorage(), device).signOut();
+    otherTab.save("ana", "c1", "private and");
+    otherTab.save("ana", "c1", "private and more");
+    expect(JSON.stringify([...tab.items])).not.toContain("private");
+
+    expect(otherTab.load("bob", "c2")).toBe("");
+    otherTab.save("bob", "c2", "hello");
+    expect(otherTab.load("bob", "c2")).toBe("hello");
+  });
+
+  it("keeps a text shared into the app after a sign-out", () => {
+    const device = memoryStorage();
+    const drafts = createDraftStore(memoryStorage(), device);
+    createDraftStore(memoryStorage(), device).signOut();
+    drafts.share("ana", "c1", "shared");
+    drafts.save("ana", "c1", "shared and edited");
+    expect(drafts.load("ana", "c1")).toBe("shared and edited");
+  });
+
   it("keeps nothing and throws nothing where storage is blocked", () => {
     const drafts = createDraftStore(memoryStorage({ blocked: true }), memoryStorage({ blocked: true }));
     drafts.save("ana", "c1", "a");
