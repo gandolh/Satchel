@@ -544,3 +544,15 @@ From 8.3.5. GHSA-p4f5-76q4-ffq7 (critical): a dev server reachable from the netw
 ## [2026-12-22] todo | Brief 24 filed: a checked model of catching up on a chat, and charts of the main flows
 
 My-personal-skills read this repo for code whose steps can happen in more than one order. What qualifies: catching up on a chat. The reading left two suspicions, none run yet. The brief also asks for `docs/user-flows.md` and takes house-style 1.11.0. See [the brief](briefs/todo/24-a-checked-model-of-catching-up-on-a-chat.md).
+
+## [2026-12-22] todo | Briefs 25 to 27 filed: an improvements sweep
+
+Agents read this repo on 2026-12-22 for faults, dead code and structure, and each finding was read again in the code
+before it became a brief. Nothing was built.
+
+- [Brief 25](briefs/todo/25-satchel-history-starts-with-the-newest-messages.md), satchel history starts with the
+  newest messages: with no flags the CLI showed the oldest 200.
+- [Brief 26](briefs/todo/26-push-1-1-0-replaces-satchels-own-on-and-off.md), push 1.1.0 replaces Satchel's own on and
+  off: Satchel's flow became the library's; the app drops its copy.
+- [Brief 27](briefs/todo/27-a-half-typed-message-is-still-there-when-you-come-back.md), A half-typed message is still
+  there when you come back: leaving a chat no longer empties the field.
