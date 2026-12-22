@@ -28,8 +28,9 @@ function publish(next: ConversationsSnapshot): void {
   for (const listener of listeners) listener();
 }
 
-function load(): Promise<void> {
-  if (inFlight) return inFlight;
+/** A request under way is shared, unless the answer has to be newer than it: `fresh` starts another. */
+function load(fresh = false): Promise<void> {
+  if (inFlight && !fresh) return inFlight;
   const turn = ++latest;
   inFlight = (async () => {
     try {
@@ -62,7 +63,8 @@ export function refreshConversations(): Promise<void> {
 
 async function catchUpConversations(): Promise<void> {
   try {
-    await load();
+    // A request from before the connection may lack a message that no live event will bring.
+    await load(true);
   } catch (error) {
     if (error instanceof SignedOut) return;
     throw error;

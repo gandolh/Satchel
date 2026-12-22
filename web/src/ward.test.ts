@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { AUTH_BASE_PATH, returnToFor } from "./ward";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { getAuthClient } from "../vendor/ward/ward-auth-react.js";
+import { AUTH_BASE_PATH, returnToFor, setUpAuth } from "./ward";
 
 describe("AUTH_BASE_PATH", () => {
   it("is the plugin's routes under the API prefix the browser sees, where the cookie and Ward's callback live", () => {
@@ -20,5 +21,52 @@ describe("returnToFor", () => {
     expect(returnToFor({ pathname: "//evil.example/satchel/" }, base)).toBe(base);
     expect(returnToFor({ pathname: "/satchel/a b" }, base)).toBe(base);
     expect(returnToFor({ pathname: `/satchel/${"x".repeat(600)}` }, base)).toBe(base);
+  });
+});
+
+describe("the session check", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  /** Asks who is signed in, of a server that answers with `answer`, and waits the time limit out. */
+  async function askOf(answer: (signal: AbortSignal | null | undefined) => Promise<Response>) {
+    vi.useFakeTimers();
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new DOMException("timed out", "TimeoutError")), ms);
+      return controller.signal;
+    });
+    vi.stubGlobal("fetch", (_url: string, init: RequestInit) => answer(init.signal));
+    setUpAuth();
+    const state = getAuthClient().refresh();
+    await vi.advanceTimersByTimeAsync(10_000);
+    return state;
+  }
+
+  it("gives up after 10 seconds, so the start screen doesn't stay on Loading", async () => {
+    const silent = (signal: AbortSignal | null | undefined) =>
+      new Promise<never>((_resolve, reject) => signal?.addEventListener("abort", () => reject(new TypeError("gone"))));
+    await expect(askOf(silent)).resolves.toMatchObject({ status: "error", error: { code: "network" } });
+  });
+
+  it("gives up on an answer that stops halfway", async () => {
+    const half = async (signal: AbortSignal | null | undefined) =>
+      new Response(
+        new ReadableStream({
+          start: (controller) => signal?.addEventListener("abort", () => controller.error(new TypeError("gone"))),
+        }),
+      );
+    await expect(askOf(half)).resolves.toMatchObject({ status: "error", error: { code: "network" } });
+  });
+
+  it("passes an answer on as it came", async () => {
+    const session = { user: null, session: null, ward: { enabled: true, linked: false } };
+    await expect(askOf(async () => Response.json(session))).resolves.toEqual({
+      status: "signed_out",
+      ward: { enabled: true, linked: false },
+    });
   });
 });

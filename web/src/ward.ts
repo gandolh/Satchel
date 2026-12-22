@@ -1,10 +1,20 @@
 import { configureAuth, getAuthClient } from "../vendor/ward/ward-auth-react.js";
-import { API_BASE, appBase } from "./base";
+import { API_BASE, appBase, REQUEST_TIMEOUT_MS } from "./base";
 
 export const AUTH_BASE_PATH = `${API_BASE}/auth`;
 
 export function setUpAuth(): void {
-  configureAuth({ basePath: AUTH_BASE_PATH });
+  configureAuth({ basePath: AUTH_BASE_PATH, fetch: fetchInTime });
+}
+
+/**
+ * `fetch` under the app's time limit. It reads the whole answer here, so one that stops halfway fails like a lost
+ * connection, which the session client knows what to do with.
+ */
+async function fetchInTime(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const response = await fetch(input, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+  const body = await response.arrayBuffer();
+  return new Response(body.byteLength === 0 ? null : body, { status: response.status, headers: response.headers });
 }
 
 export function sessionEnded(): void {

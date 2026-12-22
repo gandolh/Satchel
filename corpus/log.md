@@ -582,7 +582,7 @@ brief. Nothing was built.
   turned phone or a reload.
 - [Brief 33](briefs/done/33-a-dead-live-connection-is-noticed.md), A dead live connection is noticed: when the live
   connection dies without a close, the page notices within a minute and catches up.
-- [Brief 34](briefs/todo/34-the-chat-list-never-waits-for-one-lost-answer.md), The chat list never waits for one lost
+- [Brief 34](briefs/done/34-the-chat-list-never-waits-for-one-lost-answer.md), The chat list never waits for one lost
   answer: a request without an answer ends after 10 seconds, and the chat list asks again after every reconnect.
 - [Brief 35](briefs/todo/35-a-chat-you-have-read-takes-its-notification-away.md), A chat you have read takes its
   notification away: opening a chat clears its notification from the phone.
@@ -655,3 +655,9 @@ vps-deploy. See [the brief](briefs/done/33-a-dead-live-connection-is-noticed.md)
 The chat list and a shared text that waits for a chat are dropped with the account, and a sign-out in another tab makes
 this one ask for its session. A sign-out or unlinking whose answer is lost clears the unsent text when the session is
 over. A refused message has "Delete". Ready for deploy: `node cli.ts satchel deploy` from vps-deploy.
+
+## [2026-12-22] done | Brief 34: the chat list never waits for one lost answer
+
+Every request ends after 10 seconds, the session client's too, and the chat list is asked for anew each time the live
+connection opens. Ready for deploy: `node cli.ts satchel deploy` from vps-deploy. See
+[the brief](briefs/done/34-the-chat-list-never-waits-for-one-lost-answer.md).

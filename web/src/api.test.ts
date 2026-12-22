@@ -249,3 +249,41 @@ describe("requests", () => {
     expect(urlFor("/api/me")).toBe("/satchel-api/api/me");
   });
 });
+
+describe("the time limit", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    // The real `AbortSignal.timeout` doesn't follow Vitest's made-up clock.
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new DOMException("timed out", "TimeoutError")), ms);
+      return controller.signal;
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  const never = (signal: AbortSignal | null | undefined) =>
+    new Promise<never>((_resolve, reject) => signal?.addEventListener("abort", () => reject(new TypeError("aborted"))));
+
+  it("ends a request that gets no answer after 10 seconds, as a lost connection", async () => {
+    serve((_url, init) => never(init.signal));
+    const outcome = getMe().catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await expect(outcome).resolves.toBeInstanceOf(NetworkError);
+  });
+
+  it("ends an answer that stops halfway the same way", async () => {
+    serve((_url, init) => {
+      const body = new ReadableStream({
+        start: (controller) => init.signal?.addEventListener("abort", () => controller.error(new TypeError("aborted"))),
+      });
+      return new Response(body, { status: 200 });
+    });
+    const outcome = getMe().catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await expect(outcome).resolves.toBeInstanceOf(NetworkError);
+  });
+});

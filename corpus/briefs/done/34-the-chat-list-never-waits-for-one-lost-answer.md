@@ -61,3 +61,20 @@ All settled. None is open.
 - The three tests pass, and so do the existing ones.
 - With one list request that never gets an answer, the list is there within 25 seconds.
 - `npm run check` exits 0. Deploy step: web only, the owner's.
+
+## Outcome (2026-12-22)
+
+Built as written.
+
+- **The limit** is `REQUEST_TIMEOUT_MS` in `web/src/base.ts`, so `api.ts` and `ward.ts` share it without importing each
+  other. A request under the app's own limit fails as a `NetworkError`, also halfway through the answer. A caller's own
+  signal is rethrown as before, and as a `NetworkError` when it fires while the answer is being read: before, that read
+  as an answer the app couldn't understand, which marked a sent message as refused.
+- **The session client** gets a `fetch` that reads the whole answer under the limit, so a half answer reads as a lost
+  one there too.
+- **The loader** counts its requests, and only the newest one's answer is kept. The same count drops an older
+  account's answer.
+- **Tests** are in `conversations.test.ts`, `api.test.ts` and `ward.test.ts`, each seen to fail without its change. No
+  browser run was made; the 25 seconds follow from the 10 second limit and the 10 second poll.
+
+Ready for deploy: `node cli.ts satchel deploy` from vps-deploy.

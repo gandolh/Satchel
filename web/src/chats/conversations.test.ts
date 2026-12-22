@@ -1,0 +1,113 @@
+// @vitest-environment jsdom
+import { act, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+interface Request {
+  answer: (title: string) => Promise<void>;
+}
+let requests: Request[];
+let sockets: FakeSocket[];
+
+class FakeSocket {
+  onopen: (() => void) | null = null;
+  onmessage: (() => void) | null = null;
+  onclose: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  constructor() {
+    sockets.push(this);
+  }
+  close(): void {}
+}
+
+/** The list as the server has it: one group, its title telling one answer from the next. */
+const list = (title: string) => ({
+  conversations: [
+    {
+      id: "c1",
+      kind: "group",
+      title,
+      createdAt: "2026-12-22T08:00:00.000Z",
+      members: [],
+      lastMessage: null,
+      unreadCount: 0,
+    },
+  ],
+});
+
+beforeEach(() => {
+  requests = [];
+  sockets = [];
+  vi.resetModules();
+  vi.useFakeTimers();
+  // The real `AbortSignal.timeout` doesn't follow Vitest's made-up clock.
+  vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(new DOMException("timed out", "TimeoutError")), ms);
+    return controller.signal;
+  });
+  vi.stubGlobal("WebSocket", FakeSocket);
+  vi.stubGlobal("fetch", (_url: string, init: RequestInit) => {
+    return new Promise<Response>((resolve, reject) => {
+      init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+      requests.push({
+        answer: async (title) => {
+          resolve(Response.json(list(title)));
+          await vi.advanceTimersByTimeAsync(0);
+        },
+      });
+    });
+  });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+async function openList() {
+  const conversations = await import("./conversations");
+  const { live } = await import("../live");
+  const hook = renderHook(() => conversations.useConversations());
+  const titles = () => hook.result.current.conversations?.map((chat) => chat.title);
+  const shown = () => hook.result.current;
+  return { ...conversations, live, titles, shown };
+}
+
+describe("the chat list", () => {
+  it("asks again after a request that never ends, 10 seconds on", async () => {
+    const { refreshConversations, titles, shown } = await openList();
+    void refreshConversations();
+    await act(() => vi.advanceTimersByTimeAsync(9999));
+    void refreshConversations();
+    expect(requests).toHaveLength(1);
+
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(shown().error?.name).toBe("NetworkError");
+    void refreshConversations();
+    expect(requests).toHaveLength(2);
+    await act(() => requests[1]?.answer("Friends") ?? Promise.resolve());
+    expect(titles()).toEqual(["Friends"]);
+  });
+
+  it("asks anew once the live connection is up, so an answer from before it doesn't count", async () => {
+    const { refreshConversations, live, titles } = await openList();
+    void refreshConversations();
+    live.start();
+    await act(async () => sockets[0]?.onopen?.());
+    await act(() => requests[0]?.answer("before the message") ?? Promise.resolve());
+    await act(() => requests[1]?.answer("with the message") ?? Promise.resolve());
+    expect(titles()).toEqual(["with the message"]);
+    live.stop();
+  });
+
+  it("isn't replaced by an older answer that comes last", async () => {
+    const { refreshConversations, live, titles } = await openList();
+    void refreshConversations();
+    live.start();
+    await act(async () => sockets[0]?.onopen?.());
+    await act(() => requests[1]?.answer("newer") ?? Promise.resolve());
+    await act(() => requests[0]?.answer("older") ?? Promise.resolve());
+    expect(titles()).toEqual(["newer"]);
+    live.stop();
+  });
+});

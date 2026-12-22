@@ -19,7 +19,7 @@ import {
   type SendMessageRequest,
   type SendMessageResponse,
 } from "@satchel/shared";
-import { API_BASE } from "./base";
+import { API_BASE, REQUEST_TIMEOUT_MS } from "./base";
 import { ApiError, NetworkError, SignedOut, Unavailable } from "./errors";
 import { sessionEnded } from "./ward";
 
@@ -145,14 +145,15 @@ export function urlFor(path: string, parts: Pick<CallParts, "id" | "query"> = {}
 async function call<T>(route: CallRoute<T>, parts: CallParts, options: CallOptions = {}): Promise<T> {
   const url = urlFor(route.path, parts);
   const headers: Record<string, string> = { accept: "application/json" };
-  const init: RequestInit = { method: route.method, credentials: "same-origin", headers, signal: options.signal };
+  const signal = options.signal ?? AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  const init: RequestInit = { method: route.method, credentials: "same-origin", headers, signal };
   if (parts.body !== undefined) {
     headers["content-type"] = "application/json";
     init.body = JSON.stringify(parts.body);
   }
 
   const response = await send(url, init, options.signal);
-  if (response.status !== 401) return read(route.response, response);
+  if (response.status !== 401) return read(route.response, response, signal);
 
   emit("signed-out");
   sessionEnded();
@@ -163,13 +164,18 @@ async function send(url: string, init: RequestInit, signal: AbortSignal | undefi
   try {
     return await fetch(url, init);
   } catch (error) {
+    // The caller's own signal. The app's time limit ran out like any other lost connection.
     if (signal?.aborted) throw signal.reason ?? error;
     throw new NetworkError(error);
   }
 }
 
-async function read<T>(schema: ResponseSchema<T>, response: Response): Promise<T> {
-  const body: unknown = await response.json().catch(() => undefined);
+async function read<T>(schema: ResponseSchema<T>, response: Response, signal: AbortSignal): Promise<T> {
+  const body: unknown = await response.json().catch(() => {
+    // Given up halfway through the answer: that is no answer, not one this app can't read.
+    if (signal.aborted) throw new NetworkError(signal.reason);
+    return undefined;
+  });
 
   if (response.ok) {
     const parsed = schema.safeParse(body);
