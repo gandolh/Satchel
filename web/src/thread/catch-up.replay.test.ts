@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  LIVE_BEAT,
   liveEventSchema,
   type ConversationSummary,
   type LiveEvent,
@@ -24,12 +25,14 @@ const bob: MeResponse = { subject: "bob", displayName: "Bob", inboxId: null };
 
 class FakeSocket {
   static last: FakeSocket;
+  static opened = 0;
   static opensAtOnce = false;
   onopen: (() => void) | null = null;
   onmessage: ((event: { data: string }) => void) | null = null;
   onclose: ((event: { code: number }) => void) | null = null;
   constructor() {
     FakeSocket.last = this;
+    FakeSocket.opened += 1;
     if (FakeSocket.opensAtOnce) setTimeout(() => this.onopen?.(), 0);
   }
   close(): void {}
@@ -152,6 +155,13 @@ async function bobWritesOverTheLiveConnection(): Promise<void> {
   await act(async () => FakeSocket.last.onmessage?.({ data }));
 }
 
+const theServerSendsABeat = () => act(async () => FakeSocket.last.onmessage?.({ data: LIVE_BEAT }));
+
+async function thePageIs(state: "hidden" | "visible"): Promise<void> {
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue(state);
+  await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+}
+
 async function oldestRequest(after: number, how: "answer" | "fail" | "refuse" | "noSuchChat"): Promise<void> {
   const request = server.waiting.shift();
   expect(request?.after).toBe(after);
@@ -214,6 +224,7 @@ const oneTo = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
 beforeEach(() => {
   vi.useFakeTimers();
   FakeSocket.opensAtOnce = false;
+  FakeSocket.opened = 0;
   vi.stubGlobal("WebSocket", FakeSocket);
   vi.stubGlobal(
     "ResizeObserver",
@@ -230,6 +241,7 @@ afterEach(() => {
   drafts.signOut();
   live.stop();
   vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -325,6 +337,44 @@ describe("a request from before the reconnect fails after it", () => {
 
   it("the chat no longer says that it can't reach Satchel", () => {
     expect(signAfterTenMinutes).toBe(false);
+  });
+});
+
+describe("the live connection dies, and no close event says so", () => {
+  it("a message stored since is there after 60 seconds and one reconnect", async () => {
+    await openTheChatWhileLive(1);
+    await theServerSendsABeat();
+    await oldestRequest(0, "answer");
+    server.bobWrites();
+    server.answersAtOnce = true;
+    FakeSocket.opensAtOnce = true;
+    await wait(59_000);
+    expect(messagesOnTheScreen()).toEqual([1]);
+    await wait(1_000);
+    await wait(0);
+    expect(messagesOnTheScreen()).toEqual([1, 2]);
+    expect(FakeSocket.opened).toBe(2);
+    expect(signIsUp()).toBe(false);
+  });
+
+  it("ten quiet minutes with a server that sends no beat cause no reconnect", async () => {
+    await openTheChatWhileLive(1);
+    await everythingWorksForTenMinutes();
+    expect(FakeSocket.opened).toBe(1);
+  });
+});
+
+describe("a message arrives while the page is hidden", () => {
+  it("counts as seen only once the page is shown", async () => {
+    await openTheChatWhileLive(1);
+    await oldestRequest(0, "answer");
+    expect(server.seen).toEqual([1]);
+    await thePageIs("hidden");
+    await bobWritesOverTheLiveConnection();
+    expect(messagesOnTheScreen()).toEqual([1, 2]);
+    expect(server.seen).toEqual([1]);
+    await thePageIs("visible");
+    expect(server.seen).toEqual([1, 2]);
   });
 });
 

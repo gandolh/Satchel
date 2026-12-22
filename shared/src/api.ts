@@ -210,6 +210,9 @@ export const LIVE_CLOSE_SESSION_EXPIRED = 4001;
 
 export const LIVE_CLOSE_TOO_MANY_SOCKETS = 4002;
 
+/** What the server sends while a live connection is quiet, so a page can tell it from a dead one. Not a live event. */
+export const LIVE_BEAT = JSON.stringify({ type: "beat" });
+
 export const liveMessageEventSchema = z.object({
   type: z.literal("message"),
   conversationId: id,

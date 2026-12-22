@@ -1,4 +1,5 @@
 import {
+  LIVE_BEAT,
   LIVE_CLOSE_SESSION_EXPIRED,
   LIVE_CLOSE_TOO_MANY_SOCKETS,
   type ConversationSummary,
@@ -7,6 +8,7 @@ import {
 } from "@satchel/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  LIVE_SILENCE_MS,
   RECONNECT_MAX_MS,
   RECONNECT_MIN_MS,
   STALE_AFTER_AWAY_MS,
@@ -374,6 +376,91 @@ describe("reconnecting", () => {
     expect(client.status()).toBe("off");
     await vi.advanceTimersByTimeAsync(RECONNECT_MAX_MS * 2);
     expect(sockets).toHaveLength(1);
+  });
+});
+
+describe("a connection that goes silent", () => {
+  const TEN_MINUTES_MS = 600_000;
+
+  async function openLive(): Promise<FakeSocket> {
+    client.start();
+    latest().open();
+    await settle();
+    expect(client.status()).toBe("live");
+    return latest();
+  }
+
+  it("is closed 60 seconds after its last beat, and a new one catches up at once", async () => {
+    let runs = 0;
+    client.onConnect(() => {
+      runs += 1;
+    });
+    const events: LiveEvent[] = [];
+    client.onEvent((event) => events.push(event));
+    const first = await openLive();
+    first.send(LIVE_BEAT);
+    await vi.advanceTimersByTimeAsync(25_000);
+    first.send(LIVE_BEAT);
+
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(sockets).toHaveLength(1);
+    expect(client.connected()).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(first.closedWith).toBe(1000);
+    expect(client.connected()).toBe(false);
+    expect(sockets).toHaveLength(2);
+
+    latest().open();
+    await settle();
+    expect(client.status()).toBe("live");
+    expect(runs).toBe(2);
+    expect(events).toEqual([]);
+  });
+
+  it("is left alone when the server never sent a beat", async () => {
+    const first = await openLive();
+    first.send(messageEvent(1));
+    await vi.advanceTimersByTimeAsync(TEN_MINUTES_MS);
+    expect(sockets).toHaveLength(1);
+    expect(client.status()).toBe("live");
+  });
+
+  it("isn't silent while anything comes, an event or something this page doesn't know", async () => {
+    const first = await openLive();
+    first.send(LIVE_BEAT);
+    await vi.advanceTimersByTimeAsync(50_000);
+    first.send(messageEvent(1));
+    await vi.advanceTimersByTimeAsync(50_000);
+    first.send({ type: "typing", conversationId: "c1" });
+    await vi.advanceTimersByTimeAsync(50_000);
+    expect(sockets).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(LIVE_SILENCE_MS - 50_000);
+    expect(sockets).toHaveLength(2);
+  });
+
+  it("isn't replaced while the page is hidden, but as soon as it is shown", async () => {
+    const first = await openLive();
+    first.send(LIVE_BEAT);
+    hidden = true;
+    await vi.advanceTimersByTimeAsync(TEN_MINUTES_MS);
+    expect(sockets).toHaveLength(1);
+    expect(client.connected()).toBe(false);
+
+    hidden = false;
+    wake?.(TEN_MINUTES_MS);
+    expect(sockets).toHaveLength(2);
+  });
+
+  it("leaves no count behind for the next connection", async () => {
+    const first = await openLive();
+    first.send(LIVE_BEAT);
+    await vi.advanceTimersByTimeAsync(30_000);
+    first.drop();
+    await vi.advanceTimersByTimeAsync(RECONNECT_MIN_MS);
+    latest().open();
+    await vi.advanceTimersByTimeAsync(TEN_MINUTES_MS);
+    expect(sockets).toHaveLength(2);
+    expect(client.status()).toBe("live");
   });
 });
 

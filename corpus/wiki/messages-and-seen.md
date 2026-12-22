@@ -1,5 +1,5 @@
 ---
-summary: How messages are numbered, stored and marked seen. The server seq and why gaps are normal, client IDs and safe retries, the forward-only seen marker, how unread counts, ticks, "Seen" lines and group "Seen by" are derived from it, the race the two-call read protects against, and what the checked model of an open chat says: the four faults fixed, and one open question about the marker (2026-12-22).
+summary: How messages are numbered, stored and marked seen. The server seq and why gaps are normal, client IDs and safe retries, the forward-only seen marker, how unread counts, ticks, "Seen" lines and group "Seen by" are derived from it, the race the two-call read protects against, and what the checked model of an open chat says: the faults fixed, and one open question about the marker (2026-12-22).
 updated: 2026-12-22
 ---
 
@@ -118,8 +118,17 @@ A page refused with any
 error but a signed-out session or a missing chat drops the live connection, so it is asked for again
 ([brief 30](../briefs/done/30-a-refused-page-of-messages-is-asked-for-again.md)). "Can't reach Satchel. Trying
 again." is drawn only while the live connection isn't up
-([brief 31](../briefs/done/31-the-sign-goes-away-when-the-connection-is-back.md)). Each of the four paths is replayed in
+([brief 31](../briefs/done/31-the-sign-goes-away-when-the-connection-is-back.md)). A live connection that died without
+a close is replaced after 60 seconds of silence
+([brief 33](../briefs/done/33-a-dead-live-connection-is-noticed.md)). Each of these paths is replayed in
 `web/src/thread/catch-up.replay.test.ts`.
+
+The server pings every 25 seconds and drops a socket that doesn't answer. The
+browser hides those pings from the page, so a beat (`LIVE_BEAT` in the contract,
+not a live event) goes out with each, and one as the socket opens. After a beat, 60
+seconds without any message make the page close the socket and connect again at
+once; a hidden page waits until it is shown. A page that never got a beat, from an
+older server, doesn't count.
 
 "Sending marks seen" is not always true either. A message that is stored just
 before yours, and hasn't reached your screen, is marked as seen with it. The

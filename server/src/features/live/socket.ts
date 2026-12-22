@@ -1,4 +1,4 @@
-import { LIVE_CLOSE_SESSION_EXPIRED } from "@satchel/shared";
+import { LIVE_BEAT, LIVE_CLOSE_SESSION_EXPIRED } from "@satchel/shared";
 import { SOCKET_OPEN, type Hub, type LiveSocket } from "./hub.js";
 
 export const LIVE_PING_MS = 25_000;
@@ -54,6 +54,11 @@ export function serveLiveSocket(socket: LiveConnection, options: ServeLiveSocket
     }
   };
 
+  // A browser answers a ping without telling the page, so the page gets a beat of its own. It counts the silence from
+  // the first one: that comes at once, or a connection that dies before the first ping would never be noticed.
+  const beat = () => safely("beat", () => socket.send(LIVE_BEAT));
+  beat();
+
   let answered = true;
   socket.on("pong", () => {
     answered = true;
@@ -66,6 +71,7 @@ export function serveLiveSocket(socket: LiveConnection, options: ServeLiveSocket
     }
     answered = false;
     safely("ping", () => socket.ping());
+    beat();
   }, pingIntervalMs);
 
   let checking = false;

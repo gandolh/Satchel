@@ -8,6 +8,7 @@
     "server/src/features/conversations/routes.ts",
     "server/src/features/live/publish.ts",
     "server/src/features/live/hub.ts",
+    "server/src/features/live/socket.ts",
     "server/src/db/store.ts"
   ],
   "runs": {
@@ -22,6 +23,9 @@
     "CatchUp.refused-is-over.cfg": "EveryMessageIsOnTheScreen",
     "CatchUp.today-sign.cfg": "holds",
     "CatchUp.sign-stays.cfg": "TryingAgainIsTrue",
+    "CatchUp.today-dead.cfg": "holds",
+    "CatchUp.no-beat.cfg": "EveryMessageIsOnTheScreen",
+    "CatchUp.late-beat.cfg": "EveryMessageIsOnTheScreen",
     "CatchUp.today-your-message.cfg": "TheMarkerIsOnTheScreen",
     "CatchUp.at-the-end.cfg": "EachMessageOnceInOrder",
     "CatchUp.only-seen.cfg": "SeenIsOnTheScreen",
@@ -39,13 +43,14 @@
       "web/src/thread/model.ts": "cccc49146cbf48742f1071889d8cdc95e48d2562",
       "web/src/thread/ThreadScreen.tsx": "0cd724ae158c2b7e5c7d7391e7818997f7599358",
       "web/src/thread/unsent.ts": "15c98a4b7a2cd03049da475285f7075106064a71",
-      "web/src/live.ts": "bd6c482acc57a2389ded4a174ec20dab7a634bda",
+      "web/src/live.ts": "1ee98c8732b2058fcdad225e0e067e4ec8816d7a",
       "web/src/polling.ts": "f58ba5b70817e2fbdc9729803ebe804ba688c423",
       "server/src/features/conversations/routes.ts": "5ba2beb4095b32e36fc7707fb3db1955f7c96d30",
       "server/src/features/live/publish.ts": "bef33295a8417b9c0963c19cb44bdc9628481d95",
       "server/src/features/live/hub.ts": "12f2947f57b646cf8ea6b5d87555ac642e84f449",
+      "server/src/features/live/socket.ts": "0444fb32f23417030e6371114f5b8ad8a0694968",
       "server/src/db/store.ts": "ed69bd6120c853c8f7ee152452c67bc90dd2abcb"
     },
-    "model": "365a0f53b99573470673684778cf308764c896173211f871060277ba3e168f7f"
+    "model": "a29f2409632b22ceebcf1ddfbba1934aacec48e9d8cfdf1c7b2bd4bf3dd3177c"
   }
 }

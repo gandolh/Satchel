@@ -27,7 +27,10 @@ CONSTANTS
                  \* today), as after any other failure
   Sign,          \* "Can't reach Satchel. Trying again.", while the live connection is up,
                  \* "stays" or "is hidden" (the code today)
-  WritingMarks   \* TRUE: your marker moves to a message you write (the code today)
+  WritingMarks,  \* TRUE: your marker moves to a message you write (the code today)
+  Deaths,        \* TRUE: the live connection can die without a close, and nobody tells the page
+  Beat           \* the server's sign of life: "none", "with each ping", 25 seconds after the opening at the
+                 \* earliest, or "also at the opening" (the code today)
 
 Idle == [by |-> "nobody", answered |-> FALSE, after |-> 0, last |-> 0, page |-> 0, wasLoaded |-> FALSE]
 
@@ -41,9 +44,13 @@ VARIABLES
   request,   \* [Requests -> one run of fetchNew]
   link,      \* the live connection: "down", "syncing" or "live"
   heard,     \* the last message that came to the page over this connection
-  buffered   \* what live.ts holds back while it syncs
+  buffered,  \* what live.ts holds back while it syncs
+  dead,      \* nothing comes over this connection any more, and no close event says so
+  counting   \* live.ts heard a beat on this connection, so it notices a minute of silence
 
-vars == <<stored, mine, answers, marker, seenSent, page, request, link, heard, buffered>>
+chat == <<stored, mine, answers, marker, seenSent>>
+line == <<dead, counting>>
+vars == <<chat, page, request, link, heard, buffered, line>>
 
 Max(a, b) == IF a > b THEN a ELSE b
 Min(a, b) == IF a < b THEN a ELSE b
@@ -91,11 +98,14 @@ Init ==
   /\ seenSent = 0
   /\ page = [loaded |-> FALSE, settled |-> FALSE, cursor |-> 0, shown |-> <<>>, offline |-> FALSE, loadError |-> FALSE]
   /\ buffered = <<>>
+  /\ dead = FALSE
   /\ \/ /\ link = "live"
         /\ heard = stored
+        /\ counting = (Beat = "also at the opening")
         /\ request = [r \in Requests |-> IF r = 1 THEN Ask("catch up", 0, 1, FALSE) ELSE Idle]
      \/ /\ link = "down"
         /\ heard = 0
+        /\ counting = FALSE
         /\ request = [r \in Requests |-> IF r = 1 THEN Ask("poll", 0, 1, FALSE) ELSE Idle]
 
 (* server/src/features/conversations/routes.ts, POST messages: appendMessage, then live.messageStored, *)
@@ -103,7 +113,7 @@ Init ==
 AppendMessage ==
   /\ stored < MaxStored
   /\ stored' = stored + 1
-  /\ UNCHANGED <<mine, answers, marker, seenSent, page, request, link, heard, buffered>>
+  /\ UNCHANGED <<mine, answers, marker, seenSent, page, request, link, heard, buffered, line>>
 
 (* The same route when you write. Your marker moves to your own message (store.ts, appendMessage). *)
 AppendYourMessage ==
@@ -113,30 +123,31 @@ AppendYourMessage ==
   /\ mine' = mine \cup {stored + 1}
   /\ answers' = answers \cup {stored + 1}
   /\ marker' = IF WritingMarks THEN stored + 1 ELSE marker
-  /\ UNCHANGED <<seenSent, page, request, link, heard, buffered>>
+  /\ UNCHANGED <<seenSent, page, request, link, heard, buffered, line>>
 
 (* web/src/thread/model.ts, threadReducer "sendSucceeded": it shows the message and leaves the cursor. *)
 SendSucceeded == \E s \in answers :
   /\ answers' = answers \ {s}
   /\ page' = [page EXCEPT !.shown = IF s \in Shown THEN @ ELSE MergeMessages(@, <<s>>)]
-  /\ UNCHANGED <<stored, mine, marker, seenSent, request, link, heard, buffered>>
+  /\ UNCHANGED <<stored, mine, marker, seenSent, request, link, heard, buffered, line>>
 
 (* web/src/live.ts, ws.onmessage: shown at once when live, held back while it syncs. *)
 OnMessage ==
   /\ link # "down"
+  /\ ~dead
   /\ heard < stored
   /\ heard' = heard + 1
   /\ IF link = "live"
      THEN page' = Received(page, heard + 1) /\ UNCHANGED buffered
      ELSE buffered' = Append(buffered, heard + 1) /\ UNCHANGED page
-  /\ UNCHANGED <<stored, mine, answers, marker, seenSent, request, link>>
+  /\ UNCHANGED <<chat, request, link, line>>
 
 (* The server answers GET messages: getConversation and listMessages, with no await between them. *)
 ListMessages == \E r \in Requests :
   /\ Running(r)
   /\ ~request[r].answered
   /\ request' = [request EXCEPT ![r].answered = TRUE, ![r].last = Min(request[r].after + PageSize, stored)]
-  /\ UNCHANGED <<stored, mine, answers, marker, seenSent, page, link, heard, buffered>>
+  /\ UNCHANGED <<chat, page, link, heard, buffered, line>>
 
 (* web/src/thread/ThreadScreen.tsx, fetchNew after its await: "loaded" is dispatched, and the next page is asked *)
 (* for from the last message of this one. After the last page the sign comes down.                               *)
@@ -153,7 +164,7 @@ Loaded == \E r \in Requests :
                  offline |-> page.offline /\ more,
                  loadError |-> page.loadError /\ more]
      /\ request' = [request EXCEPT ![r] = IF more THEN Ask(q.by, q.last, q.page + 1, q.wasLoaded) ELSE Idle]
-  /\ UNCHANGED <<stored, mine, answers, marker, seenSent, link, heard, buffered>>
+  /\ UNCHANGED <<chat, link, heard, buffered, line>>
 
 (* ThreadScreen.tsx, showLoadFailure. It reads state.loaded from the render in which fetchNew started. When no page *)
 (* was there yet it sets loadError, which is drawn only until the first page is there.                              *)
@@ -168,7 +179,9 @@ GiveUp(r, drops) ==
   /\ link' = IF drops THEN "down" ELSE link
   /\ heard' = IF drops THEN 0 ELSE heard
   /\ buffered' = IF drops THEN <<>> ELSE buffered
-  /\ UNCHANGED <<stored, mine, answers, marker, seenSent>>
+  /\ dead' = (dead /\ ~drops)
+  /\ counting' = (counting /\ ~drops)
+  /\ UNCHANGED chat
 
 (* A request for messages fails with an error the page retries. *)
 PageFails == \E r \in Requests :
@@ -179,14 +192,40 @@ PageFails == \E r \in Requests :
 PageRefused == \E r \in Requests :
   Refusals /\ Running(r) /\ GiveUp(r, request[r].by = "catch up" /\ Refused = "drops the connection")
 
-(* web/src/live.ts, ws.onclose: what was on its way over this connection is gone. *)
-OnClose ==
+LinkIsGone ==
   /\ link # "down"
   /\ link' = "down"
   /\ heard' = 0
   /\ buffered' = <<>>
+  /\ dead' = FALSE
+  /\ counting' = FALSE
   /\ request' = LeftOver(request, "catch up")
-  /\ UNCHANGED <<stored, mine, answers, marker, seenSent, page>>
+  /\ UNCHANGED <<chat, page>>
+
+(* web/src/live.ts, ws.onclose: what was on its way over this connection is gone. *)
+OnClose == LinkIsGone
+
+(* A router restarts, or the signal is gone for a while. The page isn't told. *)
+Dies ==
+  /\ Deaths
+  /\ link # "down"
+  /\ ~dead
+  /\ dead' = TRUE
+  /\ UNCHANGED <<chat, page, request, link, heard, buffered, counting>>
+
+(* server/src/features/live/socket.ts, the beat with a ping, and live.ts, ws.onmessage. *)
+FirstBeat ==
+  /\ Deaths
+  /\ Beat # "none"
+  /\ link # "down"
+  /\ ~dead
+  /\ ~counting
+  /\ counting' = TRUE
+  /\ UNCHANGED <<chat, page, request, link, heard, buffered, dead>>
+
+(* live.ts, a minute of silence after a beat: the page closes the connection and opens a new one (Sync). While the *)
+(* connection works a beat always comes sooner.                                                                   *)
+Silent == dead /\ counting /\ LinkIsGone
 
 (* web/src/polling.ts, usePolling: at once when the connection is lost, then every 3 seconds, one at a time. *)
 Poll ==
@@ -194,16 +233,19 @@ Poll ==
   /\ \A r \in Requests : request[r].by # "poll"
   /\ Free # {}
   /\ request' = FetchNew("poll")
-  /\ UNCHANGED <<stored, mine, answers, marker, seenSent, page, link, heard, buffered>>
+  /\ UNCHANGED <<chat, page, link, heard, buffered, line>>
 
-(* web/src/live.ts, ws.onopen: sync up to its await. The server had added the socket to the hub by then. *)
+(* web/src/live.ts, ws.onopen: sync up to its await. The server had added the socket to the hub by then, and sent *)
+(* its first beat right behind the opening.                                                                       *)
 Sync ==
   /\ link = "down"
   /\ Free # {}
   /\ link' = "syncing"
   /\ heard' = stored
   /\ request' = FetchNew("catch up")
-  /\ UNCHANGED <<stored, mine, answers, marker, seenSent, page, buffered>>
+  /\ dead' = FALSE
+  /\ counting' = (Beat = "also at the opening")
+  /\ UNCHANGED <<chat, page, buffered>>
 
 (* web/src/live.ts, sync after its await: the held-back messages are shown, and the polling stops. *)
 SyncEnds ==
@@ -213,7 +255,7 @@ SyncEnds ==
   /\ page' = ReceivedAll(page, buffered)
   /\ buffered' = <<>>
   /\ request' = LeftOver(request, "poll")
-  /\ UNCHANGED <<stored, mine, answers, marker, seenSent, heard>>
+  /\ UNCHANGED <<chat, heard, line>>
 
 (* web/src/thread/ThreadScreen.tsx, the effect that calls markSeen with the newest message from others. *)
 MarkSeen ==
@@ -223,7 +265,7 @@ MarkSeen ==
      /\ upTo > marker
      /\ seenSent' = upTo
      /\ marker' = upTo
-  /\ UNCHANGED <<stored, mine, answers, page, request, link, heard, buffered>>
+  /\ UNCHANGED <<stored, mine, answers, page, request, link, heard, buffered, line>>
 
 Next ==
   \/ AppendMessage
@@ -235,6 +277,9 @@ Next ==
   \/ PageFails
   \/ PageRefused
   \/ OnClose
+  \/ Dies
+  \/ FirstBeat
+  \/ Silent
   \/ Poll
   \/ Sync
   \/ SyncEnds
@@ -242,9 +287,12 @@ Next ==
 
 Spec == Init /\ [][Next]_vars
 
-(* The connection is up, everything it carried has arrived, and no request for messages is under way. Without a *)
-(* connection the page polls, so something is always about to load.                                            *)
-Quiet == link = "live" /\ heard = stored /\ \A r \in Requests : ~Running(r)
+(* The connection is up, everything it will carry has arrived, and no request for messages is under way. Without a *)
+(* connection the page polls, and it closes a dead one once it counts, so something is always about to load.      *)
+Quiet ==
+  /\ link = "live"
+  /\ IF dead THEN ~counting ELSE heard = stored
+  /\ \A r \in Requests : ~Running(r)
 SignIsUp == page.offline /\ (Sign = "is hidden" => link # "live")
 
 (* 1. Once nothing is loading and no sign is up, every stored message is on the screen. *)

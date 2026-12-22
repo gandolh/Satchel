@@ -50,7 +50,9 @@ The server refuses a Claude token on `/api/*` and a session cookie on `/claude/*
    marker to it. Messages are append-only. Database triggers refuse updates
    and deletes.
 3. The server publishes the message over the WebSocket to every member's open
-   tabs. Polling takes over while the socket is down.
+   tabs. Polling takes over while the socket is down. A socket can also die
+   without a close, so the server sends a small `beat` as it opens and every 25
+   seconds, and a page that hears nothing for 60 seconds connects again.
 4. In a friend chat with push set up, every member except the sender also
    gets a notification. In the Ideas inbox only Claude's replies send one,
    to the owner.

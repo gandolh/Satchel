@@ -1,4 +1,5 @@
 import {
+  LIVE_BEAT,
   LIVE_CLOSE_SESSION_EXPIRED,
   LIVE_CLOSE_TOO_MANY_SOCKETS,
   LIVE_PATH,
@@ -71,6 +72,9 @@ export function reconnectDelay(attempt: number, random: number): number {
 
 export const STALE_AFTER_AWAY_MS = 5000;
 
+/** Two beats of the server missed, and some time to spare. */
+export const LIVE_SILENCE_MS = 60_000;
+
 export function shouldResync(status: LiveStatus, awayMs: number): boolean {
   return (status === "live" || status === "syncing") && awayMs > STALE_AFTER_AWAY_MS;
 }
@@ -80,6 +84,7 @@ export function createLiveClient(deps: LiveClientDeps): LiveClient {
   let socket: LiveSocketLike | null = null;
   let attempt = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let silence: ReturnType<typeof setTimeout> | undefined;
   let buffered: LiveEvent[] = [];
   let stopWaking: (() => void) | undefined;
 
@@ -114,6 +119,18 @@ export function createLiveClient(deps: LiveClientDeps): LiveClient {
     buffered = [];
     ws.close(1000, "catching up failed");
     scheduleReconnect();
+  }
+
+  /** A connection that can't be trusted any more: closed, and a new one at once unless the page is hidden. */
+  function replace(reason: string): void {
+    const ws = socket;
+    socket = null;
+    buffered = [];
+    clearTimeout(timer);
+    timer = undefined;
+    setStatus("waiting");
+    ws?.close(1000, reason);
+    connect();
   }
 
   function scheduleReconnect(): void {
@@ -158,6 +175,7 @@ export function createLiveClient(deps: LiveClientDeps): LiveClient {
     socket = ws;
     buffered = [];
     let openedAt: number | null = null;
+    let beats = false;
     setStatus("connecting");
 
     ws.onopen = () => {
@@ -167,6 +185,13 @@ export function createLiveClient(deps: LiveClientDeps): LiveClient {
     };
     ws.onmessage = ({ data }) => {
       if (socket !== ws) return;
+      beats ||= data === LIVE_BEAT;
+      if (beats) {
+        clearTimeout(silence);
+        silence = setTimeout(() => {
+          if (socket === ws) replace("silent for too long");
+        }, LIVE_SILENCE_MS);
+      }
       const event = parseLiveFrame(data);
       if (event === null) return;
       if (status === "live") deliver(event);
@@ -196,6 +221,7 @@ export function createLiveClient(deps: LiveClientDeps): LiveClient {
   function stop(): void {
     clearTimeout(timer);
     timer = undefined;
+    clearTimeout(silence);
     stopWaking?.();
     stopWaking = undefined;
     buffered = [];
@@ -213,14 +239,7 @@ export function createLiveClient(deps: LiveClientDeps): LiveClient {
         if (status === "waiting") {
           connect();
         } else if (shouldResync(status, awayMs)) {
-          const ws = socket;
-          socket = null;
-          buffered = [];
-          clearTimeout(timer);
-          timer = undefined;
-          setStatus("waiting");
-          ws?.close(1000, "woke after a while away");
-          connect();
+          replace("woke after a while away");
         }
       });
       connect();

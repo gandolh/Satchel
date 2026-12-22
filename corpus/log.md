@@ -580,7 +580,7 @@ brief. Nothing was built.
 - [Brief 32](briefs/done/32-an-unsent-message-is-still-there-when-you-come-back.md), An unsent message is still there
   when you come back: a message that wasn't sent stays in its chat with "Tap to retry" after Back, another chat, a
   turned phone or a reload.
-- [Brief 33](briefs/todo/33-a-dead-live-connection-is-noticed.md), A dead live connection is noticed: when the live
+- [Brief 33](briefs/done/33-a-dead-live-connection-is-noticed.md), A dead live connection is noticed: when the live
   connection dies without a close, the page notices within a minute and catches up.
 - [Brief 34](briefs/todo/34-the-chat-list-never-waits-for-one-lost-answer.md), The chat list never waits for one lost
   answer: a request without an answer ends after 10 seconds, and the chat list asks again after every reconnect.
@@ -642,3 +642,10 @@ for deploy with brief 27: `node cli.ts satchel deploy` from vps-deploy.
 reload. A retry has the first try's client ID. The sign-out deletes them with the drafts. The checked model has leaving a
 chat and reloading in it. Ready for deploy: `node cli.ts satchel deploy` from vps-deploy. See
 [the brief](briefs/done/32-an-unsent-message-is-still-there-when-you-come-back.md).
+
+## [2026-12-22] done | Brief 33: a dead live connection is noticed
+
+The server sends a beat as a live socket opens and with each ping. A page that hears nothing for 60 seconds after a beat
+connects again and catches up. The beat at the opening isn't in the brief's decisions: the checked model showed that a
+connection could die before its first ping and never be noticed. Ready for deploy: `node cli.ts satchel all` from
+vps-deploy. See [the brief](briefs/done/33-a-dead-live-connection-is-noticed.md).

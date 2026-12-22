@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import {
   CLAUDE_MEMBER,
+  LIVE_BEAT,
   LIVE_CLOSE_SESSION_EXPIRED,
   LIVE_CLOSE_TOO_MANY_SOCKETS,
   liveEventSchema,
@@ -19,6 +20,7 @@ class FakeSocket extends EventEmitter implements LiveConnection {
   readyState = SOCKET_OPEN;
   sent: LiveEvent[] = [];
   pings = 0;
+  beats = 0;
   closedWith: number | undefined;
   closedReason: string | undefined;
   terminated = false;
@@ -26,6 +28,10 @@ class FakeSocket extends EventEmitter implements LiveConnection {
 
   send(data: string): void {
     if (this.failing) throw new Error("socket broke");
+    if (data === LIVE_BEAT) {
+      this.beats += 1;
+      return;
+    }
     this.sent.push(liveEventSchema.parse(JSON.parse(data)));
   }
   ping(): void {
@@ -198,6 +204,28 @@ describe("one live socket", () => {
     vi.advanceTimersByTime(LIVE_PING_MS);
     expect(socket.terminated).toBe(true);
     expect(hub.socketCount("a")).toBe(0);
+  });
+
+  it("sends a beat at once and with every ping, and none after the socket closed", () => {
+    const socket = new FakeSocket();
+    socket.ping = () => socket.emit("pong");
+    serveLiveSocket(socket, { subject: "a", hub, stillSignedIn: signedIn });
+    expect(socket.beats).toBe(1);
+    vi.advanceTimersByTime(LIVE_PING_MS * 3);
+    expect(socket.beats).toBe(4);
+    socket.close();
+    vi.advanceTimersByTime(LIVE_PING_MS * 3);
+    expect(socket.beats).toBe(4);
+  });
+
+  it("a beat that can't be sent is logged, not thrown, and the pings go on", () => {
+    const socket = new FakeSocket();
+    socket.failing = true;
+    const warn = vi.fn<Warn>();
+    expect(() => serveLiveSocket(socket, { subject: "a", hub, stillSignedIn: signedIn, log: { warn } })).not.toThrow();
+    expect(warn).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(LIVE_PING_MS);
+    expect(socket.pings).toBe(1);
   });
 
   it("asks whether the session is live every 10 seconds, and closes with 4001 when it is not", async () => {

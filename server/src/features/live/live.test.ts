@@ -3,6 +3,7 @@ import { request as httpRequest } from "node:http";
 import { connect as netConnect, type AddressInfo, type Socket } from "node:net";
 import {
   CLAUDE_MEMBER,
+  LIVE_BEAT,
   LIVE_CLOSE_SESSION_EXPIRED,
   LIVE_PATH,
   createClaudeTokenResponseSchema,
@@ -12,9 +13,9 @@ import {
   routes,
   type LiveEvent,
 } from "@satchel/shared";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startTestApp, type TestApp } from "../../testing/testApp.js";
-import { LIVE_CLOSE_GOING_AWAY, LIVE_CLOSE_TIMEOUT_MS } from "./socket.js";
+import { LIVE_CLOSE_GOING_AWAY, LIVE_CLOSE_TIMEOUT_MS, LIVE_PING_MS } from "./socket.js";
 
 const A = { subject: "subject-a", username: "ana" };
 const B = { subject: "subject-b", username: "bob", role: "member" };
@@ -38,13 +39,19 @@ afterEach(async () => {
 interface LiveClient {
   socket: WebSocket;
   events: LiveEvent[];
+  beats: () => number;
   closed: Promise<{ code: number; reason: string }>;
 }
 
 async function connect(cookie: string, origin: string = t.origin): Promise<LiveClient> {
   const socket = new WebSocket(`ws://127.0.0.1:${port}${LIVE_PATH}`, { headers: { cookie, origin } });
   const events: LiveEvent[] = [];
+  let beats = 0;
   socket.addEventListener("message", (event) => {
+    if (event.data === LIVE_BEAT) {
+      beats += 1;
+      return;
+    }
     events.push(liveEventSchema.parse(JSON.parse(String(event.data))));
   });
   const closed = new Promise<{ code: number; reason: string }>((resolve) => {
@@ -54,7 +61,7 @@ async function connect(cookie: string, origin: string = t.origin): Promise<LiveC
     socket.addEventListener("open", () => resolve(), { once: true });
     socket.addEventListener("error", () => reject(new Error("the socket did not open")), { once: true });
   });
-  const client = { socket, events, closed };
+  const client = { socket, events, beats: () => beats, closed };
   clients.push(client);
   return client;
 }
@@ -147,6 +154,20 @@ async function createDirect(cookie: string, withSubject: string) {
 
 const ofType = <T extends LiveEvent["type"]>(events: LiveEvent[], type: T) =>
   events.filter((event): event is Extract<LiveEvent, { type: T }> => event.type === type);
+
+describe("the beat", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("reaches the page as the socket opens, and again with the ping", async () => {
+    const a = await signIn(A);
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const a1 = await connect(a.cookie);
+    await waitFor(() => a1.beats() === 1, "the first beat");
+    vi.advanceTimersByTime(LIVE_PING_MS);
+    await waitFor(() => a1.beats() === 2, "the beat with the ping");
+    expect(a1.socket.readyState).toBe(WebSocket.OPEN);
+  });
+});
 
 describe("events reach the members' sockets and nobody else's", () => {
   it("a message in A's inbox reaches both of A's sockets and none of B's", async () => {

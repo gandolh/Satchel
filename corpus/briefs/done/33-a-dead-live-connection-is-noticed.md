@@ -66,3 +66,20 @@ All settled. None is open.
 - With a server that sends no beat, ten quiet minutes cause no reconnect.
 - The model's runs give their recorded results.
 - `npm run check` exits 0. Deploy step: `all`, the owner's.
+
+## Outcome (2026-12-22)
+
+Built in the commit ending in "(brief 33)". `LIVE_BEAT` in the contract is the text of the beat. `socket.ts` sends it, and
+`web/src/live.ts` closes a connection that was silent for 60 seconds after a beat and opens a new one at once. A hidden
+page drops the silent connection and opens the new one when it is shown.
+
+- **One beat more than decided:** the server also sends one as the socket opens. With the pings alone, a connection that
+  dies in its first 25 seconds has had no beat, so the count never starts and the page waits for ever. The model shows
+  that path in `CatchUp.late-beat.cfg`. A phone opens a new connection each time it comes back to Satchel, so this is a
+  common moment.
+- **The model** has the dead connection as a step. `CatchUp.no-beat.cfg` breaks `EveryMessageIsOnTheScreen`, as the code
+  did, and `CatchUp.today-dead.cfg` holds. `socket.ts` is a covered file now.
+- **Tests.** The replay stops the socket without a close event, and the message is there after 60 seconds and one
+  reconnect. Ten quiet minutes without a beat cause none. "Seen" isn't sent while the page is hidden.
+
+Ready for deploy: `node cli.ts satchel all` from vps-deploy. Either half works with an older other half.

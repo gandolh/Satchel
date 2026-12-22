@@ -136,7 +136,7 @@ and closes with code 4001 when the session is over (why: [decisions.md](decision
 go only to a conversation's members, never to `claude`. An account may hold
 ten sockets; an eleventh closes the oldest with 4002, and that tab then waits
 to be shown again instead of reconnecting. A server shutting down closes
-every socket with 1001, and the tab reconnects with backoff.
+every socket with 1001, and the tab reconnects with backoff. A dead socket: [messages-and-seen.md](messages-and-seen.md).
 
 ## Push
 
