@@ -28,6 +28,8 @@ class FakeSocket {
 
 let account: string | null;
 let sockets: FakeSocket[];
+/** How many more requests to a path the server refuses with a 401. */
+let refusals: Record<string, number>;
 
 function group(title: string) {
   return { id: title, kind: "group", title, members: [], lastMessage: null, unreadCount: 0 };
@@ -36,9 +38,15 @@ function group(title: string) {
 beforeEach(() => {
   account = "ana";
   sockets = [];
+  refusals = {};
   vi.useFakeTimers();
   vi.stubGlobal("WebSocket", FakeSocket);
   vi.stubGlobal("fetch", async (url: string) => {
+    const path = Object.keys(refusals).find((end) => url.endsWith(end) && (refusals[end] ?? 0) > 0);
+    if (path !== undefined) {
+      refusals[path] = (refusals[path] ?? 0) - 1;
+      return Response.json({ error: "unauthorized", reason: "ward_unavailable" }, { status: 401 });
+    }
     if (url.endsWith("/conversations")) return Response.json({ conversations: [group(`${account}'s chat`)] });
     if (url.endsWith("/me")) return Response.json({ subject: account, displayName: account, inboxId: null });
     const user = account && { id: account, username: account, hasPassword: true };
@@ -87,5 +95,67 @@ describe("the live connection of an account", () => {
     expect(bos?.account).toBe("bo");
     await act(async () => bos?.tell("Bo's new chat"));
     expect(screen.getByText(/^Chats: /).textContent).toContain("Bo's new chat");
+  });
+
+  it("comes back after a refused request when the session still lives", async () => {
+    await openChats();
+    refusals["/conversations"] = 1;
+    await act(() => refreshConversations());
+    expect(live.connected()).toBe(false);
+
+    await pass(2_000);
+
+    expect(live.connected()).toBe(true);
+    expect(sockets).toHaveLength(2);
+    expect(sockets[0]?.closed).toBe(true);
+  });
+
+  it("is tried again ever more slowly while the server refuses the list and calls the session alive", async () => {
+    await openChats();
+    refusals["/conversations"] = Infinity;
+    await act(() => refreshConversations());
+
+    await pass(60_000);
+
+    expect(live.connected()).toBe(false);
+    expect(sockets.length).toBeGreaterThan(3);
+    expect(sockets.length).toBeLessThan(10);
+  });
+
+  it("stays off after a refused request when the session is over", async () => {
+    await openChats();
+    account = null;
+    refusals["/conversations"] = 1;
+    await act(() => refreshConversations());
+    await pass(60_000);
+
+    screen.getByRole("button", { name: "Sign in" });
+    expect(sockets).toHaveLength(1);
+    expect(sockets[0]?.closed).toBe(true);
+  });
+});
+
+describe("a start where the account check is refused and the session lives", () => {
+  const start = () => render(createElement(AuthGate, null, createElement(Chats)));
+
+  it("draws the chats when the refusal was for a moment", async () => {
+    refusals["/me"] = 1;
+    start();
+    await pass();
+    await pass();
+    expect(screen.queryByText("Chats: ana's chat")).not.toBeNull();
+  });
+
+  it("says so while it goes on, and draws the chats once it is over", async () => {
+    refusals["/me"] = Infinity;
+    start();
+    await pass();
+    await pass();
+    screen.getByRole("button", { name: "Try again" });
+
+    refusals = {};
+    await pass(10_000);
+    await pass();
+    expect(screen.queryByText("Chats: ana's chat")).not.toBeNull();
   });
 });

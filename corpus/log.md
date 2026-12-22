@@ -714,3 +714,9 @@ vps-deploy. See [push.md](wiki/push.md), split off [architecture.md](wiki/archit
 When the tab goes from one account to another, also without a signed-out screen in between, the live connection closes
 and the new account opens its own. The chat list starts empty for each account, with a test for each way an account can
 change. Ready for deploy: `node cli.ts satchel deploy` from vps-deploy.
+
+## [2026-12-22] fix | A session refused for a moment
+
+When the server refuses a request and the session still lives, the live connection starts over by itself, and a start
+goes on to the chats. When it is refused for longer, the start says "Can't reach Satchel" and tries again every ten
+seconds. Ready for deploy: `node cli.ts satchel deploy` from vps-deploy.

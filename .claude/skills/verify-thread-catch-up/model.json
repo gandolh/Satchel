@@ -43,7 +43,7 @@
       "web/src/thread/model.ts": "9d8d8309150ce4d0f896fe9e9dbc2195c70e9e76",
       "web/src/thread/ThreadScreen.tsx": "a984ba427897585567e014a399e94b0fbe70c02a",
       "web/src/thread/unsent.ts": "3f895169348cb2d751f72caf98e895eff23fe449",
-      "web/src/live.ts": "1ee98c8732b2058fcdad225e0e067e4ec8816d7a",
+      "web/src/live.ts": "72f70cdee5ba7d4cf13659d05487d4af74bb1afc",
       "web/src/polling.ts": "f58ba5b70817e2fbdc9729803ebe804ba688c423",
       "server/src/features/conversations/routes.ts": "5ba2beb4095b32e36fc7707fb3db1955f7c96d30",
       "server/src/features/live/publish.ts": "bef33295a8417b9c0963c19cb44bdc9628481d95",

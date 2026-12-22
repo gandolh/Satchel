@@ -7,11 +7,26 @@ import { drafts } from "../thread/drafts";
 
 export type GateState = { kind: "checking" } | { kind: "signed-in"; me: MeResponse } | { kind: "unreachable" };
 
-export async function checkSession(): Promise<GateState> {
+/**
+ * "checking" is for a session that is over, since the sign-in page is taking over. While the session client says it
+ * lives, a refusal was for a moment: one more try, and then the gate's own.
+ */
+export async function checkSession(tryOnceMore = true): Promise<GateState> {
   try {
     return { kind: "signed-in", me: await getMe() };
   } catch (error) {
-    return error instanceof SignedOut ? { kind: "checking" } : { kind: "unreachable" };
+    if (!(error instanceof SignedOut)) return { kind: "unreachable" };
+    if ((await askSession())?.status !== "signed_in") return { kind: "checking" };
+    return tryOnceMore ? checkSession(false) : { kind: "unreachable" };
+  }
+}
+
+/** What the session client hears from the server now, or null when it can't ask. */
+async function askSession(): Promise<SessionState | null> {
+  try {
+    return await getAuthClient().refresh();
+  } catch {
+    return null;
   }
 }
 
@@ -38,9 +53,7 @@ export async function clearIfSessionEnded(): Promise<void> {
     await getMe();
   } catch (error) {
     if (!(error instanceof SignedOut)) return;
-    const session = await getAuthClient()
-      .refresh()
-      .catch(() => null);
+    const session = await askSession();
     if (session !== null && hasEnded(session)) clearDevice();
   }
 }

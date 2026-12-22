@@ -40,6 +40,11 @@ export interface LiveClientDeps {
 export interface LiveClient {
   start(): void;
   stop(): void;
+  /**
+   * The server refused a request. That may be for a moment, so an open connection starts over like one that broke: with
+   * backoff, and catching up anew. When the session is over, the auth gate stops it.
+   */
+  refused(): void;
   status(): LiveStatus;
   connected(): boolean;
   subscribe(listener: () => void): () => void;
@@ -113,11 +118,11 @@ export function createLiveClient(deps: LiveClientDeps): LiveClient {
     await task();
   }
 
-  function drop(ws: LiveSocketLike): void {
+  function drop(ws: LiveSocketLike, reason: string): void {
     if (socket !== ws) return;
     socket = null;
     buffered = [];
-    ws.close(1000, "catching up failed");
+    ws.close(1000, reason);
     scheduleReconnect();
   }
 
@@ -146,7 +151,7 @@ export function createLiveClient(deps: LiveClientDeps): LiveClient {
     const results = await Promise.allSettled([...catchUps].map(run));
     if (socket !== ws) return;
     if (results.some((result) => result.status === "rejected")) {
-      drop(ws);
+      drop(ws, "catching up failed");
       return;
     }
     attempt = 0;
@@ -245,6 +250,9 @@ export function createLiveClient(deps: LiveClientDeps): LiveClient {
       connect();
     },
     stop,
+    refused() {
+      if (socket !== null) drop(socket, "a request was refused");
+    },
     status: () => status,
     connected: () => status === "live",
     subscribe(listener) {
@@ -264,7 +272,7 @@ export function createLiveClient(deps: LiveClientDeps): LiveClient {
       if (status === "syncing" || status === "live") {
         const ws = socket;
         run(task).catch(() => {
-          if (ws !== null) drop(ws);
+          if (ws !== null) drop(ws, "catching up failed");
         });
       }
       return () => {
@@ -312,7 +320,7 @@ export const live: LiveClient = createLiveClient({
   now: Date.now,
 });
 
-onAuthEvent(() => live.stop());
+onAuthEvent(() => live.refused());
 
 export function isLiveConnected(): boolean {
   return live.connected();

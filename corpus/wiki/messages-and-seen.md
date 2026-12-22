@@ -121,7 +121,9 @@ pages broke that until
 [brief 29](../briefs/done/29-a-chat-counts-as-loaded-when-its-last-page-is-in.md).
 A page refused with any
 error but a signed-out session or a missing chat drops the live connection, so it is asked for again
-([brief 30](../briefs/done/30-a-refused-page-of-messages-is-asked-for-again.md)). "Can't reach Satchel. Trying
+([brief 30](../briefs/done/30-a-refused-page-of-messages-is-asked-for-again.md)). A 401 on any request starts the live
+connection over with backoff (`refused` in [live.ts](../../web/src/live.ts)), and the auth gate stops it when the
+session is over. "Can't reach Satchel. Trying
 again." is drawn only while the live connection isn't up
 ([brief 31](../briefs/done/31-the-sign-goes-away-when-the-connection-is-back.md)). A live connection that died without
 a close is replaced after 60 seconds of silence
