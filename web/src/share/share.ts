@@ -1,5 +1,6 @@
 import { appBase } from "../base";
 import { matchRoute, pathFor, SHARE } from "../router";
+import { drafts } from "../thread/drafts";
 
 export interface SharedFields {
   title?: string | null;
@@ -93,6 +94,10 @@ export function takeSharedText(): string | null {
 }
 
 let draft: { conversationId: string | null; text: string } | null = null;
+// The stash stays: a text shared before anybody signed in still arrives.
+drafts.onDrop(() => {
+  draft = null;
+});
 
 export function offerDraft(conversationId: string | null, text: string): void {
   draft = { conversationId, text };

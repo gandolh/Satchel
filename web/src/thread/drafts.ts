@@ -1,3 +1,5 @@
+import { sessionEnded } from "../ward";
+
 export const DRAFT_PREFIX = "satchel:draft:";
 export const UNSENT_PREFIX = "satchel:unsent:";
 export const SIGNED_OUT_KEY = "satchel:signed-out";
@@ -144,6 +146,9 @@ export const drafts = createDraftStore(storage("sessionStorage"), storage("local
 if (typeof window !== "undefined") {
   drafts.dropIfSignedOut();
   window.addEventListener?.("storage", (event) => {
-    if (event.key === SIGNED_OUT_KEY) drafts.dropIfSignedOut();
+    if (event.key !== SIGNED_OUT_KEY) return;
+    drafts.dropIfSignedOut();
+    // So that a chat of the account that signed out doesn't stay on this screen.
+    sessionEnded();
   });
 }

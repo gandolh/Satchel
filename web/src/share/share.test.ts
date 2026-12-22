@@ -7,11 +7,13 @@ import {
   createShareStash,
   draftFor,
   offerDraft,
+  takeSharedText,
   SHARE_STASH_KEY,
   shareMessage,
   sharedFields,
   type ShareCapturePlace,
 } from "./share";
+import { drafts } from "../thread/drafts";
 
 const BASE = "/satchel/";
 
@@ -173,6 +175,15 @@ describe("captureShare", () => {
 });
 
 describe("the composer draft", () => {
+  it("is gone after a sign-out, while a text shared before signing in still arrives", () => {
+    offerDraft(null, "ana's link");
+    const { at } = place("/satchel/share?text=before+sign-in");
+    captureShare(at, BASE);
+    drafts.signOut();
+    expect(draftFor("chat-a")).toBeUndefined();
+    expect(takeSharedText()).toBe("before sign-in");
+  });
+
   it("goes to the inbox it was offered to, once", () => {
     offerDraft("inbox", "hello");
     expect(draftFor("other")).toBeUndefined();

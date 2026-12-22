@@ -65,6 +65,19 @@ describe("a half-typed message", () => {
     expect(drafts.load("ana", "c1")).toBe("private");
   });
 
+  it("is deleted when the answer to the unlinking is lost and the session is over", async () => {
+    await openSettings("ward");
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      if (init.method === "POST") throw new TypeError("Failed to fetch");
+      return url.endsWith("/me")
+        ? Response.json({ error: { code: "unauthorized", message: "Sign in." } }, { status: 401 })
+        : Response.json({ user: null, session: null, ward: { enabled: true, linked: false } });
+    });
+    await unlinkWard();
+    await waitFor(() => expect(getAuthClient().getState().status).toBe("signed_out"));
+    expect(drafts.load("ana", "c1")).toBe("");
+  });
+
   it("stays when the password is refused", async () => {
     await openSettings("ward", true);
     await unlinkWard();

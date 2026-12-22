@@ -159,6 +159,20 @@ describe("an unsent message", () => {
     expect(requests).toHaveLength(1);
   });
 
+  it("is deleted from its chat on ask, once refused, and only then", async () => {
+    const tab = memoryStorage();
+    const { unsent, openChat } = openPage(tab);
+    const visit = openChat("ana");
+    unsent.send("ana", "c1", "too long");
+    unsent.send("ana", "c1", "kept");
+    await requests[0]?.refuse(400);
+    await requests[1]?.fail();
+
+    unsent.discard("ana", "c1", requests[0]?.clientId ?? "");
+    expect(statuses(visit.shown())).toEqual(["kept: failed"]);
+    expect(statuses(openPage(tab).openChat("ana").shown())).toEqual(["kept: failed"]);
+  });
+
   it("waits for the same account when the session ran out", async () => {
     const tab = memoryStorage();
     const { unsent, openChat } = openPage(tab);

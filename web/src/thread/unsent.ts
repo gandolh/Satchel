@@ -102,6 +102,10 @@ export function createUnsentStore(tab: TabStorage | null, signOuts: Pick<typeof 
       change(key, { type: "retryStarted", clientId });
       void post(key, conversationId, clientId, bubble.text);
     },
+    /** Takes a refused message out of its chat: sending it again would get the same answer. */
+    discard(account: string, conversationId: string, clientId: string): void {
+      change(keyOf(account, conversationId), { type: "discarded", clientId });
+    },
     /** The chat shows these, so the server has them. */
     stored(account: string, conversationId: string, messages: readonly Message[]): void {
       const key = keyOf(account, conversationId);

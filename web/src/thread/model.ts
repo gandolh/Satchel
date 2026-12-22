@@ -60,7 +60,8 @@ export type SendAction =
   | { type: "sendStarted"; clientId: string; text: string }
   | { type: "sendSucceeded"; message: Message }
   | { type: "sendFailed"; clientId: string; retryable: boolean; error: string }
-  | { type: "retryStarted"; clientId: string };
+  | { type: "retryStarted"; clientId: string }
+  | { type: "discarded"; clientId: string };
 
 export type ThreadAction =
   | SendAction
@@ -109,6 +110,8 @@ export function pendingAfter(pending: readonly PendingMessage[], action: SendAct
       });
     case "retryStarted":
       return setStatus(pending, action.clientId, { status: "sending" });
+    case "discarded":
+      return pending.filter((bubble) => bubble.clientId !== action.clientId);
   }
 }
 
@@ -204,6 +207,7 @@ export function threadReducer(state: ThreadState, action: ThreadAction): ThreadS
     }
     case "sendFailed":
     case "retryStarted":
+    case "discarded":
       return { ...state, pending: pendingAfter(state.pending, action) };
     case "entered":
       if (state.played.has(action.key)) return state;

@@ -1,12 +1,13 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useLogout, useSession } from "../../vendor/ward/ward-auth-react.js";
+import { conversationsBelongTo } from "../chats/conversations";
 import { Button } from "../components/ui/Button";
 import { Gate, GateMessage } from "../layout/Gate";
 import { live } from "../live";
 import { forgetPushSubscription, rebindPushSubscription } from "../push/account";
 import { drafts } from "../thread/drafts";
 import { LoginPage } from "./LoginPage";
-import { checkSession, MeContext, type GateState } from "./session";
+import { checkSession, dropIfSessionEnded, MeContext, type GateState } from "./session";
 
 export function AuthGate({ children }: { children: ReactNode }) {
   const session = useSession();
@@ -15,6 +16,12 @@ export function AuthGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (signedOut) live.stop();
   }, [signedOut]);
+
+  // Undefined while nobody can tell: a session check under way or one that failed keeps the list.
+  const account = session.status === "signed_in" ? session.user.id : signedOut ? null : undefined;
+  useEffect(() => {
+    if (account !== undefined) conversationsBelongTo(account);
+  }, [account]);
 
   switch (session.status) {
     case "loading":
@@ -116,9 +123,7 @@ export function SignOutButton() {
         void forgetPushSubscription()
           .catch(() => undefined)
           .then(() => logout())
-          .then((ok) => {
-            if (ok) drafts.signOut();
-          });
+          .then((ok) => (ok ? drafts.signOut() : dropIfSessionEnded()));
       }}
     >
       {pending ? "Signing out…" : "Sign out"}

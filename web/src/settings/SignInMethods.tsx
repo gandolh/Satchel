@@ -11,6 +11,7 @@ import {
   type AuthError,
 } from "../../vendor/ward/ward-auth-react.js";
 import { settingsMessage } from "../auth/messages";
+import { dropIfSessionEnded } from "../auth/session";
 import { Button } from "../components/ui/Button";
 import { Card } from "../layout/Card";
 import { errorLine, field, fieldInput, fieldLabel } from "../layout/looks";
@@ -212,12 +213,16 @@ function WardAccount({ linked, hasPassword, fromWard }: { linked: boolean; hasPa
   const submitUnlink = (event: FormEvent) => {
     event.preventDefault();
     if (unlink.pending || password === "") return;
-    void unlink.unlink(password).then((ok) => {
-      if (!ok) return;
-      setConfirming(false);
-      setPassword("");
-      if (getAuthClient().getState().status === "signed_out") drafts.signOut();
-    });
+    // An answer that is lost after its first line rejects, where one that never comes resolves false.
+    void unlink
+      .unlink(password)
+      .catch(() => false)
+      .then((ok) => {
+        if (!ok) return dropIfSessionEnded();
+        setConfirming(false);
+        setPassword("");
+        if (getAuthClient().getState().status === "signed_out") drafts.signOut();
+      });
   };
   const cancel = () => {
     setConfirming(false);

@@ -649,3 +649,9 @@ The server sends a beat as a live socket opens and with each ping. A page that h
 connects again and catches up. The beat at the opening isn't in the brief's decisions: the checked model showed that a
 connection could die before its first ping and never be noticed. Ready for deploy: `node cli.ts satchel all` from
 vps-deploy. See [the brief](briefs/done/33-a-dead-live-connection-is-noticed.md).
+
+## [2026-12-22] fix | Another account in the same tab starts clean
+
+The chat list and a shared text that waits for a chat are dropped with the account, and a sign-out in another tab makes
+this one ask for its session. A sign-out or unlinking whose answer is lost clears the unsent text when the session is
+over. A refused message has "Delete". Ready for deploy: `node cli.ts satchel deploy` from vps-deploy.

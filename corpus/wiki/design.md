@@ -40,7 +40,7 @@ and no tab bar, and the pencil is in the list header. See
 | Sending | bubble at full colour; its meta line reads "Sending…", no tick |
 | Sent, not seen by everyone | one drawn tick, spoken "Sent" |
 | Seen by everyone else | two drawn ticks, spoken "Seen" |
-| Not sent | surface-coloured bubble with a dashed border in `--bad`, and "Not sent. Tap to retry" under it |
+| Not sent | surface-coloured bubble with a dashed border in `--bad`, and "Not sent. Tap to retry" under it; a refused one has the server's reason and "Delete" there |
 | Seen line | small muted text under the last seen message: "Seen 21:40" (one other member) or "Seen by Maria, Andrei" (group) |
 
 Group and one-to-one threads show a small centred pill at the top: "Claude has
@@ -191,8 +191,8 @@ network it is there under "Couldn't load this chat. Retrying.".
 
 The service worker is built with `injectManifest` and registered as `prompt`:
 a new version applies the next time the page is hidden, so nobody is reloaded
-mid-typing. A thread's first load pages forward 200 messages at a time, ten
-pages at most; there is no "load older" control.
+mid-typing. A thread's first load pages forward 200 messages at a time until a
+page isn't full; there is no "load older" control.
 
 ## Where the Base UI wrappers live
 `web/src/components/ui/` holds `Switch.tsx` and `Checkbox.tsx`, the only files that import Base UI. Features import the wrappers.

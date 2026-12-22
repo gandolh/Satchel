@@ -12,8 +12,14 @@ export interface ConversationsSnapshot {
   error: Error | null;
 }
 
-let snapshot: ConversationsSnapshot = { conversations: null, error: null };
+const EMPTY: ConversationsSnapshot = { conversations: null, error: null };
+
+let snapshot = EMPTY;
 let inFlight: Promise<void> | undefined;
+/** The request whose answer counts. The answer of any older one is dropped. */
+let latest = 0;
+/** Whose list the snapshot is. */
+let owner: string | null = null;
 let viewer: string | null = null;
 const listeners = new Set<() => void>();
 
@@ -23,20 +29,31 @@ function publish(next: ConversationsSnapshot): void {
 }
 
 function load(): Promise<void> {
-  inFlight ??= (async () => {
+  if (inFlight) return inFlight;
+  const turn = ++latest;
+  inFlight = (async () => {
     try {
       const { conversations } = await listConversations();
-      publish({ conversations: sortConversations(conversations), error: null });
+      if (turn === latest) publish({ conversations: sortConversations(conversations), error: null });
     } catch (error) {
-      if (!(error instanceof SignedOut)) {
+      if (turn === latest && !(error instanceof SignedOut)) {
         publish({ ...snapshot, error: error instanceof Error ? error : new Error(String(error)) });
       }
       throw error;
     }
   })().finally(() => {
-    inFlight = undefined;
+    if (turn === latest) inFlight = undefined;
   });
   return inFlight;
+}
+
+/** The signed-in account, or null once signed out: another account starts with no list and no request under way. */
+export function conversationsBelongTo(account: string | null): void {
+  if (account === owner) return;
+  owner = account;
+  latest += 1;
+  inFlight = undefined;
+  publish(EMPTY);
 }
 
 export function refreshConversations(): Promise<void> {

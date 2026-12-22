@@ -32,6 +32,7 @@ Nothing ever changes a stored message. Triggers raise on `UPDATE` and
    create a duplicate, even when the first request did land.
 4. If the request fails, the bubble stays in the chat marked "Not sent. Tap to
    retry". Retry sends the same client ID. There is no outbox (see decisions).
+   One the server refused shows the reason instead, with "Delete".
 5. [unsent.ts](../../web/src/thread/unsent.ts) sends the messages and keeps the
    unsent ones, one list per account and conversation, with a copy in the tab's
    sessionStorage. So they outlive the chat's screen and a reload, and an answer

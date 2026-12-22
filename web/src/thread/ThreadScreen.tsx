@@ -278,6 +278,7 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
                       bubble={item.pending}
                       corners={joinedCorners(true, startsRun, endsRun)}
                       onRetry={({ clientId }) => unsent.retry(me.subject, conversationId, clientId)}
+                      onDelete={({ clientId }) => unsent.discard(me.subject, conversationId, clientId)}
                     />
                   </li>
                 );

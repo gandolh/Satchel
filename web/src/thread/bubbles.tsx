@@ -21,10 +21,12 @@ export function PendingBubble({
   bubble,
   corners,
   onRetry,
+  onDelete,
 }: {
   bubble: PendingMessage;
   corners: string;
   onRetry: (bubble: PendingMessage) => void;
+  onDelete: (bubble: PendingMessage) => void;
 }) {
   if (bubble.status === "sending") {
     return (
@@ -49,9 +51,18 @@ export function PendingBubble({
       ) : (
         <div className={cn(bubbleClass, failedBubble, corners)}>{content}</div>
       )}
-      <p className="mt-1 text-small font-semibold text-bad" role="alert">
-        {failed ? "Not sent. Tap to retry" : (bubble.error ?? "Not sent.")}
-      </p>
+      <div className="mt-1 flex items-baseline gap-3 text-small font-semibold text-bad">
+        <p role="alert">{failed ? "Not sent. Tap to retry" : (bubble.error ?? "Not sent.")}</p>
+        {!failed && (
+          <button
+            type="button"
+            className="relative underline after:absolute after:-inset-3 after:content-['']"
+            onClick={() => onDelete(bubble)}
+          >
+            Delete
+          </button>
+        )}
+      </div>
     </>
   );
 }
