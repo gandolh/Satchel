@@ -184,6 +184,10 @@ all, and leave a random mark in localStorage that makes other tabs drop theirs. 
 chat still open in such a tab keeps nothing more. A session that ran out keeps them
 for the same account. The chat list doesn't mark them.
 
+"Can't reach Satchel" tries again by itself: when the browser is back online, when
+the page is shown again, and every ten seconds while it is visible. The screen
+stays as it is while it tries. A sign-out that fails says so under its button.
+
 An unsent message is kept the same way (`web/src/thread/unsent.ts`), and deleted
 with the drafts. When a chat is opened, one from an earlier visit shows only once
 the last page is in or can't be had, since the server may have it. With no

@@ -1,10 +1,17 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { configureAuth, getAuthClient } from "../../vendor/ward/ward-auth-react.js";
 import { refreshConversations, useConversations } from "../chats/conversations";
-import { AuthGate } from "./AuthGate";
+import { AuthGate, SignOutButton } from "./AuthGate";
+
+/** What was asked of the push helpers and of the sign-out, in the order it was asked. */
+const asked = vi.hoisted((): string[] => []);
+vi.mock("../push/account", () => ({
+  rebindPushSubscription: async () => void asked.push("rebind"),
+  forgetPushSubscription: async () => void asked.push("forget"),
+}));
 
 const ward = { enabled: false, linked: false };
 let account: string | null;
@@ -71,5 +78,121 @@ describe("another account in the same tab", () => {
     expect(screen.queryByText(/Ana/)).toBeNull();
     await answer(2, "Bo's chat");
     await screen.findByText("Chats: Bo's chat");
+  });
+});
+
+describe("a start without the network", () => {
+  /** Which of the two checks fail: the session's, then the one for the account. */
+  let down: { session: boolean; me: boolean };
+  let requests: number;
+  let visibility: DocumentVisibilityState;
+
+  beforeEach(() => {
+    requests = 0;
+    visibility = "visible";
+    vi.useFakeTimers();
+    vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibility);
+    vi.stubGlobal("fetch", async (url: string) => {
+      requests += 1;
+      const me = url.endsWith("/me");
+      if (me ? down.me : down.session) throw new TypeError("Failed to fetch");
+      if (me) return Response.json({ subject: "ana", displayName: "Ana", inboxId: null });
+      const user = { id: "ana", username: "ana", hasPassword: true };
+      return Response.json({ user, session: { origin: "local" }, ward });
+    });
+    configureAuth({ basePath: "/auth" });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  const signals = {
+    "the browser is back online": async () => {
+      window.dispatchEvent(new Event("online"));
+      await pass(0);
+    },
+    "the page is shown again": async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+      await pass(0);
+    },
+    "10 seconds pass": () => pass(10_000),
+  };
+
+  async function openUnreachable(failing: "session" | "me") {
+    down = { session: failing === "session", me: failing === "me" };
+    render(createElement(AuthGate, null, createElement("p", null, "The chats")));
+    await pass(0);
+    screen.getByRole("button", { name: "Try again" });
+  }
+
+  describe.each(["session", "me"] as const)("when the %s check fails", (failing) => {
+    it.each(Object.keys(signals) as (keyof typeof signals)[])("draws the chats once %s", async (signal) => {
+      await openUnreachable(failing);
+      down = { session: false, me: false };
+      await signals[signal]();
+      expect(screen.queryByText("The chats")).not.toBeNull();
+    });
+
+    it("keeps the screen as it is while it tries in vain", async () => {
+      await openUnreachable(failing);
+      const before = requests;
+      await pass(10_000);
+      expect(requests).toBeGreaterThan(before);
+      screen.getByRole("button", { name: "Try again" });
+      expect(screen.queryByText("Loading…")).toBeNull();
+    });
+
+    it("asks nothing while the page is hidden", async () => {
+      await openUnreachable(failing);
+      visibility = "hidden";
+      const before = requests;
+      for (const signal of Object.values(signals)) await signal();
+      expect(requests).toBe(before);
+    });
+  });
+});
+
+describe("push at sign-in and sign-out", () => {
+  let logoutStatus: number;
+
+  beforeEach(() => {
+    asked.length = 0;
+    logoutStatus = 200;
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (url.endsWith("/me")) return Response.json({ subject: "ana", displayName: "Ana", inboxId: null });
+      if (url.endsWith("/auth/logout")) {
+        asked.push("logout");
+        return Response.json({ error: "internal" }, { status: logoutStatus });
+      }
+      const user = { id: "ana", username: "ana", hasPassword: true };
+      return Response.json({ user, session: { origin: "local" }, ward });
+    });
+    configureAuth({ basePath: "/auth" });
+  });
+
+  const press = () => act(async () => void fireEvent.click(screen.getByRole("button", { name: "Sign out" })));
+
+  it("binds the device at a signed-in start, and forgets it before the session ends", async () => {
+    render(createElement(AuthGate, null, createElement(SignOutButton)));
+    await screen.findByRole("button", { name: "Sign out" });
+    expect(asked).toEqual(["rebind"]);
+    await press();
+    await vi.waitFor(() => expect(asked).toEqual(["rebind", "forget", "logout"]));
+  });
+
+  it("says so when the sign-out fails, stays signed in, and takes the line away at the next try", async () => {
+    logoutStatus = 502;
+    render(createElement(AuthGate, null, createElement(SignOutButton)));
+    await screen.findByRole("button", { name: "Sign out" });
+    await press();
+    await screen.findByText("Couldn’t sign out. Check your connection and try again.");
+    expect(getAuthClient().getState().status).toBe("signed_in");
+
+    logoutStatus = 200;
+    await press();
+    await vi.waitFor(() => expect(getAuthClient().getState().status).toBe("signed_out"));
+    expect(screen.queryByText(/Couldn’t sign out/)).toBeNull();
   });
 });

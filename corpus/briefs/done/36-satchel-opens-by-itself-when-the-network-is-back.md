@@ -57,3 +57,15 @@ All settled. None is open.
 - Sign out with a server that answers 502: the line shows and you are still signed in. The next press works and the
   line is gone.
 - `npm run check` exits 0. Deploy step: web only, the owner's.
+
+## Outcome (2026-12-22)
+
+Built as written.
+
+- **The hook** is `useTryAgain` in `AuthGate.tsx`, used by the gate's failed session check and by `SignedInGate`'s
+  failed account check. The first calls the session client's `refresh`, which keeps the screen while it asks.
+- **The line under Sign out** goes at the next press, before the push subscription is dropped. A failed sign-out also
+  still asks once whether the session ended, and then goes to the sign-in page.
+- **Tests** are in `AuthGate.page.test.tsx`, each seen to fail without what it checks. No browser run was made.
+
+Ready for deploy: `node cli.ts satchel deploy` from vps-deploy.

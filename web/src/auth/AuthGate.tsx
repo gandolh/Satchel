@@ -1,13 +1,41 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { useLogout, useSession } from "../../vendor/ward/ward-auth-react.js";
-import { conversationsBelongTo } from "../chats/conversations";
+import { CHAT_LIST_POLL_MS, conversationsBelongTo } from "../chats/conversations";
 import { Button } from "../components/ui/Button";
 import { Gate, GateMessage } from "../layout/Gate";
+import { errorLine } from "../layout/looks";
 import { live } from "../live";
 import { forgetPushSubscription, rebindPushSubscription } from "../push/account";
 import { drafts } from "../thread/drafts";
 import { LoginPage } from "./LoginPage";
 import { checkSession, dropIfSessionEnded, MeContext, type GateState } from "./session";
+
+/**
+ * While `waiting`, tries again by itself: when the browser is back online, when the page is shown again, and every ten
+ * seconds while it is visible. One try at a time.
+ */
+function useTryAgain(waiting: boolean, tryAgain: () => Promise<unknown>): void {
+  const run = useEffectEvent(tryAgain);
+  useEffect(() => {
+    if (!waiting) return;
+    let trying = false;
+    const attempt = () => {
+      if (trying || document.visibilityState !== "visible") return;
+      trying = true;
+      void run().finally(() => {
+        trying = false;
+      });
+    };
+    window.addEventListener("online", attempt);
+    document.addEventListener("visibilitychange", attempt);
+    const timer = setInterval(attempt, CHAT_LIST_POLL_MS);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("online", attempt);
+      document.removeEventListener("visibilitychange", attempt);
+    };
+  }, [waiting]);
+}
 
 export function AuthGate({ children }: { children: ReactNode }) {
   const session = useSession();
@@ -22,6 +50,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (account !== undefined) conversationsBelongTo(account);
   }, [account]);
+
+  useTryAgain(session.status === "error", session.refresh);
 
   switch (session.status) {
     case "loading":
@@ -53,25 +83,7 @@ function SignedInGate({ children }: { children: ReactNode }) {
     if (signedIn) void rebindPushSubscription();
   }, [signedIn]);
 
-  const waiting = state.kind === "unreachable";
-  useEffect(() => {
-    if (!waiting) return;
-    let checking = false;
-    const retry = () => {
-      if (checking || document.visibilityState !== "visible") return;
-      checking = true;
-      void checkSession().then((next) => {
-        checking = false;
-        setState(next);
-      });
-    };
-    window.addEventListener("online", retry);
-    document.addEventListener("visibilitychange", retry);
-    return () => {
-      window.removeEventListener("online", retry);
-      document.removeEventListener("visibilitychange", retry);
-    };
-  }, [waiting]);
+  useTryAgain(state.kind === "unreachable", () => checkSession().then(setState));
 
   if (state.kind === "signed-in") {
     return <MeContext value={state.me}>{children}</MeContext>;
@@ -114,19 +126,27 @@ export function GateScreen({ state, onRetry }: GateScreenProps) {
 }
 
 export function SignOutButton() {
-  const { logout, pending } = useLogout();
+  const { logout, pending, error, reset } = useLogout();
   return (
-    <Button
-      variant="danger"
-      disabled={pending}
-      onClick={() => {
-        void forgetPushSubscription()
-          .catch(() => undefined)
-          .then(() => logout())
-          .then((ok) => (ok ? drafts.signOut() : dropIfSessionEnded()));
-      }}
-    >
-      {pending ? "Signing out…" : "Sign out"}
-    </Button>
+    <div className="grid justify-items-start gap-2">
+      <Button
+        variant="danger"
+        disabled={pending}
+        onClick={() => {
+          reset();
+          void forgetPushSubscription()
+            .catch(() => undefined)
+            .then(() => logout())
+            .then((ok) => (ok ? drafts.signOut() : dropIfSessionEnded()));
+        }}
+      >
+        {pending ? "Signing out…" : "Sign out"}
+      </Button>
+      {error !== null && (
+        <p className={errorLine} role="alert">
+          Couldn&rsquo;t sign out. Check your connection and try again.
+        </p>
+      )}
+    </div>
   );
 }

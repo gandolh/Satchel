@@ -586,7 +586,7 @@ brief. Nothing was built.
   answer: a request without an answer ends after 10 seconds, and the chat list asks again after every reconnect.
 - [Brief 35](briefs/done/35-a-chat-you-have-read-takes-its-notification-away.md), A chat you have read takes its
   notification away: opening a chat clears its notification from the phone.
-- [Brief 36](briefs/todo/36-satchel-opens-by-itself-when-the-network-is-back.md), Satchel opens by itself when the
+- [Brief 36](briefs/done/36-satchel-opens-by-itself-when-the-network-is-back.md), Satchel opens by itself when the
   network is back: the start screen tries again by itself, and a sign-out that failed says so.
 - [Brief 37](briefs/done/37-a-long-group-name-leaves-room-for-the-time.md), A long group name leaves room for the
   time: a long group name in the chat list ends in "…" and the time stays in view.
@@ -667,3 +667,10 @@ connection opens. Ready for deploy: `node cli.ts satchel deploy` from vps-deploy
 The page closes the notification of every chat with no unread message, after the list changes and when the window gets
 the focus. Ready for deploy: `node cli.ts satchel deploy` from vps-deploy, then a check on the Android phone. See
 [the brief](briefs/done/35-a-chat-you-have-read-takes-its-notification-away.md).
+
+## [2026-12-22] done | Brief 36: Satchel opens by itself when the network is back
+
+"Can't reach Satchel" tries again on `online`, when the page is shown again and every ten seconds, after a failed
+session check as after a failed account check. A sign-out that fails says so. Ready for deploy:
+`node cli.ts satchel deploy` from vps-deploy. See
+[the brief](briefs/done/36-satchel-opens-by-itself-when-the-network-is-back.md).
