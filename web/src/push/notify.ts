@@ -54,6 +54,25 @@ export function notificationFor(
   };
 }
 
+/** What the worker does with a push: a notification, unless that chat is on the screen with the focus. */
+export async function showPush(
+  data: unknown,
+  base: string,
+  windows: readonly WindowLike[],
+  registration: Pick<ServiceWorkerRegistration, "showNotification">,
+): Promise<void> {
+  const payload = parsePushPayload(data);
+  if (payload === null) {
+    // Not one of ours (a DevTools test push, say). Still show something: a
+    // push that shows nothing counts against the site in Chrome and Safari.
+    await registration.showNotification("Satchel", { body: "New message", tag: "satchel", data: { path: base } });
+    return;
+  }
+  if (isShowingConversation(windows, base, payload.conversationId)) return;
+  const { title, options } = notificationFor(payload, base);
+  await registration.showNotification(title, options);
+}
+
 export function clickPath(data: unknown, base: string): string {
   const path = (data as Partial<NotificationData> | null)?.path;
   return typeof path === "string" && path.startsWith(base) ? path : base;

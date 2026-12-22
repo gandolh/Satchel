@@ -3,7 +3,7 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 interface Request {
-  answer: (title: string) => Promise<void>;
+  answer: (title: string, unreadCount?: number) => Promise<void>;
 }
 let requests: Request[];
 let sockets: FakeSocket[];
@@ -20,7 +20,7 @@ class FakeSocket {
 }
 
 /** The list as the server has it: one group, its title telling one answer from the next. */
-const list = (title: string) => ({
+const list = (title: string, unreadCount = 0) => ({
   conversations: [
     {
       id: "c1",
@@ -29,7 +29,7 @@ const list = (title: string) => ({
       createdAt: "2026-12-22T08:00:00.000Z",
       members: [],
       lastMessage: null,
-      unreadCount: 0,
+      unreadCount,
     },
   ],
 });
@@ -50,8 +50,8 @@ beforeEach(() => {
     return new Promise<Response>((resolve, reject) => {
       init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
       requests.push({
-        answer: async (title) => {
-          resolve(Response.json(list(title)));
+        answer: async (title, unreadCount) => {
+          resolve(Response.json(list(title, unreadCount)));
           await vi.advanceTimersByTimeAsync(0);
         },
       });
@@ -109,5 +109,50 @@ describe("the chat list", () => {
     await act(() => requests[0]?.answer("older") ?? Promise.resolve());
     expect(titles()).toEqual(["newer"]);
     live.stop();
+  });
+});
+
+describe("the notification of a chat", () => {
+  /** Whether the notification of "c1" is still shown. */
+  let shown: boolean;
+  let focused: boolean;
+
+  beforeEach(() => {
+    shown = true;
+    focused = true;
+    vi.spyOn(document, "hasFocus").mockImplementation(() => focused);
+    const notification = { tag: "c1", close: () => void (shown = false) };
+    const getRegistration = async () => ({ getNotifications: async () => [notification] });
+    Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: { getRegistration } });
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, "serviceWorker");
+  });
+
+  async function loaded(unreadCount: number) {
+    const conversations = await openList();
+    void conversations.refreshConversations();
+    await act(() => requests[0]?.answer("Friends", unreadCount) ?? Promise.resolve());
+    return conversations;
+  }
+
+  it("goes when the list has no unread message for it, and stays while it has one", async () => {
+    const { refreshConversations } = await loaded(1);
+    expect(shown).toBe(true);
+    void refreshConversations();
+    await act(() => requests[1]?.answer("Friends", 0) ?? Promise.resolve());
+    expect(shown).toBe(false);
+  });
+
+  it("waits for the window to get the focus, and then for an answer as new as that", async () => {
+    focused = false;
+    await loaded(0);
+    expect(shown).toBe(true);
+
+    focused = true;
+    await act(async () => void window.dispatchEvent(new Event("focus")));
+    expect(shown).toBe(true);
+    await act(() => requests[1]?.answer("Friends", 0) ?? Promise.resolve());
+    expect(shown).toBe(false);
   });
 });

@@ -6,7 +6,7 @@ import {
   type PrecacheEntry,
 } from "workbox-precaching";
 import { NavigationRoute, registerRoute } from "workbox-routing";
-import { clickPath, isShowingConversation, notificationFor, parsePushPayload, windowForClick } from "./push/notify";
+import { clickPath, showPush, windowForClick } from "./push/notify";
 
 declare const self: ServiceWorkerGlobalScope & { __WB_MANIFEST: (string | PrecacheEntry)[] };
 
@@ -37,19 +37,6 @@ function readJson(data: PushMessageData | null): unknown {
   }
 }
 
-async function showPush(data: PushMessageData | null): Promise<void> {
-  const payload = parsePushPayload(readJson(data));
-  if (payload === null) {
-    // Not one of ours (a DevTools test push, say). Still show something: a
-    // push that shows nothing counts against the site in Chrome and Safari.
-    await self.registration.showNotification("Satchel", { body: "New message", tag: "satchel", data: { path: BASE } });
-    return;
-  }
-  if (isShowingConversation(await windows(), BASE, payload.conversationId)) return;
-  const { title, options } = notificationFor(payload, BASE);
-  await self.registration.showNotification(title, options);
-}
-
 async function openChat(path: string): Promise<void> {
   const url = new URL(path, self.location.origin).href;
   const target = windowForClick(await windows(), BASE, path);
@@ -66,7 +53,7 @@ async function openChat(path: string): Promise<void> {
 }
 
 self.addEventListener("push", (event) => {
-  event.waitUntil(showPush(event.data));
+  event.waitUntil(windows().then((open) => showPush(readJson(event.data), BASE, open, self.registration)));
 });
 
 self.addEventListener("notificationclick", (event) => {

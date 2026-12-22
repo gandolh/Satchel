@@ -147,7 +147,7 @@ device's subscription is stored in `push_subs`. Every newly stored message
 is pushed to the other members' devices after the reply, never to Claude.
 In the inbox that means only Claude's replies push, to the owner (since 2026-10-28). The service worker
 ([web/src/sw.ts](../../web/src/sw.ts)) shows one notification per chat and
-skips it while that chat is focused. Code: [server/src/features/push/](../../server/src/features/push/); since 2026-12-20 the sender, the delivery's outcome and the browser's helpers come from the vendored `push` 1.0.0 library (`server/vendor/push/`, `web/vendor/push/`), so a fix goes into the library.
+skips it while that chat is focused. A focused page closes it once the chat has no unread message ([web/src/push/shown.ts](../../web/src/push/shown.ts)). Code: [server/src/features/push/](../../server/src/features/push/); since 2026-12-20 the sender, the delivery's outcome and the browser's helpers come from the vendored `push` 1.0.0 library (`server/vendor/push/`, `web/vendor/push/`), so a fix goes into the library.
 A subscription's endpoint must be a public https push service (`isPushEndpoint`
 in `shared/src/api.ts`): IP literals, `localhost` and single-label names are
 refused, so a member can't aim the server's pushes into its own network. An

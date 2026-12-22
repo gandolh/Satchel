@@ -58,3 +58,19 @@ All settled. None is open.
 - With notifications blocked, the list and the chat work as today and the console shows no error.
 - `npm run check` exits 0. Deploy step: web only, the owner's. Then once on the Android phone: read a chat from the
   app's icon, and the notification is gone.
+
+## Outcome (2026-12-22)
+
+Built, with one change to the focus step.
+
+- **On focus the page asks for the list first**, then checks. The list on the screen can be from before the window went
+  away, and a check against it would close the notification of a chat that got a message since. That breaks "a chat
+  with unread messages keeps its notification".
+- **The check after a list change** runs from `publish`, only when the list itself changed.
+- **`showPush`** is in `notify.ts` with its test; `sw.ts` passes it the windows and the registration.
+- **Walk** on a throwaway server with made-up accounts, in Chromium with notifications allowed: two pushes delivered to
+  the worker showed two notifications; opening one chat removed its own and left the other. With notifications denied
+  the list and the chat worked and the console had no error. No real push service or phone was tried.
+
+Ready for deploy: `node cli.ts satchel deploy` from vps-deploy. Then, on the Android phone, read a chat from the app's
+icon: the notification is gone.

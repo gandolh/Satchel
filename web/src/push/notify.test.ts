@@ -5,6 +5,7 @@ import {
   isShowingConversation,
   notificationFor,
   parsePushPayload,
+  showPush,
   windowForClick,
 } from "./notify";
 
@@ -86,5 +87,34 @@ describe("windowForClick", () => {
   it("never picks a window outside the app, and gives null when there is none", () => {
     expect(windowForClick([win("/ward/login", true)], BASE, "/satchel/c/c1")).toBeNull();
     expect(windowForClick([], BASE, "/satchel/c/c1")).toBeNull();
+  });
+});
+
+describe("showPush", () => {
+  const push = { conversationId: "c1", title: "bob", body: "Lunch?" };
+  const at = (path: string, focused: boolean) => ({ url: `${ORIGIN}${path}`, focused });
+
+  async function shownFor(data: unknown, windows: ReturnType<typeof at>[]) {
+    const shown: string[] = [];
+    await showPush(data, BASE, windows, {
+      showNotification: async (title, options) => void shown.push(`${title}: ${options?.tag}`),
+    });
+    return shown;
+  }
+
+  it("shows nothing while the chat is on the screen with the focus", async () => {
+    await expect(shownFor(push, [at("/satchel/c/c1", true)])).resolves.toEqual([]);
+  });
+
+  it.each([
+    ["no window", []],
+    ["the chat behind another window", [at("/satchel/c/c1", false)]],
+    ["another chat in front", [at("/satchel/c/c2", true)]],
+  ])("shows one notification with %s", async (_label, windows) => {
+    await expect(shownFor(push, windows)).resolves.toEqual(["bob: c1"]);
+  });
+
+  it("shows one for a push that isn't Satchel's", async () => {
+    await expect(shownFor(null, [at("/satchel/c/c1", true)])).resolves.toEqual(["Satchel: satchel"]);
   });
 });

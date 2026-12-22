@@ -584,7 +584,7 @@ brief. Nothing was built.
   connection dies without a close, the page notices within a minute and catches up.
 - [Brief 34](briefs/done/34-the-chat-list-never-waits-for-one-lost-answer.md), The chat list never waits for one lost
   answer: a request without an answer ends after 10 seconds, and the chat list asks again after every reconnect.
-- [Brief 35](briefs/todo/35-a-chat-you-have-read-takes-its-notification-away.md), A chat you have read takes its
+- [Brief 35](briefs/done/35-a-chat-you-have-read-takes-its-notification-away.md), A chat you have read takes its
   notification away: opening a chat clears its notification from the phone.
 - [Brief 36](briefs/todo/36-satchel-opens-by-itself-when-the-network-is-back.md), Satchel opens by itself when the
   network is back: the start screen tries again by itself, and a sign-out that failed says so.
@@ -661,3 +661,9 @@ over. A refused message has "Delete". Ready for deploy: `node cli.ts satchel dep
 Every request ends after 10 seconds, the session client's too, and the chat list is asked for anew each time the live
 connection opens. Ready for deploy: `node cli.ts satchel deploy` from vps-deploy. See
 [the brief](briefs/done/34-the-chat-list-never-waits-for-one-lost-answer.md).
+
+## [2026-12-22] done | Brief 35: a chat you have read takes its notification away
+
+The page closes the notification of every chat with no unread message, after the list changes and when the window gets
+the focus. Ready for deploy: `node cli.ts satchel deploy` from vps-deploy, then a check on the Android phone. See
+[the brief](briefs/done/35-a-chat-you-have-read-takes-its-notification-away.md).
