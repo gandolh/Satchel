@@ -536,3 +536,7 @@ Promoted from the todo of 2026-12-14. The push-settings tests' key helper drops 
 ## [2026-12-21] done | Brief 23: house-style 1.10.0, the vendored check and fast check
 
 38d885c. `vendor/house-style/` synced to 1.10.0; `check` and `check:fast` call the vendored runner and fast check; the repo's two script copies are gone. knip's `scripts/*.mjs` entry now matches nothing (a hint, not a failure). See [the brief](briefs/done/23-house-style-1-10-0-the-vendored-check-and-fast-check.md).
+
+## [2026-12-22] security | Vite 8.3.8
+
+From . GHSA-p4f5-76q4-ffq7 (critical): a dev server reachable from the network could be made to run code. Only the dev server and the build use Vite, so nothing needs a deploy. `npm run check` and the build pass.
