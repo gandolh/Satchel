@@ -77,6 +77,13 @@ export const migrations: readonly string[] = [
   `
   ALTER TABLE accounts ADD COLUMN active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1));
   `,
+  `
+  -- The session a subscription was saved in: auth_sessions.id_hash and expires_at (epoch milliseconds). Both are NULL
+  -- until the device saves its subscription again.
+  ALTER TABLE push_subs ADD COLUMN session_id_hash TEXT;
+  ALTER TABLE push_subs ADD COLUMN session_expires_at INTEGER
+    CHECK ((session_id_hash IS NULL) = (session_expires_at IS NULL));
+  `,
 ];
 
 export function migrate(db: Database, list: readonly string[] = migrations): void {

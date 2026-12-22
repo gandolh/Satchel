@@ -20,6 +20,7 @@ import {
 import { meRoutes } from "./features/me/index.js";
 import {
   createPushNotifier,
+  createSessionEnded,
   pushOff,
   pushRoutes,
   webPushSender,
@@ -141,6 +142,7 @@ export async function buildApp({
   const push = pushOptions
     ? createPushNotifier({
         store,
+        sessionEnded: createSessionEnded({ accounts, ...(ward ? { ward } : {}), clock, log: app.log }),
         publicKey: pushOptions.vapid.publicKey,
         send: pushOptions.send ?? webPushSender(pushOptions.vapid),
         log: app.log,

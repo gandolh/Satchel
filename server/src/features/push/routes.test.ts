@@ -3,7 +3,7 @@ import { errorResponseSchema, routes } from "@satchel/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Store } from "../../db/store.js";
 import { routeSchemas } from "../../testing/routeSchemas.js";
-import { startTestApp, type TestApp } from "../../testing/testApp.js";
+import { TEST_PASSWORD, startTestApp, type TestApp } from "../../testing/testApp.js";
 import { pushOff } from "./notifier.js";
 import { pushRoutes } from "./routes.js";
 import type { PushTarget, SendPush } from "./sender.js";
@@ -424,6 +424,236 @@ describe("an inactive account", () => {
     await send(cookieA, routes.createConversation.response.parse(made.json()).conversation.id, "welcome back");
     await t.settle();
     expect(t.sent.map((s) => s.endpoint)).toEqual([endpointOf("phone-b")]);
+  });
+});
+
+describe("a device's pushes follow its session", () => {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const NEW_PASSWORD = "another long password";
+  let chat: string;
+
+  beforeEach(async () => {
+    chat = await direct(cookieA, B.subject);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function device(name: string, cookie: string): Promise<string> {
+    expect((await subscribe(cookie, subscription(name))).json()).toEqual({ ok: true });
+    return cookie;
+  }
+
+  const meStatus = async (cookie: string) =>
+    (await t.app.inject({ method: "GET", url: "/api/me", headers: { cookie } })).statusCode;
+
+  function auth(url: string, cookie: string, payload?: object) {
+    const headers = { cookie, origin: t.origin };
+    return t.app.inject({ method: "POST", url, headers, ...(payload ? { payload } : {}) });
+  }
+
+  async function changePassword(cookie: string): Promise<void> {
+    const body = { currentPassword: TEST_PASSWORD, newPassword: NEW_PASSWORD };
+    expect((await auth("/auth/password", cookie, body)).statusCode).toBe(204);
+  }
+
+  function daysLater(days: number): void {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + days * DAY_MS });
+  }
+
+  /** Anybody's sign-in with a password also clears the sessions that ran out. */
+  async function somebodySignsIn(): Promise<string> {
+    const login = await auth("/auth/login", "", { username: B.username, password: TEST_PASSWORD });
+    expect(login.statusCode).toBe(200);
+    return String(login.headers["set-cookie"]).split(";")[0] ?? "";
+  }
+
+  /** Who gets the next message, once every push has gone out. */
+  async function devicesReached(): Promise<string[]> {
+    expect((await send(cookieA, chat, "are you there?")).statusCode).toBe(201);
+    await t.settle();
+    return t.sent.map((s) => s.endpoint.slice(endpointOf("").length));
+  }
+
+  it("a new password leaves only the device it was changed on", async () => {
+    const phone = await device("phone", cookieB);
+    const laptop = await device("laptop", await t.signIn(B));
+
+    await changePassword(laptop);
+
+    expect(await meStatus(phone)).toBe(401);
+    expect(await devicesReached()).toEqual(["laptop"]);
+    expect(endpoints(B.subject)).toEqual([endpointOf("laptop")]);
+  });
+
+  it("a disabled account gets nothing on any device", async () => {
+    const phone = await device("phone", cookieB);
+    await device("tablet", cookieC);
+    chat = await group(cookieA, "Hike", [B.subject, C.subject]);
+
+    await t.accounts.disableUser(B.subject);
+
+    expect(await meStatus(phone)).toBe(401);
+    expect(await devicesReached()).toEqual(["tablet"]);
+    expect(endpoints(B.subject)).toEqual([]);
+  });
+
+  it.each([
+    { who: "the device has asked", asks: true },
+    { who: "nobody has asked yet", asks: false },
+  ])("a session Ward ended gets nothing, when $who", async ({ asks }) => {
+    const { cookie, wardSid } = await t.signInWithWard(B);
+    const phone = await device("phone", cookie);
+    await device("laptop", cookieB);
+
+    t.fakeWard.setSession(wardSid, false);
+    t.advanceWard(31_000);
+    if (asks) expect(await meStatus(phone)).toBe(401);
+
+    expect(await devicesReached()).toEqual(["laptop"]);
+    expect(endpoints(B.subject)).toEqual([endpointOf("laptop")]);
+  });
+
+  it("a live Ward session gets its pushes, and Ward is asked", async () => {
+    await device("phone", (await t.signInWithWard(B)).cookie);
+    t.advanceWard(31_000);
+    const asked = t.fakeWard.statusCalls;
+
+    expect(await devicesReached()).toEqual(["phone"]);
+    expect(t.fakeWard.statusCalls).toBe(asked + 1);
+  });
+
+  it.each([
+    { what: "can't be reached", breaks: () => (t.fakeWard.down = true) },
+    { what: "refuses this app's key", breaks: () => (t.fakeWard.refuseClient = true) },
+  ])("a session is refused, not ended, while Ward $what: the push goes out", async ({ breaks }) => {
+    const phone = await device("phone", (await t.signInWithWard(B)).cookie);
+    t.advanceWard(31_000);
+    breaks();
+
+    expect(await meStatus(phone)).toBe(401);
+    expect(await devicesReached()).toEqual(["phone"]);
+    expect(endpoints(B.subject)).toEqual([endpointOf("phone")]);
+  });
+
+  it.each([
+    { what: "a sign-out", url: "/auth/logout", status: 204 },
+    { what: "Sign out of Ward too", url: "/auth/ward/logout", status: 200 },
+  ])("$what stops that device alone, without a word from its browser", async ({ url, status }) => {
+    const phone = await device("phone", (await t.signInWithWard(B)).cookie);
+    await device("tablet", (await t.signInWithWard(B)).cookie);
+    await device("laptop", cookieB);
+
+    expect((await auth(url, phone)).statusCode).toBe(status);
+
+    expect((await devicesReached()).sort()).toEqual(["laptop", "tablet"]);
+    expect(endpoints(B.subject)).toEqual([endpointOf("tablet"), endpointOf("laptop")]);
+  });
+
+  it("unlinking Ward stops every device that signed in with Ward, and no other", async () => {
+    const phone = await device("phone", (await t.signInWithWard(B)).cookie);
+    await device("tablet", (await t.signInWithWard(B)).cookie);
+    await device("laptop", cookieB);
+
+    const unlinked = await auth("/auth/ward/unlink", phone, { currentPassword: TEST_PASSWORD });
+    expect(unlinked.json()).toEqual({ signedOut: true });
+
+    expect(await devicesReached()).toEqual(["laptop"]);
+    expect(endpoints(B.subject)).toEqual([endpointOf("laptop")]);
+  });
+
+  it("a session that ran out keeps its notifications", async () => {
+    const phone = await device("phone", cookieB);
+
+    daysLater(15);
+    cookieA = await t.signIn(A);
+    await somebodySignsIn();
+
+    expect(await meStatus(phone)).toBe(401);
+    expect(await devicesReached()).toEqual(["phone"]);
+    expect(endpoints(B.subject)).toEqual([endpointOf("phone")]);
+  });
+
+  it("a session that was used past its first two weeks counts as ended when it is ended", async () => {
+    const { cookie: phone } = await t.signInWithWard(B);
+    await device("phone", phone);
+    daysLater(10);
+    expect((await t.app.inject({ method: "GET", url: "/auth/session", headers: { cookie: phone } })).statusCode).toBe(
+      200,
+    );
+
+    daysLater(6);
+    cookieA = await t.signIn(A);
+    expect((await auth("/auth/ward/logout", phone)).statusCode).toBe(200);
+
+    expect(await devicesReached()).toEqual([]);
+    expect(endpoints(B.subject)).toEqual([]);
+  });
+
+  it("a new password also stops a device whose session ran out before", async () => {
+    await device("phone", cookieB);
+    daysLater(15);
+    cookieA = await t.signIn(A);
+    const laptop = await device("laptop", await somebodySignsIn());
+
+    await changePassword(laptop);
+
+    expect(await devicesReached()).toEqual(["laptop"]);
+    expect(endpoints(B.subject)).toEqual([endpointOf("laptop")]);
+  });
+
+  it("a device that signs in again while Ward is asked about its old session stays subscribed", async () => {
+    const { cookie, wardSid } = await t.signInWithWard(B);
+    await device("phone", cookie);
+    let answer: (status: { active: false }) => void = () => undefined;
+    const ward = t.ward;
+    if (ward === undefined) throw new Error("this app has no Ward");
+    const asked = vi.spyOn(ward, "checkSession").mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+
+    await send(cookieA, chat, "are you there?");
+    await vi.waitFor(() => expect(asked).toHaveBeenCalledWith(wardSid, `ward-${B.subject}`));
+    await device("phone", await t.signIn(B));
+    answer({ active: false });
+    await t.settle();
+
+    expect(endpoints(B.subject)).toEqual([endpointOf("phone")]);
+  });
+
+  describe("with a subscription stored without its session", () => {
+    const forgetSessions = () =>
+      t.db.prepare("UPDATE push_subs SET session_id_hash = NULL, session_expires_at = NULL").run();
+
+    it("sends to it, until the device saves it again in a session that then ends", async () => {
+      await device("phone", cookieB);
+      await device("tablet", await t.signIn(B));
+      forgetSessions();
+      await device("tablet", cookieB);
+      await auth("/auth/logout", cookieB);
+
+      expect(await devicesReached()).toEqual(["phone"]);
+    });
+
+    it("a new password deletes it, and keeps the one of the device that changed it", async () => {
+      await device("phone", cookieB);
+      forgetSessions();
+      const laptop = await device("laptop", await t.signIn(B));
+      await device("tablet", cookieC);
+
+      await changePassword(laptop);
+
+      expect(endpoints(B.subject)).toEqual([endpointOf("laptop")]);
+      expect(endpoints(C.subject)).toEqual([endpointOf("tablet")]);
+    });
+
+    it("a disabled account's gets nothing, also when it was disabled from outside this server", async () => {
+      await device("phone", cookieB);
+      forgetSessions();
+      t.db.prepare("UPDATE auth_users SET disabled_at = 1 WHERE id = ?").run(B.subject);
+
+      expect(await devicesReached()).toEqual([]);
+      expect(endpoints(B.subject)).toEqual([]);
+    });
   });
 });
 

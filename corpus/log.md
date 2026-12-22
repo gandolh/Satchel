@@ -701,3 +701,10 @@ Turning notifications on and off, reading their state and ending them at sign-ou
 vendored copies. The rebinding after a sign-in stays in Satchel, and so does taking the device's notifications away at a
 sign-out. Ready for deploy: `node cli.ts satchel deploy` from vps-deploy. See
 [the brief](briefs/done/26-push-1-1-0-replaces-satchels-own-on-and-off.md).
+
+## [2026-12-22] done | A device's notifications belong to its session
+
+A push subscription is stored with the session it was saved in, and before each push the server looks whether that
+session was ended, also at Ward for one that began there. A session that ran out keeps its notifications. Database schema
+version 5: a server from before it doesn't start on the new database. Ready for deploy: `node cli.ts satchel server` from
+vps-deploy. See [push.md](wiki/push.md), split off [architecture.md](wiki/architecture.md).

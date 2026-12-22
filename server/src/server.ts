@@ -14,6 +14,7 @@ import {
 } from "./config.js";
 import { databasePath, openDb } from "./db/open.js";
 import { createStore } from "./db/store.js";
+import { withPushSubscriptions } from "./features/push/index.js";
 
 const envFile = loadEnvFile();
 
@@ -29,7 +30,7 @@ try {
 const db = openDb(databasePath(resolveDataDir(config.dataDir)));
 const store = createStore(db, systemClock);
 
-const accounts = createAccounts({ store: createSqliteStore(db) });
+const accounts = createAccounts({ store: withPushSubscriptions(createSqliteStore(db), store) });
 
 const linked = await linkExistingAccounts(db, accounts);
 if (linked.created.length > 0 || linked.failed.length > 0) {

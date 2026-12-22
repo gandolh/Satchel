@@ -88,10 +88,18 @@ export interface ListMessagesOptions {
 
 export const PUSH_SUBSCRIPTIONS_PER_ACCOUNT = 10;
 
+/** The session a device saved its subscription in. It ends at `expiresAt` (epoch milliseconds) unless it is renewed. */
+export interface PushSession {
+  idHash: string;
+  expiresAt: number;
+}
+
 export interface PushSubscriptionInput {
   endpoint: string;
   p256dh: string;
   auth: string;
+  /** Null for a subscription stored without one, until its device saves it again. */
+  session: PushSession | null;
 }
 
 export interface StoredPushSubscription extends PushSubscriptionInput {
@@ -145,6 +153,8 @@ interface PushSubRow {
   endpoint: string;
   p256dh: string;
   auth: string;
+  session_id_hash: string | null;
+  session_expires_at: number | null;
   created_at: string;
   last_success_at: string | null;
 }
@@ -304,13 +314,24 @@ export function createStore(db: Db, clock: Clock) {
     subject: string;
     p256dh: string;
     auth: string;
+    sessionIdHash: string | null;
+    sessionExpiresAt: number | null;
     now: string;
   }>(
-    `INSERT INTO push_subs (endpoint, subject, p256dh, auth, created_at)
-     VALUES (@endpoint, @subject, @p256dh, @auth, @now)`,
+    `INSERT INTO push_subs (endpoint, subject, p256dh, auth, session_id_hash, session_expires_at, created_at)
+     VALUES (@endpoint, @subject, @p256dh, @auth, @sessionIdHash, @sessionExpiresAt, @now)`,
   );
-  const rebindPushSubStmt = db.prepare<{ endpoint: string; subject: string; p256dh: string; auth: string }>(
-    "UPDATE push_subs SET subject = @subject, p256dh = @p256dh, auth = @auth WHERE endpoint = @endpoint",
+  const rebindPushSubStmt = db.prepare<{
+    endpoint: string;
+    subject: string;
+    p256dh: string;
+    auth: string;
+    sessionIdHash: string | null;
+    sessionExpiresAt: number | null;
+  }>(
+    `UPDATE push_subs SET subject = @subject, p256dh = @p256dh, auth = @auth,
+       session_id_hash = @sessionIdHash, session_expires_at = @sessionExpiresAt
+     WHERE endpoint = @endpoint`,
   );
   const trimPushSubsStmt = db.prepare<[string, string, number]>(
     `DELETE FROM push_subs WHERE subject = ? AND rowid NOT IN (
@@ -318,12 +339,21 @@ export function createStore(db: Db, clock: Clock) {
      )`,
   );
   const listPushSubsStmt = db.prepare<[string], PushSubRow>(
-    `SELECT endpoint, p256dh, auth, created_at, last_success_at FROM push_subs
+    `SELECT endpoint, p256dh, auth, session_id_hash, session_expires_at, created_at, last_success_at FROM push_subs
      WHERE subject = ? ORDER BY rowid`,
   );
   const deleteAllPushSubsStmt = db.prepare<[string]>("DELETE FROM push_subs WHERE subject = ?");
   const deleteOwnPushSubStmt = db.prepare<[string, string]>("DELETE FROM push_subs WHERE endpoint = ? AND subject = ?");
   const deletePushSubStmt = db.prepare<[string]>("DELETE FROM push_subs WHERE endpoint = ?");
+  const deletePushSubOfSessionStmt = db.prepare<[string, string | null]>(
+    "DELETE FROM push_subs WHERE endpoint = ? AND session_id_hash IS ?",
+  );
+  const deleteOtherPushSubsStmt = db.prepare<[string, string]>(
+    "DELETE FROM push_subs WHERE subject = ? AND session_id_hash IS NOT ?",
+  );
+  const movePushSessionEndStmt = db.prepare<[number, string]>(
+    "UPDATE push_subs SET session_expires_at = ? WHERE session_id_hash = ?",
+  );
   const pushDeliveredStmt = db.prepare<[string, string]>("UPDATE push_subs SET last_success_at = ? WHERE endpoint = ?");
 
   function markerOf(conversationId: string, member: string): number {
@@ -468,7 +498,14 @@ export function createStore(db: Db, clock: Clock) {
   });
 
   const savePushSubscriptionTx = db.transaction((subject: string, sub: PushSubscriptionInput): { created: boolean } => {
-    const params = { subject, endpoint: sub.endpoint, p256dh: sub.p256dh, auth: sub.auth };
+    const params = {
+      subject,
+      endpoint: sub.endpoint,
+      p256dh: sub.p256dh,
+      auth: sub.auth,
+      sessionIdHash: sub.session?.idHash ?? null,
+      sessionExpiresAt: sub.session?.expiresAt ?? null,
+    };
     const holder = pushSubOwnerStmt.get(sub.endpoint)?.subject;
     if (holder === subject) {
       rebindPushSubStmt.run(params);
@@ -592,6 +629,10 @@ export function createStore(db: Db, clock: Clock) {
         endpoint: row.endpoint,
         p256dh: row.p256dh,
         auth: row.auth,
+        session:
+          row.session_id_hash === null || row.session_expires_at === null
+            ? null
+            : { idHash: row.session_id_hash, expiresAt: row.session_expires_at },
         createdAt: row.created_at,
         lastSuccessAt: row.last_success_at,
       }));
@@ -599,6 +640,21 @@ export function createStore(db: Db, clock: Clock) {
 
     forgetPushEndpoint(endpoint: string): void {
       deletePushSubStmt.run(endpoint);
+    },
+
+    /** Only while it is still the subscription of that session: the device may have signed in again since. */
+    forgetPushOfSession(endpoint: string, sessionIdHash: string | null): void {
+      deletePushSubOfSessionStmt.run(endpoint, sessionIdHash);
+    },
+
+    /** Deletes the account's subscriptions, all but the one saved in the session given. */
+    forgetOtherPushes(subject: string, keptSessionIdHash?: string): void {
+      if (keptSessionIdHash === undefined) deleteAllPushSubsStmt.run(subject);
+      else deleteOtherPushSubsStmt.run(subject, keptSessionIdHash);
+    },
+
+    movePushSessionEnd(sessionIdHash: string, expiresAt: number): void {
+      movePushSessionEndStmt.run(expiresAt, sessionIdHash);
     },
 
     markPushDelivered(endpoint: string): void {

@@ -151,6 +151,28 @@ describe("openDb and migrations", () => {
     old.close();
   });
 
+  it("migration 5 adds the session to a version-4 database's push subscriptions and keeps them", () => {
+    const old = new Database(":memory:");
+    old.pragma("foreign_keys = ON");
+    migrate(old, migrations.slice(0, 4));
+    old
+      .prepare("INSERT INTO accounts (subject, display_name, created_at, last_seen_at) VALUES (?, 'Alice', ?, ?)")
+      .run(A, T0, T0);
+    old.prepare("INSERT INTO push_subs VALUES ('https://push.example/phone', ?, 'p', 'a', ?, NULL)").run(A, T0);
+    old.prepare("INSERT INTO push_subs VALUES ('https://push.example/laptop', ?, 'p', 'a', ?, ?)").run(A, T0, T0);
+
+    migrate(old);
+
+    expect(old.pragma("user_version", { simple: true })).toBe(migrations.length);
+    const kept = { p256dh: "p", auth: "a", session: null, createdAt: T0 };
+    expect(createStore(old, () => new Date(T0)).listPushSubscriptions(A)).toEqual([
+      { ...kept, endpoint: "https://push.example/phone", lastSuccessAt: null },
+      { ...kept, endpoint: "https://push.example/laptop", lastSuccessAt: T0 },
+    ]);
+    expect(() => old.prepare("UPDATE push_subs SET session_id_hash = 'h'").run()).toThrow(/CHECK/);
+    old.close();
+  });
+
   it("only a direct conversation has a direct_key, and a pair has one at most", () => {
     const insert = (id: string, kind: string, key: string | null) =>
       db
@@ -572,6 +594,7 @@ describe("an account that lost its Satchel grant", () => {
     endpoint: `https://fcm.googleapis.com/fcm/send/device-${String(n)}`,
     p256dh: "p256dh",
     auth: "auth",
+    session: null,
   });
   const active = (subject: string) =>
     db.prepare<[string], { active: number }>("SELECT active FROM accounts WHERE subject = ?").get(subject)?.active;
@@ -764,6 +787,7 @@ describe("push subscriptions", () => {
     endpoint: `https://fcm.googleapis.com/fcm/send/device-${String(n)}`,
     p256dh: `p256dh-${keys}`,
     auth: `auth-${keys}`,
+    session: null,
   });
   const endpoints = (subject: string) => store.listPushSubscriptions(subject).map((s) => s.endpoint);
 
@@ -810,6 +834,22 @@ describe("push subscriptions", () => {
     store.markPushDelivered(sub(2).endpoint);
     store.forgetPushEndpoint(sub(1).endpoint);
     expect(store.listPushSubscriptions(A)).toEqual([{ ...sub(2), createdAt: T0, lastSuccessAt: at }]);
+  });
+
+  it("keeps the session a subscription was last saved in, and moves its end when the session is renewed", () => {
+    const [first, second] = [
+      { idHash: "first", expiresAt: 1000 },
+      { idHash: "second", expiresAt: 2000 },
+    ];
+    const sessions = () => store.listPushSubscriptions(A).map((s) => s.session);
+    store.savePushSubscription(A, { ...sub(1), session: first });
+    store.savePushSubscription(A, { ...sub(2), session: first });
+    expect(sessions()).toEqual([first, first]);
+
+    store.savePushSubscription(A, { ...sub(2), session: second });
+    store.movePushSessionEnd("first", 5000);
+
+    expect(sessions()).toEqual([{ idHash: "first", expiresAt: 5000 }, second]);
   });
 
   it("an endpoint moving to another account becomes its newest and counts toward its cap", () => {

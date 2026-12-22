@@ -14,6 +14,7 @@ restarted at 01 on 2026-11-02 (see [log.md](../log.md)). 608 tests
 
 ## By area
 
+- **Notifications belong to a session** (2026-12-22). A device gets a push as long as its session may read the chats, and one that ran out unused keeps its notifications ([push.md](push.md)). Database schema version 5. Ready for deploy: `node cli.ts satchel server` from vps-deploy.
 - **Checked model of catching up** (2026-12-22). `.claude/skills/verify-thread-catch-up/` runs an open chat's loading, live messages, failures and sends in every order, and `check:conventions` fails when the modelled code changes. Four faults, all fixed, each with a replay test and a brief: 28 (a chat stopped at 2000 messages) is fixed and ready for deploy (`node cli.ts satchel deploy` from vps-deploy, web only); 29 (a live message between two pages) is fixed too, and ships with the same deploy; 30 (a refused page was never asked for again) and 31 (the sign stayed after a reconnect) are fixed too and ship with them. One question for the owner ([open-questions.md](open-questions.md)). [docs/user-flows.md](../../docs/user-flows.md) charts the four main flows. house-style 1.11.0. 707 tests ([messages-and-seen.md](messages-and-seen.md)).
 - **Push 1.1.0** (2026-12-22). The Notifications switch and the sign-out use the vendored library's flow; nothing changes on screen ([architecture.md](architecture.md), Push, [the brief](../briefs/done/26-push-1-1-0-replaces-satchels-own-on-and-off.md)). Ready for deploy: `node cli.ts satchel deploy` from vps-deploy.
 - **`satchel history`** (2026-12-22). With no flag it shows the newest 200 messages, so Claude sees whether a reply arrived ([claude-access.md](claude-access.md), [the brief](../briefs/done/25-satchel-history-starts-with-the-newest-messages.md)). Ready for deploy: `node cli.ts satchel server` from vps-deploy, then `npm run build` here for the linked CLI.
@@ -84,7 +85,7 @@ Each phase got a three-finder review followed by fix rounds; see `log.md`.
 
 - `satchel reply` makes a new client ID each run and doesn't retry, so a
   rerun after a timeout can post twice; check `satchel history` first.
-- A shared browser keeps the previous account's pushes until someone opens
-  Settings; after a VAPID key change, old subscriptions stay until their
-  devices turn notifications back on.
+- After a VAPID key change, old subscriptions stay until their devices turn
+  notifications back on.
+- A server from before schema version 5 doesn't start on a database that has it.
 - The iPhone has no share entry (Safari ignores `share_target`).

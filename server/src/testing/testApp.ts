@@ -13,6 +13,7 @@ import { SESSION_COOKIE, buildApp, type LogOptions, type PushOptions } from "../
 import type { Clock } from "../lib/clock.js";
 import { openDb, type Db } from "../db/open.js";
 import { createStore, type Store } from "../db/store.js";
+import { withPushSubscriptions } from "../features/push/index.js";
 import { FAKE_ISSUER, createFakeWard, newClientKey, type FakeWard } from "./fakeWard.js";
 
 export const TEST_ORIGIN = "http://127.0.0.1:5175";
@@ -58,7 +59,7 @@ export async function startTestApp(options: TestAppOptions = {}): Promise<TestAp
   const clock = options.clock ?? (() => new Date());
   const db = openDb(":memory:");
   const store = createStore(db, clock);
-  const accounts = createAccounts({ store: createSqliteStore(db) });
+  const accounts = createAccounts({ store: withPushSubscriptions(createSqliteStore(db), store) });
   const identities = createWardIdentities({ accounts });
 
   const fakeWard = createFakeWard();

@@ -55,7 +55,8 @@ The server refuses a Claude token on `/api/*` and a session cookie on `/claude/*
    seconds, and a page that hears nothing for 60 seconds connects again.
 4. In a friend chat with push set up, every member except the sender also
    gets a notification. In the Ideas inbox only Claude's replies send one,
-   to the owner.
+   to the owner. A device gets it as long as its session may read the chats,
+   and also when that session ran out unused.
 5. At home, `satchel unread` returns the messages above Claude's marker,
    oldest first. Reading moves no marker.
 6. `satchel seen N` moves Claude's marker forward to `N`, never back. The
