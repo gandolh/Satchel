@@ -571,3 +571,26 @@ From a dependency audit. `semver` 6.3.1 to 6.3.2 and 7.8.5 to 7.8.6 (GHSA-rfgr-c
 - [Brief 31](briefs/todo/31-the-sign-goes-away-when-the-connection-is-back.md), "Can't reach Satchel" stays after the connection is back. After 30.
 
 One question is open: whether your own message still marks the ones before it as seen ([open-questions.md](wiki/open-questions.md)). `docs/user-flows.md` charts the four main flows. house-style 1.11.0; `check:conventions` runs `check-models.mjs`. 705 tests. See [the brief](briefs/done/24-a-checked-model-of-catching-up-on-a-chat.md).
+
+## [2026-12-22] todo | Briefs 32 to 37 filed: a deeper improvements sweep
+
+An agent read this repo and ran it on made-up data, and each finding was checked again in the code before it became a
+brief. Nothing was built.
+
+- [Brief 32](briefs/todo/32-an-unsent-message-is-still-there-when-you-come-back.md), An unsent message is still there
+  when you come back: a message that wasn't sent stays in its chat with "Tap to retry" after Back, another chat, a
+  turned phone or a reload.
+- [Brief 33](briefs/todo/33-a-dead-live-connection-is-noticed.md), A dead live connection is noticed: when the live
+  connection dies without a close, the page notices within a minute and catches up.
+- [Brief 34](briefs/todo/34-the-chat-list-never-waits-for-one-lost-answer.md), The chat list never waits for one lost
+  answer: a request without an answer ends after 10 seconds, and the chat list asks again after every reconnect.
+- [Brief 35](briefs/todo/35-a-chat-you-have-read-takes-its-notification-away.md), A chat you have read takes its
+  notification away: opening a chat clears its notification from the phone.
+- [Brief 36](briefs/todo/36-satchel-opens-by-itself-when-the-network-is-back.md), Satchel opens by itself when the
+  network is back: the start screen tries again by itself, and a sign-out that failed says so.
+- [Brief 37](briefs/todo/37-a-long-group-name-leaves-room-for-the-time.md), A long group name leaves room for the
+  time: a long group name in the chat list ends in "…" and the time stays in view.
+
+Brief 25 was rewritten the same day: its first version left out the shared contract, and nothing told the route the cases
+apart. Briefs 26 and 27 say what they can't be built beside, and 27 follows the checked model's skill. Build 28 to 31,
+then 27, 32 and 33. 25 fits before 28 or after 31.

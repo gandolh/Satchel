@@ -1,6 +1,7 @@
 # Brief 26: push 1.1.0 replaces Satchel's own on and off
 
-**Depends on:** my-personal-skills' task 82 (push 1.1.0).
+**Depends on:** my-personal-skills' task 82 (push 1.1.0). Briefs 27 and 36 change `AuthGate.tsx` too: build one after
+the other.
 
 **Builder:** Sonnet: a swap onto library functions.
 

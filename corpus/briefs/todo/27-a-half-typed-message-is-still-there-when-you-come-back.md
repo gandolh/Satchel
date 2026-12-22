@@ -1,10 +1,12 @@
 # Brief 27: A half-typed message is still there when you come back
 
-**Depends on:** none.
+**Depends on:** brief 31. Briefs 28 to 31 change the same screen and the same checked model. Never at the same time as
+brief 26, which changes the sign-out too.
 
 **Builder:** Sonnet: a small store and one component.
 
-**Before you start:** run `brief-board guide`.
+**Before you start:** run `brief-board guide`. Read `.claude/skills/verify-thread-catch-up/SKILL.md`, "When you change
+the code".
 
 Filed 2026-12-22 by an improvements sweep over the estate's repos. The code was read again before filing. Line numbers
 are from that day.
@@ -29,8 +31,9 @@ All settled. None is open.
 
 ## Files you OWN
 
-- `web/src/thread/Composer.tsx`, a new `web/src/thread/drafts.ts`, `web/src/thread/ThreadScreen.tsx`, the sign-out
-  call and their tests
+- `web/src/thread/Composer.tsx`, a new `web/src/thread/drafts.ts`, `web/src/thread/ThreadScreen.tsx`,
+  `web/src/auth/AuthGate.tsx` (only the sign-out call) and their tests
+- `.claude/skills/verify-thread-catch-up/model.json`, only through the `sync` command
 
 ## Files you must NOT touch
 
@@ -40,9 +43,12 @@ All settled. None is open.
 
 1. Write the store with its tests, storage that is blocked or full included.
 2. Load the draft when the composer mounts and save it as the text changes.
+3. `ThreadScreen.tsx` is covered by the checked model. You change none of its steps, so run the skill's two commands and
+   then its `sync`. It needs Java 11 or later.
 
 ## Acceptance
 
 - Type, open another chat, come back: the text is there. Send it, leave, come back: the field is empty.
 - With `sessionStorage` blocked the composer works as today.
+- The model's runs give their recorded results.
 - `npm run check` exits 0. Deploy step: web only, the owner's.
