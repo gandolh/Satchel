@@ -1,4 +1,4 @@
-// push 1.0.0, built from the libraries repository (packages/push/).
+// push 1.1.0, built from the libraries repository (packages/push/).
 // MIT licensed; see LICENSE beside this file. Do not edit a vendored copy: vendor a newer build over it.
 /** How long one request to the push service may take, in milliseconds. */
 const PUSH_TIMEOUT_MS = 10_000;

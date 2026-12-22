@@ -1,33 +1,24 @@
-import { deletePushSubscription, savePushSubscription } from "../api";
+import type { PushApp } from "../../vendor/push/push.js";
+import { subscriptionBody } from "../../vendor/push/push.js";
+import { deletePushSubscription, getPushKey, savePushSubscription } from "../api";
 import { appBase } from "../base";
-import { subscriptionBody } from "./subscription";
 
-export const SIGN_OUT_PUSH_MS = 2000;
-const DELETE_TIMEOUT_MS = 1500;
+/** What the push library needs of Satchel: where its service worker is registered, and the three calls. */
+export const push: PushApp = {
+  scope: appBase(),
+  key: async () => (await getPushKey()).publicKey,
+  save: (subscription) => savePushSubscription(subscription),
+  delete: (endpoint) => deletePushSubscription(endpoint),
+};
 
 export interface SubscriptionLike {
-  endpoint: string;
   toJSON(): PushSubscriptionJSON;
-  unsubscribe(): Promise<boolean>;
 }
 
 export interface PushAccountDeps {
   current(): Promise<SubscriptionLike | null>;
   permission(): NotificationPermission;
-  save: typeof savePushSubscription;
-  forget(endpoint: string): Promise<unknown>;
-}
-
-export async function withDeadline<T>(promise: Promise<T>, ms: number): Promise<T | undefined> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<undefined>((resolve) => {
-    timer = setTimeout(() => resolve(undefined), ms);
-  });
-  try {
-    return await Promise.race([promise.catch(() => undefined), deadline]);
-  } finally {
-    clearTimeout(timer);
-  }
+  save: PushApp["save"];
 }
 
 export function shouldRebind(permission: NotificationPermission, subscription: unknown): boolean {
@@ -36,30 +27,15 @@ export function shouldRebind(permission: NotificationPermission, subscription: u
 
 async function currentSubscription(): Promise<SubscriptionLike | null> {
   if (!("serviceWorker" in navigator)) return null;
-  const registration = await navigator.serviceWorker.getRegistration(appBase());
+  const registration = await navigator.serviceWorker.getRegistration(push.scope);
   return (await registration?.pushManager.getSubscription()) ?? null;
 }
 
 const browserDeps: PushAccountDeps = {
   current: currentSubscription,
   permission: () => (typeof Notification === "undefined" ? "denied" : Notification.permission),
-  save: savePushSubscription,
-  forget: (endpoint) => deletePushSubscription(endpoint, { signal: AbortSignal.timeout(DELETE_TIMEOUT_MS) }),
+  save: push.save,
 };
-
-export async function forgetPushSubscription(
-  deps: PushAccountDeps = browserDeps,
-  ms: number = SIGN_OUT_PUSH_MS,
-): Promise<void> {
-  await withDeadline(
-    (async () => {
-      const subscription = await deps.current();
-      if (subscription === null) return;
-      await Promise.allSettled([deps.forget(subscription.endpoint), subscription.unsubscribe()]);
-    })(),
-    ms,
-  );
-}
 
 export async function rebindPushSubscription(deps: PushAccountDeps = browserDeps): Promise<void> {
   try {

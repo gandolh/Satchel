@@ -17,6 +17,7 @@ beforeEach(() => {
   notified = true;
   const notification = { tag: "c1", close: () => void (notified = false) };
   const getRegistration = async () => ({
+    scope: location.href,
     getNotifications: async () => [notification],
     pushManager: { getSubscription: async () => null },
   });

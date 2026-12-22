@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { base64UrlToBytes, isIos, pushSupport, sameKey, subscriptionBody, type PushEnvironment } from "./subscription";
+import {
+  base64UrlToBytes,
+  isIos,
+  pushSupport,
+  sameKey,
+  subscriptionBody,
+  type PushEnvironment,
+} from "../../vendor/push/push.js";
 
 const CHROME_ANDROID =
   "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0 Mobile Safari/537.36";

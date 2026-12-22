@@ -6,13 +6,6 @@ import { configureAuth, getAuthClient } from "../../vendor/ward/ward-auth-react.
 import { refreshConversations, useConversations } from "../chats/conversations";
 import { AuthGate, SignOutButton } from "./AuthGate";
 
-/** What was asked of the push helpers and of the sign-out, in the order it was asked. */
-const asked = vi.hoisted((): string[] => []);
-vi.mock("../push/account", () => ({
-  rebindPushSubscription: async () => void asked.push("rebind"),
-  forgetPushSubscription: async () => void asked.push("forget"),
-}));
-
 const ward = { enabled: false, linked: false };
 let account: string | null;
 /** The chat lists asked for and not yet answered. */
@@ -195,11 +188,27 @@ describe("two tries for the account at once", () => {
 
 describe("push at sign-in and sign-out", () => {
   let logoutStatus: number;
+  /** What the server was asked about this device and the session, in order. */
+  let asked: string[];
 
   beforeEach(() => {
-    asked.length = 0;
+    asked = [];
     logoutStatus = 200;
-    vi.stubGlobal("fetch", async (url: string) => {
+    const endpoint = "https://push.example/this-device";
+    const subscription = {
+      endpoint,
+      toJSON: () => ({ endpoint, keys: { p256dh: `B${"A".repeat(86)}`, auth: "A".repeat(22) } }),
+      unsubscribe: async () => true,
+    };
+    const registration = { scope: location.href, pushManager: { getSubscription: async () => subscription } };
+    const serviceWorker = { getRegistration: async () => registration };
+    Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: serviceWorker });
+    vi.stubGlobal("Notification", { permission: "granted" });
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      if (url.endsWith("/push/subscriptions")) {
+        asked.push(init.method === "DELETE" ? "forget" : "rebind");
+        return Response.json({ ok: true });
+      }
       if (url.endsWith("/me")) return Response.json({ subject: "ana", displayName: "Ana", inboxId: null });
       if (url.endsWith("/auth/logout")) {
         asked.push("logout");
@@ -209,6 +218,10 @@ describe("push at sign-in and sign-out", () => {
       return Response.json({ user, session: { origin: "local" }, ward });
     });
     configureAuth({ basePath: "/auth" });
+  });
+
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, "serviceWorker");
   });
 
   const press = () => act(async () => void fireEvent.click(screen.getByRole("button", { name: "Sign out" })));

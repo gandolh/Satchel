@@ -1,16 +1,15 @@
-import { useEffect, useId, useState } from "react";
-import { Switch } from "../components/ui/Switch";
-import { ApiError, deletePushSubscription, getPushKey, savePushSubscription, SignedOut } from "../api";
+import { useEffect, useId, useRef, useState } from "react";
 import {
-  base64UrlToBytes,
+  disablePush,
+  enablePush,
   isIos,
-  pushRegistration,
-  pushSupport,
   readEnvironment,
-  sameKey,
-  subscribeWith,
-  subscriptionBody,
-} from "../push/subscription";
+  readPushState,
+  type PushState,
+} from "../../vendor/push/push.js";
+import { Switch } from "../components/ui/Switch";
+import { ApiError, SignedOut } from "../api";
+import { push } from "../push/account";
 import { Button } from "../components/ui/Button";
 import { Card } from "../layout/Card";
 
@@ -21,7 +20,7 @@ export type NotificationsView =
   | { kind: "unsupported" }
   | { kind: "server-off" }
   | { kind: "check-failed" }
-  | { kind: "ready"; on: boolean; permission: NotificationPermission; publicKey: string; ios: boolean };
+  | { kind: "ready"; on: boolean; blocked: boolean; ios: boolean };
 
 export const IOS_HOME_SCREEN_MESSAGE =
   "Add Satchel to your Home Screen first (Share → Add to Home Screen), then turn this on there.";
@@ -95,11 +94,11 @@ export function NotificationsCard({
             <Switch
               checked={view.on}
               aria-describedby={hintId}
-              disabled={busy || view.permission === "denied"}
+              disabled={busy || view.blocked}
               onCheckedChange={(checked) => onToggle?.(checked)}
             />
           </label>
-          {view.permission === "denied" && (
+          {view.blocked && (
             <p className="rounded-md bg-accent-soft p-3 text-compact text-on-accent-soft">{deniedHelp(view.ios)}</p>
           )}
         </>
@@ -114,32 +113,27 @@ export function NotificationsCard({
   );
 }
 
-async function loadView(): Promise<NotificationsView> {
-  const env = readEnvironment();
-  const support = pushSupport(env);
-  if (support !== "ok") return { kind: support };
+/** "on-unsaved" reads as on: the server didn't take the device this time, and the next look here sends it again. */
+function viewOf(state: PushState): NotificationsView {
+  switch (state) {
+    case "on":
+    case "on-unsaved":
+      return { kind: "ready", on: true, blocked: false, ios: isIos(readEnvironment()) };
+    case "off":
+    case "blocked":
+      return { kind: "ready", on: false, blocked: state === "blocked", ios: isIos(readEnvironment()) };
+    default:
+      return { kind: state };
+  }
+}
 
-  let publicKey: string;
+async function readView(): Promise<NotificationsView> {
   try {
-    ({ publicKey } = await getPushKey());
+    return viewOf(await readPushState(push));
   } catch (error) {
     if (error instanceof ApiError && error.code === "not_found") return { kind: "server-off" };
     throw error;
   }
-
-  const registration = await pushRegistration();
-  if (registration === null) return { kind: "unsupported" };
-  const permission = Notification.permission;
-  const subscription = await registration.pushManager.getSubscription();
-  const on =
-    permission === "granted" &&
-    subscription !== null &&
-    sameKey(subscription.options.applicationServerKey, base64UrlToBytes(publicKey));
-  if (on) {
-    const body = subscriptionBody(subscription.toJSON());
-    if (body) savePushSubscription(body).catch(() => undefined);
-  }
-  return { kind: "ready", on, permission, publicKey, ios: isIos(env) };
 }
 
 export function Notifications() {
@@ -149,13 +143,16 @@ export function Notifications() {
   const [note, setNote] = useState<string | null>(null);
 
   const [attempt, setAttempt] = useState(0);
+  /** Goes up as a use of the switch begins and ends: a check that was under way then shows what was true before. */
+  const uses = useRef(0);
 
   useEffect(() => {
     let live = true;
     const check = () => {
-      loadView().then(
+      const before = uses.current;
+      readView().then(
         (next) => {
-          if (live) setView(next);
+          if (live && uses.current === before) setView(next);
         },
         (e: unknown) => {
           if (live && !(e instanceof SignedOut))
@@ -187,59 +184,41 @@ export function Notifications() {
     );
   }
 
-  const turnOn = async () => {
-    const asked =
-      Notification.permission === "granted" ? Promise.resolve("granted" as const) : Notification.requestPermission();
+  const begin = () => {
+    uses.current += 1;
     setBusy(true);
     setError(null);
     setNote(null);
+  };
+  const end = () => {
+    uses.current += 1;
+    setBusy(false);
+  };
+
+  const turnOn = async () => {
+    begin();
     try {
-      const permission = await asked;
-      if (permission !== "granted") {
-        setView({ ...view, on: false, permission });
-        if (permission === "default")
-          setNote("Satchel needs your permission to notify you. Turn this on again to be asked.");
-        return;
-      }
-      const registration = await pushRegistration();
-      if (registration === null) {
-        setView({ kind: "unsupported" });
-        return;
-      }
-      const subscription = await subscribeWith(registration, view.publicKey);
-      const body = subscriptionBody(subscription.toJSON());
-      if (body === null) throw new Error("The browser's subscription has no keys.");
-      try {
-        await savePushSubscription(body);
-      } catch (e) {
-        await subscription.unsubscribe().catch(() => undefined);
-        throw e;
-      }
-      setView({ ...view, on: true, permission });
+      const result = await enablePush(push);
+      if (result === "no-worker") setView({ kind: "unsupported" });
+      else setView({ ...view, on: result === "on", blocked: result === "blocked" });
+      if (result === "dismissed")
+        setNote("Satchel needs your permission to notify you. Turn this on again to be asked.");
     } catch (e) {
       if (!(e instanceof SignedOut)) setError(errorMessage(e, true));
     } finally {
-      setBusy(false);
+      end();
     }
   };
 
   const turnOff = async () => {
-    setBusy(true);
-    setError(null);
-    setNote(null);
+    begin();
     try {
-      const registration = await pushRegistration();
-      const subscription = registration ? await registration.pushManager.getSubscription() : null;
-      if (subscription !== null) {
-        const { endpoint } = subscription;
-        await subscription.unsubscribe();
-        await deletePushSubscription(endpoint).catch(() => undefined);
-      }
+      await disablePush(push);
       setView({ ...view, on: false });
     } catch (e) {
       if (!(e instanceof SignedOut)) setError(errorMessage(e, false));
     } finally {
-      setBusy(false);
+      end();
     }
   };
 

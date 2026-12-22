@@ -1,11 +1,12 @@
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
+import { forgetPush } from "../../vendor/push/push.js";
 import { useLogout, useSession } from "../../vendor/ward/ward-auth-react.js";
 import { CHAT_LIST_POLL_MS, conversationsBelongTo } from "../chats/conversations";
 import { Button } from "../components/ui/Button";
 import { Gate, GateMessage } from "../layout/Gate";
 import { errorLine } from "../layout/looks";
 import { live } from "../live";
-import { forgetPushSubscription, rebindPushSubscription } from "../push/account";
+import { push, rebindPushSubscription } from "../push/account";
 import { LoginPage } from "./LoginPage";
 import { checkSession, clearDevice, clearIfSessionEnded, MeContext, type GateState } from "./session";
 
@@ -135,8 +136,7 @@ export function SignOutButton() {
         disabled={pending}
         onClick={() => {
           reset();
-          void forgetPushSubscription()
-            .catch(() => undefined)
+          void forgetPush(push)
             .then(() => logout())
             .then((ok) => (ok ? clearDevice() : clearIfSessionEnded()));
         }}

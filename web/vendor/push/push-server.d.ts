@@ -1,4 +1,4 @@
-// push 1.0.0, built from the libraries repository (packages/push/).
+// push 1.1.0, built from the libraries repository (packages/push/).
 // MIT licensed; see LICENSE beside this file. Do not edit a vendored copy: vendor a newer build over it.
 /** Where one device's pushes go: the push service's endpoint and the subscription's keys. */
 interface PushTarget {

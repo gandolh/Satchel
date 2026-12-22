@@ -7,13 +7,7 @@ function render(view: NotificationsView, extra: { busy?: boolean; error?: string
   return renderToStaticMarkup(createElement(NotificationsCard, { view, ...extra }));
 }
 
-const ready = (on: boolean, permission: NotificationPermission = "granted", ios = false): NotificationsView => ({
-  kind: "ready",
-  on,
-  permission,
-  publicKey: "BPUB",
-  ios,
-});
+const ready = (on: boolean, blocked = false, ios = false): NotificationsView => ({ kind: "ready", on, blocked, ios });
 
 describe("NotificationsCard", () => {
   it("tells an iPhone in Safari to add Satchel to the Home Screen first, with no switch", () => {
@@ -54,10 +48,10 @@ describe("NotificationsCard", () => {
   });
 
   it("explains how to re-enable a block, for a computer or Android and for an iPhone", () => {
-    const blocked = render(ready(false, "denied"));
+    const blocked = render(ready(false, true));
     expect(blocked).toContain('disabled=""');
     expect(blocked).toContain("site settings");
-    expect(render(ready(false, "denied", true))).toContain("Settings → Notifications → Satchel");
+    expect(render(ready(false, true, true))).toContain("Settings → Notifications → Satchel");
     expect(deniedHelp(false)).not.toBe(deniedHelp(true));
   });
 

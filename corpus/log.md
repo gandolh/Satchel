@@ -552,7 +552,7 @@ before it became a brief. Nothing was built.
 
 - [Brief 25](briefs/done/25-satchel-history-starts-with-the-newest-messages.md), satchel history starts with the
   newest messages: with no flags the CLI showed the oldest 200.
-- [Brief 26](briefs/todo/26-push-1-1-0-replaces-satchels-own-on-and-off.md), push 1.1.0 replaces Satchel's own on and
+- [Brief 26](briefs/done/26-push-1-1-0-replaces-satchels-own-on-and-off.md), push 1.1.0 replaces Satchel's own on and
   off: Satchel's flow became the library's; the app drops its copy.
 - [Brief 27](briefs/done/27-a-half-typed-message-is-still-there-when-you-come-back.md), A half-typed message is still
   there when you come back: leaving a chat no longer empties the field.
@@ -694,3 +694,10 @@ With no flag it shows the newest 200, oldest first, and names `--after 0` when t
 optional `older`, so a CLI from before this stops on `history` after the deploy until it is rebuilt. Ready for deploy:
 `node cli.ts satchel server` from vps-deploy, then `npm run build` here. See
 [the brief](briefs/done/25-satchel-history-starts-with-the-newest-messages.md).
+
+## [2026-12-22] done | Brief 26: push 1.1.0 replaces Satchel's own on and off
+
+Turning notifications on and off, reading their state and ending them at sign-out are the library's now, in both
+vendored copies. The rebinding after a sign-in stays in Satchel, and so does taking the device's notifications away at a
+sign-out. Ready for deploy: `node cli.ts satchel deploy` from vps-deploy. See
+[the brief](briefs/done/26-push-1-1-0-replaces-satchels-own-on-and-off.md).

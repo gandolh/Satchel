@@ -1,19 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  forgetPushSubscription,
-  rebindPushSubscription,
-  shouldRebind,
-  withDeadline,
-  type PushAccountDeps,
-  type SubscriptionLike,
-} from "./account";
+import { forgetPush } from "../../vendor/push/push.js";
+import { push, rebindPushSubscription, shouldRebind, type PushAccountDeps, type SubscriptionLike } from "./account";
 
-function subscription(): SubscriptionLike & { unsubscribe: ReturnType<typeof vi.fn> } {
-  return {
-    endpoint: "https://push.example/abc",
-    toJSON: () => ({ endpoint: "https://push.example/abc", keys: { p256dh: "P", auth: "A" } }),
-    unsubscribe: vi.fn(async () => true),
-  };
+function subscription(): SubscriptionLike {
+  return { toJSON: () => ({ endpoint: "https://push.example/abc", keys: { p256dh: "P", auth: "A" } }) };
 }
 
 function deps(over: Partial<PushAccountDeps> = {}): PushAccountDeps {
@@ -21,7 +11,6 @@ function deps(over: Partial<PushAccountDeps> = {}): PushAccountDeps {
     current: async () => null,
     permission: () => "granted",
     save: vi.fn(async () => ({ ok: true as const })),
-    forget: vi.fn(async () => undefined),
     ...over,
   };
 }
@@ -37,46 +26,47 @@ describe("shouldRebind", () => {
   });
 });
 
-describe("withDeadline", () => {
-  it("gives up after the deadline and swallows failures", async () => {
-    vi.useFakeTimers();
-    const slow = withDeadline(new Promise<string>(() => undefined), 2000);
-    await vi.advanceTimersByTimeAsync(2000);
-    expect(await slow).toBeUndefined();
-    expect(await withDeadline(Promise.reject(new Error("x")), 2000)).toBeUndefined();
-    expect(await withDeadline(Promise.resolve("ok"), 2000)).toBe("ok");
-  });
-});
+describe("forgetPush, as the sign-out calls it", () => {
+  afterEach(() => vi.unstubAllGlobals());
 
-describe("forgetPushSubscription", () => {
+  /** A device subscribed under Satchel's scope, or one that isn't. Returns whether it still is. */
+  function device(subscribed: boolean) {
+    const sub = { endpoint: "https://push.example/abc", unsubscribe: async () => !(subscribed = false) };
+    const scope = "https://satchel.test/";
+    vi.stubGlobal("location", { href: scope });
+    const registration = { scope, pushManager: { getSubscription: async () => (subscribed ? sub : null) } };
+    vi.stubGlobal("navigator", { serviceWorker: { getRegistration: async () => registration } });
+    return () => subscribed;
+  }
+
   it("deletes the endpoint on the server and unsubscribes", async () => {
-    const sub = subscription();
-    const d = deps({ current: async () => sub });
-    await forgetPushSubscription(d);
-    expect(d.forget).toHaveBeenCalledWith("https://push.example/abc");
-    expect(sub.unsubscribe).toHaveBeenCalled();
+    const subscribed = device(true);
+    const deleted: string[] = [];
+    await forgetPush({ scope: push.scope, delete: async (endpoint) => deleted.push(endpoint) });
+    expect(deleted).toEqual(["https://push.example/abc"]);
+    expect(subscribed()).toBe(false);
   });
 
   it("still unsubscribes when the server call fails, and never throws", async () => {
-    const sub = subscription();
-    await forgetPushSubscription(
-      deps({ current: async () => sub, forget: async () => Promise.reject(new Error("down")) }),
-    );
-    expect(sub.unsubscribe).toHaveBeenCalled();
+    const subscribed = device(true);
+    await forgetPush({ scope: push.scope, delete: async () => Promise.reject(new Error("down")) });
+    expect(subscribed()).toBe(false);
   });
 
   it("does nothing without a subscription", async () => {
-    const d = deps();
-    await forgetPushSubscription(d);
-    expect(d.forget).not.toHaveBeenCalled();
+    device(false);
+    const deleted: string[] = [];
+    await forgetPush({ scope: push.scope, delete: async (endpoint) => deleted.push(endpoint) });
+    expect(deleted).toEqual([]);
   });
 
-  it("returns within the deadline when the server hangs", async () => {
+  it("returns after two seconds when the server hangs", async () => {
     vi.useFakeTimers();
-    const d = deps({ current: async () => subscription(), forget: () => new Promise(() => undefined) });
-    const done = forgetPushSubscription(d, 2000);
+    const subscribed = device(true);
+    const done = forgetPush({ scope: push.scope, delete: () => new Promise(() => undefined) });
     await vi.advanceTimersByTimeAsync(2000);
     await expect(done).resolves.toBeUndefined();
+    expect(subscribed()).toBe(false);
   });
 });
 

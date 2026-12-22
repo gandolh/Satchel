@@ -44,3 +44,19 @@ All settled. None is open.
 
 - The tests in `web/src/push/` that describe behaviour still pass, moved onto the library's names.
 - `npm run check` exits 0. Deploy step: web only, the owner's.
+
+## Outcome (2026-12-22)
+
+Built as written.
+
+- **`web/src/push/account.ts`** holds `push`, what the library needs of Satchel (the worker's scope and the three
+  calls), and `rebindPushSubscription`. `web/src/push/subscription.ts` is gone; the screens import the library.
+- **The Notifications screen** reads "on-unsaved" as on, as it did when a repeated save failed. A check takes as long as
+  that save now, so one that was under way when the switch is used no longer changes the switch.
+- **The sign-out** calls `forgetPush`, and then takes away the notifications on the device, which stays Satchel's own
+  (`clearDevice` in `web/src/auth/session.ts`).
+- **Differs before the service worker is active**: the switch shows off at once, where the screen waited four seconds
+  and said that the browser can't show notifications. It says so when the switch is used.
+- **Tests**: `Notifications.page.test.tsx` runs the whole screen. Its first eight tests passed on the old code too.
+
+Ready for deploy: `node cli.ts satchel deploy` from vps-deploy.
