@@ -588,7 +588,7 @@ brief. Nothing was built.
   notification away: opening a chat clears its notification from the phone.
 - [Brief 36](briefs/todo/36-satchel-opens-by-itself-when-the-network-is-back.md), Satchel opens by itself when the
   network is back: the start screen tries again by itself, and a sign-out that failed says so.
-- [Brief 37](briefs/todo/37-a-long-group-name-leaves-room-for-the-time.md), A long group name leaves room for the
+- [Brief 37](briefs/done/37-a-long-group-name-leaves-room-for-the-time.md), A long group name leaves room for the
   time: a long group name in the chat list ends in "…" and the time stays in view.
 
 Brief 25 was rewritten the same day: its first version left out the shared contract, and nothing told the route the cases
@@ -624,3 +624,8 @@ are fixed. Ready for deploy: `node cli.ts satchel deploy` from vps-deploy. See
 
 The tab keeps one draft per account and chat until it is sent, emptied or the account signs out. Ready for deploy:
 `node cli.ts satchel deploy` from vps-deploy. See [the brief](briefs/done/27-a-half-typed-message-is-still-there-when-you-come-back.md).
+
+## [2026-12-22] done | Brief 37: a long group name leaves room for the time
+
+The name in a chat row is cut with an ellipsis and the time stays on screen. Ready for deploy:
+`node cli.ts satchel deploy` from vps-deploy. See [the brief](briefs/done/37-a-long-group-name-leaves-room-for-the-time.md).

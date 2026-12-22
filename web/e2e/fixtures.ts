@@ -46,7 +46,7 @@ const rest = message(3, "boris", "boris", "Can you send the rest tonight?", 0, "
 
 const lastAlma = aboutSaturday[aboutSaturday.length - 1] ?? idea;
 
-function conversations(role: Role) {
+function conversations(role: Role, groupTitle = "Weekend trip") {
   const inbox = {
     id: "inbox",
     kind: "inbox",
@@ -67,7 +67,7 @@ function conversations(role: Role) {
     {
       id: "trip",
       kind: "group",
-      title: "Weekend trip",
+      title: groupTitle,
       members: [member(ME, ME_NAME), member("alma", "alma"), member("cleo", "cleo"), member("boris", "boris")],
       lastMessage: map,
       unreadCount: 4,
@@ -110,10 +110,11 @@ export interface StubOptions {
   list?: ListState;
   role?: Role;
   people?: "some" | "none";
+  groupTitle?: string;
 }
 
 export async function stubApi(page: Page, options: StubOptions = {}) {
-  const { session = "signed-in", list = "full", role = "owner", people = "some" } = options;
+  const { session = "signed-in", list = "full", role = "owner", people = "some", groupTitle } = options;
   await page.clock.install({ time: NOW });
   await page.clock.setFixedTime(NOW);
 
@@ -128,7 +129,7 @@ export async function stubApi(page: Page, options: StubOptions = {}) {
   await page.route("**/satchel-api/api/conversations", (route) => {
     if (list === "loading") return;
     if (list === "error") return route.abort();
-    return route.fulfill({ json: { conversations: list === "empty" ? [] : conversations(role) } });
+    return route.fulfill({ json: { conversations: list === "empty" ? [] : conversations(role, groupTitle) } });
   });
   await page.route("**/satchel-api/api/people", (route) =>
     route.fulfill({ json: { people: people === "none" ? [] : PEOPLE } }),

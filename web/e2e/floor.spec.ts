@@ -77,3 +77,19 @@ for (const theme of THEMES) {
     });
   }
 }
+
+const LONG_NAME = "Weekend trip to the mountains with everybody who said yes and two who are unsure";
+
+for (const theme of ["light", "dark"] as const) {
+  for (const width of [390, 1280]) {
+    test(`a group name of 80 characters leaves the time in its row, ${width} px, ${theme}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await open(page, { name: "long-name", path: "/satchel/", stubs: { groupTitle: LONG_NAME } }, theme);
+      const row = page.getByRole("link", { name: LONG_NAME });
+      const rowBox = await row.boundingBox();
+      const timeBox = await row.locator("time").boundingBox();
+      if (!rowBox || !timeBox) throw new Error("the row and its time are on the screen");
+      expect(timeBox.x + timeBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width);
+    });
+  }
+}

@@ -44,7 +44,7 @@ export function ChatRow({ conversation, me, selected }: ChatRowProps) {
         <span className="flex min-w-0 items-baseline gap-2">
           <span
             className={cn(
-              "min-w-0 flex-none overflow-hidden text-input font-semibold text-ellipsis whitespace-nowrap group-aria-[current=page]:font-bold",
+              "min-w-0 flex-initial overflow-hidden text-input font-semibold text-ellipsis whitespace-nowrap group-aria-[current=page]:font-bold",
               inbox && "text-on-ok-soft",
             )}
           >

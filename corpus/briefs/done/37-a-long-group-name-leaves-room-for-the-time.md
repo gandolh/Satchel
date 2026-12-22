@@ -46,3 +46,10 @@ All settled. None is open.
 
 - The check passes at both widths, in light and dark.
 - `npm run check` exits 0, and `npm run test:e2e -w @satchel/web` passes. Deploy step: web only, the owner's.
+
+## Outcome (2026-12-22)
+
+Built in the commit ending in "(brief 37)". The name in `web/src/chats/ChatRow.tsx` is `flex-initial`. A browser check in
+`web/e2e/floor.spec.ts`, with `groupTitle` in the stubs, holds the time inside its row at 390 and 1280 px in light and
+dark; before the change it sat past the row's right edge at both. The inbox row looks as before. Ready for deploy:
+`node cli.ts satchel deploy` from vps-deploy.
