@@ -104,10 +104,8 @@ One tick means that Satchel has the message. Two mean that everybody else in the
 something after it. In a group the names under your last message say who. Your friend gets a notification if they turned
 those on, and an unread number beside the chat until they open it.
 
-Left out: "New messages", the button that appears when something arrives while you are scrolled up, and two faults.
-A chat of more than 2000 messages opens without its newest ones
-([task 28](../corpus/briefs/todo/28-a-chat-shows-all-its-messages-however-long-it-is.md)). A message that arrives while a
-chat of more than 200 is still loading can bring the second tick too early
+Left out: "New messages", the button that appears when something arrives while you are scrolled up, and one fault.
+A message that arrives while a chat of more than 200 is still loading can bring the second tick too early
 ([task 29](../corpus/briefs/todo/29-a-chat-counts-as-loaded-when-its-last-page-is-in.md)).
 
 ## The connection drops and comes back

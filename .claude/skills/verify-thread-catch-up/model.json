@@ -11,7 +11,8 @@
   ],
   "runs": {
     "CatchUp.today.cfg": "holds",
-    "CatchUp.today-long-chat.cfg": "EveryMessageIsOnTheScreen",
+    "CatchUp.today-long-chat.cfg": "holds",
+    "CatchUp.ten-pages.cfg": "EveryMessageIsOnTheScreen",
     "CatchUp.today-missing.cfg": "EveryMessageIsOnTheScreen",
     "CatchUp.today-seen.cfg": "SeenIsOnTheScreen",
     "CatchUp.today-refused.cfg": "EveryMessageIsOnTheScreen",
@@ -30,7 +31,7 @@
   "confirmed": {
     "code": {
       "web/src/thread/model.ts": "b82d8c08cd1f758a82df7d231d15202af4af6912",
-      "web/src/thread/ThreadScreen.tsx": "19ba91a0fa197fcb5e535d4002c67a06e88713d4",
+      "web/src/thread/ThreadScreen.tsx": "08b45e2e58ea127453e7539b32a40b295ba7c4fb",
       "web/src/live.ts": "bd6c482acc57a2389ded4a174ec20dab7a634bda",
       "web/src/polling.ts": "f58ba5b70817e2fbdc9729803ebe804ba688c423",
       "server/src/features/conversations/routes.ts": "5ba2beb4095b32e36fc7707fb3db1955f7c96d30",
@@ -38,6 +39,6 @@
       "server/src/features/live/hub.ts": "12f2947f57b646cf8ea6b5d87555ac642e84f449",
       "server/src/db/store.ts": "ed69bd6120c853c8f7ee152452c67bc90dd2abcb"
     },
-    "model": "0fe40d578138f76fa8dd4c10f83331634306bd0a705dc89f67d64736bfe6c5c7"
+    "model": "50a6620b6c472e1ec596e9e9a7e1401fb57470e14f8ba7b2f43f8c3b81c122ba"
   }
 }

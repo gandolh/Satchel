@@ -142,7 +142,7 @@ Built in the commit ending in "(brief 24)", after the house-style 1.11.0 sync, w
 **What the model found besides**
 
 - A chat of more than 2000 messages, opened while live, stops at the 2000th
-  ([brief 28](../todo/28-a-chat-shows-all-its-messages-however-long-it-is.md)). It costs the most, because it happens
+  ([brief 28](../done/28-a-chat-shows-all-its-messages-however-long-it-is.md)). It costs the most, because it happens
   every time. It goes first.
 - A page refused with an error nobody retries is never asked for again
   ([brief 30](../todo/30-a-refused-page-of-messages-is-asked-for-again.md)).

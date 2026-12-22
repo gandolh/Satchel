@@ -208,7 +208,7 @@ describe("a chat with more than 2000 messages is opened", () => {
     expect(signIsUp()).toBe(false);
   });
 
-  it.fails("its newest message is on the screen", () => {
+  it("its newest message is on the screen", () => {
     expect(shown.at(-1)).toBe(2001);
   });
 });

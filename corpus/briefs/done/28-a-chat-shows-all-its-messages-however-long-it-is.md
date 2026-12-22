@@ -50,3 +50,10 @@ All settled. None is open.
 - The replay "its newest message is on the screen" passes without `.fails`.
 - `CatchUp.today-long-chat.cfg` holds, and one config with ten pages' limit still breaks the rule.
 - `npm run check` exits 0. Deploy step: `deploy`, the owner's.
+
+## Outcome (2026-12-22)
+
+Built in the commit ending in "(brief 28)". `fetchNew` in `web/src/thread/ThreadScreen.tsx` asks for pages of 200 until
+one isn't full; `MAX_PAGES` is gone. The replay "its newest message is on the screen" passes without `.fails`.
+`CatchUp.today-long-chat.cfg` holds with `MaxPages = 0`, and `CatchUp.ten-pages.cfg` still breaks
+`EveryMessageIsOnTheScreen`. Ready for deploy: `node cli.ts satchel deploy` from vps-deploy.

@@ -565,7 +565,7 @@ From a dependency audit. `semver` 6.3.1 to 6.3.2 and 7.8.5 to 7.8.6 (GHSA-rfgr-c
 
 `.claude/skills/verify-thread-catch-up/` runs an open chat's pages, live messages, failures and sends in every order. Both suspicions are real, and the model found three more faults. Each has a test that is expected to fail and a brief:
 
-- [Brief 28](briefs/todo/28-a-chat-shows-all-its-messages-however-long-it-is.md), a chat stops at its 2000th message. First, because it happens every time.
+- [Brief 28](briefs/done/28-a-chat-shows-all-its-messages-however-long-it-is.md), a chat stops at its 2000th message. First, because it happens every time.
 - [Brief 29](briefs/todo/29-a-chat-counts-as-loaded-when-its-last-page-is-in.md), a live message between two pages hides the pages to come and marks them as seen (both suspicions).
 - [Brief 30](briefs/todo/30-a-refused-page-of-messages-is-asked-for-again.md), a refused page is never asked for again. After 29.
 - [Brief 31](briefs/todo/31-the-sign-goes-away-when-the-connection-is-back.md), "Can't reach Satchel" stays after the connection is back. After 30.
@@ -594,3 +594,9 @@ brief. Nothing was built.
 Brief 25 was rewritten the same day: its first version left out the shared contract, and nothing told the route the cases
 apart. Briefs 26 and 27 say what they can't be built beside, and 27 follows the checked model's skill. Build 28 to 31,
 then 27, 32 and 33. 25 fits before 28 or after 31.
+
+## [2026-12-22] done | Brief 28: a chat shows all its messages, however long it is
+
+`fetchNew` goes on until a page isn't full; the ten-page limit is gone. The replay of a chat with 2001 messages passes,
+and `CatchUp.today-long-chat.cfg` holds (`CatchUp.ten-pages.cfg` keeps the old value). Ready for deploy:
+`node cli.ts satchel deploy` from vps-deploy. See [the brief](briefs/done/28-a-chat-shows-all-its-messages-however-long-it-is.md).

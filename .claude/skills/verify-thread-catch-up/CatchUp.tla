@@ -14,7 +14,7 @@ CONSTANTS
   MaxStored,     \* messages at the end
   YouWrite,      \* TRUE: you write some of the new ones
   PageSize,      \* messages in a page (200 in the code)
-  MaxPages,      \* pages one fetchNew asks for (10 in the code). 0: it goes on until a page isn't full
+  MaxPages,      \* pages one fetchNew asks for. 0: it goes on until a page isn't full (the code today)
   Requests,      \* the fetchNew runs that can be under way at once
   Failures,      \* TRUE: a request for messages can fail: no network, a timeout, a 5xx
   Refusals,      \* TRUE: it can also fail with an error the page doesn't retry: a 4xx, an answer it can't read

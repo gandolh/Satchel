@@ -22,9 +22,10 @@ on the real chat screen.
 
 The code of 2026-12-22 keeps `EachMessageOnceInOrder` and both rules of `Sending`. It breaks the other four.
 
-- **A chat stops at its 2000th message** (`CatchUp.today-long-chat.cfg`). `fetchNew` asks for at most ten pages of 200
-  and then reports that all went well. While the live connection is up nothing asks for the rest, and no sign says so.
-  [Task 28](../../../corpus/briefs/todo/28-a-chat-shows-all-its-messages-however-long-it-is.md).
+- **A chat stopped at its 2000th message** (`CatchUp.ten-pages.cfg`). `fetchNew` asked for at most ten pages of 200
+  and then reported that all went well. While the live connection was up nothing asked for the rest, and no sign said so.
+  Fixed: it goes on until a page isn't full, and `CatchUp.today-long-chat.cfg` holds.
+  [Task 28](../../../corpus/briefs/done/28-a-chat-shows-all-its-messages-however-long-it-is.md).
 - **A live message hides the pages that are still to come** (`CatchUp.today-missing.cfg`). It moves `cursor` to the
   newest `seq` once one page is loaded. When the next page fails, the next try starts after the newest message.
   [Task 29](../../../corpus/briefs/todo/29-a-chat-counts-as-loaded-when-its-last-page-is-in.md).
@@ -45,7 +46,7 @@ The code of 2026-12-22 keeps `EachMessageOnceInOrder` and both rules of `Sending
   ([messages-and-seen.md](../../../corpus/wiki/messages-and-seen.md)), so this one waits for the owner and has no task.
   `CatchUp.fixed-your-message.cfg` holds with a server that leaves the marker alone, as it does for Claude's replies.
 
-`CatchUp.fixed.cfg` holds with tasks 28 to 31 in. The three rules that hold today each have a config that breaks them:
+`CatchUp.fixed.cfg` holds with tasks 29 to 31 in as well. The three rules that hold today each have a config that breaks them:
 messages added without a look at `seq` (`CatchUp.at-the-end.cfg`), a retry with a new client ID
 (`Sending.new-client-id.cfg`), and an unsent bubble that only the answer takes away (`Sending.answer-only.cfg`).
 

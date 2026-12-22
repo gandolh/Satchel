@@ -101,12 +101,13 @@ after. Everything up to `cursor` must be on the screen, or it is never fetched.
 
 `.claude/skills/verify-thread-catch-up/` runs these steps in every order
 (2026-12-22). Two rules hold: each message is on the screen once, in the order
-of `seq`, and a message sent again with its client ID is stored once. The code
+of `seq`, and a message sent again with its client ID is stored once. A chat
+loads in pages of 200 until one isn't full; it stopped at 2000 messages until
+[brief 28](../briefs/done/28-a-chat-shows-all-its-messages-however-long-it-is.md).
+The code
 breaks the others, and each path is replayed in
 `web/src/thread/catch-up.replay.test.ts`:
 
-- A chat opened while live stops at its 2000th message
-  ([brief 28](../briefs/todo/28-a-chat-shows-all-its-messages-however-long-it-is.md)).
 - A live message between two pages moves `cursor` past the pages to come, and
   is marked as seen with everything below it
   ([brief 29](../briefs/todo/29-a-chat-counts-as-loaded-when-its-last-page-is-in.md)).

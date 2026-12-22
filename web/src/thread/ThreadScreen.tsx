@@ -50,7 +50,6 @@ export interface ThreadScreenProps {
 export const THREAD_POLL_MS = 3000;
 const SEND_TIMEOUT_MS = 10_000;
 const PAGE = 200;
-const MAX_PAGES = 10;
 
 export function ThreadScreen({ conversationId }: ThreadScreenProps) {
   const me = useMe();
@@ -80,13 +79,14 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
 
   const fetchNew = async () => {
     let cursor = state.cursor;
-    for (let page = 0; page < MAX_PAGES; page += 1) {
+    let more = true;
+    while (more) {
       const response = await listMessages(
         conversationId,
         { after: cursor, limit: PAGE },
         { signal: AbortSignal.timeout(SEND_TIMEOUT_MS) },
       );
-      const more = response.messages.length === PAGE && page < MAX_PAGES - 1;
+      more = response.messages.length === PAGE;
       dispatch({
         type: "loaded",
         conversation: response.conversation,
@@ -95,7 +95,6 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
         quiet: !atBottom.current,
       });
       cursor = response.messages.at(-1)?.seq ?? cursor;
-      if (!more) break;
     }
     setOffline(false);
     setLoadError(null);
