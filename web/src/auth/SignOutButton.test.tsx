@@ -12,7 +12,6 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   sessionStorage.clear();
-  localStorage.clear();
 });
 
 async function pressSignOut(status: number) {
