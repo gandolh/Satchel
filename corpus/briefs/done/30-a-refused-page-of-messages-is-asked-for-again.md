@@ -55,3 +55,11 @@ All settled. None is open.
 - The replay under "the second page is refused with an error the page doesn't retry" passes without `.fails`.
 - `CatchUp.today-refused.cfg` holds, and one config with the old value still breaks the rule.
 - `npm run check` exits 0. Deploy step: `deploy`, the owner's.
+
+## Outcome (2026-12-22)
+
+Built in the commit ending in "(brief 30)". A catch-up in `web/src/thread/ThreadScreen.tsx` passes on every error but
+`SignedOut` and a 404, so the connection drops and the page polls. The replay of a refused second page passes without
+`.fails`, and a new test opens a chat that doesn't exist. `CatchUp.today-refused.cfg` holds, and
+`CatchUp.refused-is-over.cfg` keeps the old value and breaks the rule. Ready for deploy with briefs 28 and 29:
+`node cli.ts satchel deploy` from vps-deploy.

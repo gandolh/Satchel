@@ -41,6 +41,7 @@ interface PageRequest {
   answer: () => void;
   fail: () => void;
   refuse: () => void;
+  noSuchChat: () => void;
 }
 
 function fakeServer(storedAtOpen: number) {
@@ -91,6 +92,7 @@ function fakeServer(storedAtOpen: number) {
         answer: () => resolve(pageAfter(after)),
         fail: () => reject(new TypeError("Failed to fetch")),
         refuse: () => resolve(json(403, "refused on the way")),
+        noSuchChat: () => resolve(json(404, { error: { code: "not_found", message: "No such chat." } })),
       });
     });
   });
@@ -117,7 +119,7 @@ async function bobWritesOverTheLiveConnection(): Promise<void> {
   await act(async () => FakeSocket.last.onmessage?.({ data }));
 }
 
-async function oldestRequest(after: number, how: "answer" | "fail" | "refuse"): Promise<void> {
+async function oldestRequest(after: number, how: "answer" | "fail" | "refuse" | "noSuchChat"): Promise<void> {
   const request = server.waiting.shift();
   expect(request?.after).toBe(after);
   await act(async () => request?.[how]());
@@ -226,8 +228,17 @@ describe("the second page is refused with an error the page doesn't retry", () =
     expect(signIsUp()).toBe(false);
   });
 
-  it.fails("every stored message is on the screen", () => {
+  it("every stored message is on the screen", () => {
     expect(shown).toEqual(oneTo(450));
+  });
+});
+
+describe("a chat that doesn't exist is opened", () => {
+  it("says so, and the live connection stays up", async () => {
+    await openTheChatWhileLive(0);
+    await oldestRequest(0, "noSuchChat");
+    expect(document.body.textContent).toContain("No such chat.");
+    expect(live.status()).toBe("live");
   });
 });
 

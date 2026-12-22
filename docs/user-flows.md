@@ -142,6 +142,6 @@ Meanwhile the messages you already have stay on the screen. When the connection 
 after the newest message it has, 200 at a time, and the list of chats is fetched whole. A message you sent meanwhile says
 "Not sent. Tap to retry", as in the first chart.
 
-Left out: a session that ended, which opens the sign-in page, more than ten open connections for one account, and a page
-of messages that is refused
-([task 30](../corpus/briefs/todo/30-a-refused-page-of-messages-is-asked-for-again.md)).
+Left out: a session that ended, which opens the sign-in page, and more than ten open connections for one account. A page of
+messages that is refused counts as a request that fails, so it is asked for again. A chat that doesn't exist says "No
+such chat.".

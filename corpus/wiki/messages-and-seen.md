@@ -1,5 +1,5 @@
 ---
-summary: How messages are numbered, stored and marked seen. The server seq and why gaps are normal, client IDs and safe retries, the forward-only seen marker, how unread counts, ticks, "Seen" lines and group "Seen by" are derived from it, the race the two-call read protects against, and what the checked model of an open chat says: two faults left of four, and one open question about the marker (2026-12-22).
+summary: How messages are numbered, stored and marked seen. The server seq and why gaps are normal, client IDs and safe retries, the forward-only seen marker, how unread counts, ticks, "Seen" lines and group "Seen by" are derived from it, the race the two-call read protects against, and what the checked model of an open chat says: one fault left of four, and one open question about the marker (2026-12-22).
 updated: 2026-12-22
 ---
 
@@ -109,12 +109,11 @@ loads in pages of 200 until one isn't full; it stopped at 2000 messages until
 "Seen" is sent only for messages that are there; a live message between two
 pages broke that until
 [brief 29](../briefs/done/29-a-chat-counts-as-loaded-when-its-last-page-is-in.md).
-The code
-breaks the others, and each path is replayed in
-`web/src/thread/catch-up.replay.test.ts`:
+A page refused with any
+error but a signed-out session or a missing chat drops the live connection, so it is asked for again
+([brief 30](../briefs/done/30-a-refused-page-of-messages-is-asked-for-again.md)). The code breaks one more, and its
+path is replayed in `web/src/thread/catch-up.replay.test.ts`:
 
-- A page refused with an error nobody retries is never asked for again
-  ([brief 30](../briefs/todo/30-a-refused-page-of-messages-is-asked-for-again.md)).
 - "Can't reach Satchel. Trying again." can stay after the connection is back
   ([brief 31](../briefs/todo/31-the-sign-goes-away-when-the-connection-is-back.md)).
 

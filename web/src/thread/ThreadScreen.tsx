@@ -113,7 +113,8 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
       await fetchNew();
     } catch (error) {
       showLoadFailure(error);
-      if (isRetryable(error)) throw error;
+      const noSuchChat = error instanceof ApiError && error.status === 404;
+      if (!(error instanceof SignedOut) && !noSuchChat) throw error;
     }
   }, conversationId);
 

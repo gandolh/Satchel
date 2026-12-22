@@ -145,7 +145,7 @@ Built in the commit ending in "(brief 24)", after the house-style 1.11.0 sync, w
   ([brief 28](../done/28-a-chat-shows-all-its-messages-however-long-it-is.md)). It costs the most, because it happens
   every time. It goes first.
 - A page refused with an error nobody retries is never asked for again
-  ([brief 30](../todo/30-a-refused-page-of-messages-is-asked-for-again.md)).
+  ([brief 30](30-a-refused-page-of-messages-is-asked-for-again.md)).
 - "Can't reach Satchel. Trying again." can stay after the connection is back
   ([brief 31](../todo/31-the-sign-goes-away-when-the-connection-is-back.md)).
 - Your own message marks a friend's message as seen that isn't on your screen yet. That follows a decision, so it is a

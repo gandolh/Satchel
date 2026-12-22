@@ -567,7 +567,7 @@ From a dependency audit. `semver` 6.3.1 to 6.3.2 and 7.8.5 to 7.8.6 (GHSA-rfgr-c
 
 - [Brief 28](briefs/done/28-a-chat-shows-all-its-messages-however-long-it-is.md), a chat stops at its 2000th message. First, because it happens every time.
 - [Brief 29](briefs/done/29-a-chat-counts-as-loaded-when-its-last-page-is-in.md), a live message between two pages hides the pages to come and marks them as seen (both suspicions).
-- [Brief 30](briefs/todo/30-a-refused-page-of-messages-is-asked-for-again.md), a refused page is never asked for again. After 29.
+- [Brief 30](briefs/done/30-a-refused-page-of-messages-is-asked-for-again.md), a refused page is never asked for again. After 29.
 - [Brief 31](briefs/todo/31-the-sign-goes-away-when-the-connection-is-back.md), "Can't reach Satchel" stays after the connection is back. After 30.
 
 One question is open: whether your own message still marks the ones before it as seen ([open-questions.md](wiki/open-questions.md)). `docs/user-flows.md` charts the four main flows. house-style 1.11.0; `check:conventions` runs `check-models.mjs`. 705 tests. See [the brief](briefs/done/24-a-checked-model-of-catching-up-on-a-chat.md).
@@ -607,3 +607,9 @@ A live message moves `cursor`, and "seen" is sent, only once the last page is in
 message arriving between two pages pass, with a reducer test beside them. `CatchUp.today-missing.cfg` and
 `CatchUp.today-seen.cfg` hold; `early-cursor` and `early-seen` keep the old values. Ready for deploy with brief 28:
 `node cli.ts satchel deploy` from vps-deploy. See [the brief](briefs/done/29-a-chat-counts-as-loaded-when-its-last-page-is-in.md).
+
+## [2026-12-22] done | Brief 30: a refused page of messages is asked for again
+
+A catch-up now drops the connection for every error but `SignedOut` and a 404, so a page refused with a 4xx or an
+answer the app can't read is asked for again, with the sign up while that fails. Ready for deploy:
+`node cli.ts satchel deploy` from vps-deploy. See [the brief](briefs/done/30-a-refused-page-of-messages-is-asked-for-again.md).

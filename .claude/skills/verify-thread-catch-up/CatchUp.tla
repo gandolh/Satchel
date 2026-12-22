@@ -23,8 +23,8 @@ CONSTANTS
                  \*   "after all pages"  once the last page was loaded (the code today)
   Seen,          \* when "seen" is sent: "after a page" or "after all pages" (the code today)
   Merge,         \* "by seq" (the code today) or "at the end"
-  Refused,       \* a catch-up that failed with such an error "is over" (the code today) or "drops the connection",
-                 \* as after any other failure
+  Refused,       \* a catch-up that failed with such an error "is over" or "drops the connection" (the code
+                 \* today), as after any other failure
   Sign,          \* "Can't reach Satchel. Trying again.", while the live connection is up,
                  \* "stays" (the code today) or "is hidden"
   WritingMarks   \* TRUE: your marker moves to a message you write (the code today)
@@ -174,7 +174,8 @@ GiveUp(r, drops) ==
 PageFails == \E r \in Requests :
   Failures /\ Running(r) /\ GiveUp(r, request[r].by = "catch up")
 
-(* It fails with an error the page doesn't retry (ThreadScreen.tsx, useLiveCatchUp: only isRetryable is thrown on). *)
+(* It fails with an error the page doesn't retry (ThreadScreen.tsx, useLiveCatchUp: all but SignedOut and a 404 *)
+(* are thrown on).                                                                                               *)
 PageRefused == \E r \in Requests :
   Refusals /\ Running(r) /\ GiveUp(r, request[r].by = "catch up" /\ Refused = "drops the connection")
 

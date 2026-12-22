@@ -21,7 +21,7 @@ on the real chat screen.
 ## What it found
 
 The code of 2026-12-22 kept `EachMessageOnceInOrder` and both rules of `Sending`, and broke the other four. With tasks
-28 and 29 in, it keeps `SeenIsOnTheScreen` as well.
+28, 29 and 30 in, it keeps `SeenIsOnTheScreen` as well.
 
 - **A chat stopped at its 2000th message** (`CatchUp.ten-pages.cfg`). `fetchNew` asked for at most ten pages of 200
   and then reported that all went well. While the live connection was up nothing asked for the rest, and no sign said so.
@@ -34,11 +34,13 @@ The code of 2026-12-22 kept `EachMessageOnceInOrder` and both rules of `Sending`
   Fixed: both wait for the last page, and `CatchUp.today-missing.cfg` and `CatchUp.today-seen.cfg` hold. The change to
   `markSeen` alone would have left the first path open (`CatchUp.only-seen.cfg`).
   [Task 29](../../../corpus/briefs/done/29-a-chat-counts-as-loaded-when-its-last-page-is-in.md).
-- **A refused page is never asked for again** (`CatchUp.today-refused.cfg`). After a 4xx or an answer the page can't
-  read, the catch-up counts as done. `showLoadFailure` reads `state.loaded` from the render that started it, so on a
-  chat that was just opened no sign appears either.
-  [Task 30](../../../corpus/briefs/todo/30-a-refused-page-of-messages-is-asked-for-again.md), after task 29: without it
-  the next try skips the same messages (`CatchUp.only-refused.cfg`).
+- **A refused page was never asked for again** (`CatchUp.refused-is-over.cfg`). After a 4xx or an answer the page
+  couldn't read, the catch-up counted as done. `showLoadFailure` reads `state.loaded` from the render that started it,
+  so on a chat that was just opened no sign appeared either.
+  Fixed: the catch-up drops the connection for every error but `SignedOut` and a 404, and
+  `CatchUp.today-refused.cfg` holds. It needed task 29: without it the next try skips the same messages
+  (`CatchUp.only-refused.cfg`).
+  [Task 30](../../../corpus/briefs/done/30-a-refused-page-of-messages-is-asked-for-again.md).
 - **The sign stays after the connection is back** (`CatchUp.today-sign.cfg`). A poll from before the reconnect fails
   after it, and with the connection up no later request takes the sign down.
   [Task 31](../../../corpus/briefs/todo/31-the-sign-goes-away-when-the-connection-is-back.md), after task 30: hiding the
@@ -48,7 +50,7 @@ The code of 2026-12-22 kept `EachMessageOnceInOrder` and both rules of `Sending`
   ([messages-and-seen.md](../../../corpus/wiki/messages-and-seen.md)), so this one waits for the owner and has no task.
   `CatchUp.fixed-your-message.cfg` holds with a server that leaves the marker alone, as it does for Claude's replies.
 
-`CatchUp.fixed.cfg` holds with tasks 30 and 31 in as well. The three rules that hold today each have a config that breaks them:
+`CatchUp.fixed.cfg` holds with task 31 in as well. The three rules that hold today each have a config that breaks them:
 messages added without a look at `seq` (`CatchUp.at-the-end.cfg`), a retry with a new client ID
 (`Sending.new-client-id.cfg`), and an unsent bubble that only the answer takes away (`Sending.answer-only.cfg`).
 
