@@ -172,8 +172,9 @@ Safari ignores it, so the iPhone has no share entry and loses nothing.
 and keeps it in the tab's sessionStorage, which survives the "Sign in with
 Ward" round trip (that returns to the bare `/share`, since a share can be
 longer than the 512-character `returnTo`). Signed in, it becomes an in-memory
-draft the composer shows once; the text never goes to the server, and the
-composer isn't focused, so Android's keyboard doesn't cover the thread.
+draft the composer shows once, in a chat of the account it was given to; the text
+never goes to the server, and the composer isn't focused, so Android's keyboard
+doesn't cover the thread.
 
 A half-typed message is kept in the tab's sessionStorage, one per account and
 conversation (`web/src/thread/drafts.ts`), so Back, another chat or a tab Android
@@ -182,7 +183,8 @@ back once that is sent. Sending or emptying the field deletes it. Sign out,
 "Sign out of Ward too" and an unlink from Ward that ends the session delete them
 all, and leave a random mark in localStorage that makes other tabs drop theirs. A
 chat still open in such a tab keeps nothing more. A session that ran out keeps them
-for the same account. The chat list doesn't mark them.
+for the same account, and so does one the server refuses while Ward doesn't answer
+(`hasEnded` in `web/src/auth/session.ts`). The chat list doesn't mark them.
 
 "Can't reach Satchel" tries again by itself: when the browser is back online, when
 the page is shown again, and every ten seconds while it is visible. The screen

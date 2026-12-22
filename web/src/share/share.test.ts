@@ -176,29 +176,36 @@ describe("captureShare", () => {
 
 describe("the composer draft", () => {
   it("is gone after a sign-out, while a text shared before signing in still arrives", () => {
-    offerDraft(null, "ana's link");
+    offerDraft("ana", null, "ana's link");
     const { at } = place("/satchel/share?text=before+sign-in");
     captureShare(at, BASE);
     drafts.signOut();
-    expect(draftFor("chat-a")).toBeUndefined();
+    expect(draftFor("ana", "chat-a")).toBeUndefined();
     expect(takeSharedText()).toBe("before sign-in");
   });
 
   it("goes to the inbox it was offered to, once", () => {
-    offerDraft("inbox", "hello");
-    expect(draftFor("other")).toBeUndefined();
-    expect(draftFor("inbox")).toBe("hello");
-    expect(draftFor("inbox")).toBe("hello");
-    clearDraft("other");
-    expect(draftFor("inbox")).toBe("hello");
-    clearDraft("inbox");
-    expect(draftFor("inbox")).toBeUndefined();
+    offerDraft("ana", "inbox", "hello");
+    expect(draftFor("ana", "other")).toBeUndefined();
+    expect(draftFor("ana", "inbox")).toBe("hello");
+    expect(draftFor("ana", "inbox")).toBe("hello");
+    clearDraft("ana", "other");
+    expect(draftFor("ana", "inbox")).toBe("hello");
+    clearDraft("ana", "inbox");
+    expect(draftFor("ana", "inbox")).toBeUndefined();
   });
 
   it("goes to whichever chat opens first when there is no inbox (a friend)", () => {
-    offerDraft(null, "for a friend");
-    expect(draftFor("chat-a")).toBe("for a friend");
-    clearDraft("chat-a");
-    expect(draftFor("chat-b")).toBeUndefined();
+    offerDraft("ana", null, "for a friend");
+    expect(draftFor("ana", "chat-a")).toBe("for a friend");
+    clearDraft("ana", "chat-a");
+    expect(draftFor("ana", "chat-b")).toBeUndefined();
+  });
+
+  it("waits for the account that shared it, and nobody else gets it or takes it away", () => {
+    offerDraft("ana", null, "ana's link");
+    expect(draftFor("bo", "chat-a")).toBeUndefined();
+    clearDraft("bo", "chat-a");
+    expect(draftFor("ana", "chat-a")).toBe("ana's link");
   });
 });

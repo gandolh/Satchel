@@ -6,9 +6,8 @@ import { Gate, GateMessage } from "../layout/Gate";
 import { errorLine } from "../layout/looks";
 import { live } from "../live";
 import { forgetPushSubscription, rebindPushSubscription } from "../push/account";
-import { drafts } from "../thread/drafts";
 import { LoginPage } from "./LoginPage";
-import { checkSession, dropIfSessionEnded, MeContext, type GateState } from "./session";
+import { checkSession, clearDevice, clearIfSessionEnded, MeContext, type GateState } from "./session";
 
 /**
  * While `waiting`, tries again by itself: when the browser is back online, when the page is shown again, and every ten
@@ -67,6 +66,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
 function SignedInGate({ children }: { children: ReactNode }) {
   const [state, setState] = useState<GateState>({ kind: "checking" });
+  // Two tries can be under way, and the older one may answer last: once somebody is in, no answer closes the app.
+  const settle = (next: GateState) => setState((now) => (now.kind === "signed-in" ? now : next));
 
   useEffect(() => {
     let current = true;
@@ -83,7 +84,7 @@ function SignedInGate({ children }: { children: ReactNode }) {
     if (signedIn) void rebindPushSubscription();
   }, [signedIn]);
 
-  useTryAgain(state.kind === "unreachable", () => checkSession().then(setState));
+  useTryAgain(state.kind === "unreachable", () => checkSession().then(settle));
 
   if (state.kind === "signed-in") {
     return <MeContext value={state.me}>{children}</MeContext>;
@@ -94,7 +95,7 @@ function SignedInGate({ children }: { children: ReactNode }) {
       state={state}
       onRetry={() => {
         setState({ kind: "checking" });
-        void checkSession().then(setState);
+        void checkSession().then(settle);
       }}
     />
   );
@@ -137,7 +138,7 @@ export function SignOutButton() {
           void forgetPushSubscription()
             .catch(() => undefined)
             .then(() => logout())
-            .then((ok) => (ok ? drafts.signOut() : dropIfSessionEnded()));
+            .then((ok) => (ok ? clearDevice() : clearIfSessionEnded()));
         }}
       >
         {pending ? "Signing out…" : "Sign out"}

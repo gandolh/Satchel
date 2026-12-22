@@ -674,3 +674,16 @@ the focus. Ready for deploy: `node cli.ts satchel deploy` from vps-deploy, then 
 session check as after a failed account check. A sign-out that fails says so. Ready for deploy:
 `node cli.ts satchel deploy` from vps-deploy. See
 [the brief](briefs/done/36-satchel-opens-by-itself-when-the-network-is-back.md).
+
+## [2026-12-22] fix | What a review found in briefs 34 to 36
+
+- A failed "Unlink Ward" while Ward was down deleted every draft and unsent message in every tab. They go now only when
+  the session client says the session is over.
+- "Can't reach Satchel" no longer covers an open app when an older try fails late.
+- The notification of an unread chat was closed after an answer from before the focus, or from an older list. A live
+  event that comes while the chat list is on its way makes the list ask again.
+- A shared text waits for the account it was given to. Signing out takes the app's notifications away.
+- A group whose creation got no answer may be there, and the screen says so.
+- A send whose answer breaks off reads "Not sent" with a retry, where it read as refused, with "Delete".
+
+Ready for deploy: `node cli.ts satchel deploy` from vps-deploy.

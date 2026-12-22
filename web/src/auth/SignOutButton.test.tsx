@@ -2,13 +2,28 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createElement } from "react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { configureAuth } from "../../vendor/ward/ward-auth-react.js";
 import { drafts } from "../thread/drafts";
 import { SignOutButton } from "./AuthGate";
 
+const NO_WARD = { enabled: false, linked: false };
+
+/** Whether the device still shows a notification of a chat. */
+let notified: boolean;
+
 beforeAll(() => configureAuth({ basePath: "/auth" }));
+beforeEach(() => {
+  notified = true;
+  const notification = { tag: "c1", close: () => void (notified = false) };
+  const getRegistration = async () => ({
+    getNotifications: async () => [notification],
+    pushManager: { getSubscription: async () => null },
+  });
+  Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: { getRegistration } });
+});
 afterEach(() => {
+  Reflect.deleteProperty(navigator, "serviceWorker");
   cleanup();
   vi.unstubAllGlobals();
   sessionStorage.clear();
@@ -28,6 +43,7 @@ async function pressSignOut(status: number) {
 async function pressSignOutUnanswered(session: "over" | "still on") {
   const fetch = vi.fn(async (url: string) => {
     if (url.endsWith("/auth/logout")) throw new TypeError("Failed to fetch");
+    if (url.endsWith("/auth/session")) return Response.json({ user: null, session: null, ward: NO_WARD });
     return session === "over"
       ? Response.json({ error: { code: "unauthorized", message: "Sign in." } }, { status: 401 })
       : Response.json({ subject: "ana", displayName: "Ana", inboxId: null });
@@ -52,6 +68,19 @@ describe("the Sign out button", () => {
   it("keeps it when the answer is lost and the session still lives", async () => {
     await pressSignOutUnanswered("still on");
     expect(drafts.load("ana", "c1")).toBe("private");
+  });
+
+  it("takes the notifications away, so the next person doesn't read them", async () => {
+    await pressSignOut(200);
+    await waitFor(() => expect(notified).toBe(false));
+  });
+
+  it("takes them away when the answer is lost and the session is over, and not while it lives", async () => {
+    await pressSignOutUnanswered("still on");
+    expect(notified).toBe(true);
+    cleanup();
+    await pressSignOutUnanswered("over");
+    await waitFor(() => expect(notified).toBe(false));
   });
 
   it("deletes the half-typed messages", async () => {

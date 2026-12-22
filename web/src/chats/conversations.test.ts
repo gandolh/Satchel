@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
+import type { LiveEvent } from "@satchel/shared";
 import { act, renderHook } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 
 interface Request {
   answer: (title: string, unreadCount?: number) => Promise<void>;
@@ -34,7 +35,11 @@ const list = (title: string, unreadCount = 0) => ({
   ],
 });
 
+/** Every test loads the modules anew, and without this the window keeps the listeners of the earlier ones. */
+let listen: MockInstance<typeof window.addEventListener>;
+
 beforeEach(() => {
+  listen = vi.spyOn(window, "addEventListener");
   requests = [];
   sockets = [];
   vi.resetModules();
@@ -59,6 +64,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
+  for (const [type, listener] of listen.mock.calls) window.removeEventListener(type, listener);
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -112,6 +118,39 @@ describe("the chat list", () => {
   });
 });
 
+describe("a live event while the list is on its way", () => {
+  const event: LiveEvent = {
+    type: "seen",
+    conversationId: "c1",
+    member: "bo",
+    seenUpTo: 4,
+    seenAt: "2026-12-22T09:00:00.000Z",
+  };
+
+  it("makes the list ask again, since the answer may be from before it", async () => {
+    const { refreshConversations, applyToConversations, titles } = await openList();
+    void refreshConversations();
+    applyToConversations(event);
+    applyToConversations(event);
+    await act(() => requests[0]?.answer("before the event") ?? Promise.resolve());
+    expect(titles()).toBeUndefined();
+    expect(requests).toHaveLength(2);
+    await act(() => requests[1]?.answer("with the event") ?? Promise.resolve());
+    expect(titles()).toEqual(["with the event"]);
+  });
+
+  it("asks for nothing more once the answer is in", async () => {
+    const { refreshConversations, applyToConversations, titles } = await openList();
+    void refreshConversations();
+    await act(() => requests[0]?.answer("Friends") ?? Promise.resolve());
+    applyToConversations(event);
+    void refreshConversations();
+    await act(() => requests[1]?.answer("Friends again") ?? Promise.resolve());
+    expect(titles()).toEqual(["Friends again"]);
+    expect(requests).toHaveLength(2);
+  });
+});
+
 describe("the notification of a chat", () => {
   /** Whether the notification of "c1" is still shown. */
   let shown: boolean;
@@ -154,5 +193,34 @@ describe("the notification of a chat", () => {
     expect(shown).toBe(true);
     await act(() => requests[1]?.answer("Friends", 0) ?? Promise.resolve());
     expect(shown).toBe(false);
+  });
+
+  /** The chat reads as read, and a message comes while the window is away. Then the window gets the focus. */
+  async function backToAnUnreadChat(asked: boolean) {
+    focused = false;
+    const conversations = await loaded(0);
+    if (asked) void conversations.refreshConversations();
+    focused = true;
+    await act(async () => void window.dispatchEvent(new Event("focus")));
+    return conversations;
+  }
+
+  it("stays when the answer to a request from before the focus says the chat is read", async () => {
+    await backToAnUnreadChat(true);
+    await act(() => requests[1]?.answer("Friends", 0) ?? Promise.resolve());
+    expect(shown).toBe(true);
+    await act(() => requests[2]?.answer("Friends", 1) ?? Promise.resolve());
+    expect(shown).toBe(true);
+  });
+
+  it("stays when a newer request takes the place of the one for the focus", async () => {
+    const { live } = await backToAnUnreadChat(false);
+    live.start();
+    await act(async () => sockets[0]?.onopen?.());
+    await act(() => requests[1]?.answer("Friends", 0) ?? Promise.resolve());
+    expect(shown).toBe(true);
+    await act(() => requests[2]?.answer("Friends", 1) ?? Promise.resolve());
+    expect(shown).toBe(true);
+    live.stop();
   });
 });

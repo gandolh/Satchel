@@ -60,7 +60,11 @@ function Titles() {
 }
 
 const openGate = () => render(createElement(AuthGate, null, createElement(Titles)));
-const answer = (index: number, title: string) => act(async () => lists[index]?.(title));
+/** The text of a screen can be there before the effect that asks for the list has run. */
+async function answer(index: number, title: string) {
+  await vi.waitFor(() => expect(lists.length).toBeGreaterThan(index));
+  await act(async () => lists[index]?.(title));
+}
 
 describe("another account in the same tab", () => {
   it("starts with no list, and an older account's late answer is dropped", async () => {
@@ -154,6 +158,41 @@ describe("a start without the network", () => {
   });
 });
 
+describe("two tries for the account at once", () => {
+  it.each([
+    ["the automatic one", 0, 1],
+    ["the button's", 1, 0],
+  ])("keeps the app open when %s fails after the other got in", async (_which, late, first) => {
+    const tries: { answer: (response: Response) => void; fail: (error: Error) => void }[] = [];
+    let down = true;
+    vi.stubGlobal("fetch", (url: string) => {
+      if (!url.endsWith("/me")) {
+        const user = { id: "ana", username: "ana", hasPassword: true };
+        return Promise.resolve(Response.json({ user, session: { origin: "local" }, ward }));
+      }
+      if (down) return Promise.reject(new TypeError("Failed to fetch"));
+      return new Promise<Response>((answer, fail) => tries.push({ answer, fail }));
+    });
+    configureAuth({ basePath: "/auth" });
+    render(createElement(AuthGate, null, createElement("p", null, "The chats")));
+    await screen.findByRole("button", { name: "Try again" });
+
+    down = false;
+    await vi.waitFor(() => {
+      window.dispatchEvent(new Event("online"));
+      expect(tries).toHaveLength(1);
+    });
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Try again" })));
+    expect(tries).toHaveLength(2);
+
+    const me = Response.json({ subject: "ana", displayName: "Ana", inboxId: null });
+    await act(async () => tries[first]?.answer(me));
+    await screen.findByText("The chats");
+    await act(async () => tries[late]?.fail(new DOMException("timed out", "TimeoutError")));
+    expect(screen.queryByText("The chats")).not.toBeNull();
+  });
+});
+
 describe("push at sign-in and sign-out", () => {
   let logoutStatus: number;
 
@@ -177,7 +216,7 @@ describe("push at sign-in and sign-out", () => {
   it("binds the device at a signed-in start, and forgets it before the session ends", async () => {
     render(createElement(AuthGate, null, createElement(SignOutButton)));
     await screen.findByRole("button", { name: "Sign out" });
-    expect(asked).toEqual(["rebind"]);
+    await vi.waitFor(() => expect(asked).toEqual(["rebind"]));
     await press();
     await vi.waitFor(() => expect(asked).toEqual(["rebind", "forget", "logout"]));
   });

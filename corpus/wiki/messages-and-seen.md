@@ -32,7 +32,8 @@ Nothing ever changes a stored message. Triggers raise on `UPDATE` and
    create a duplicate, even when the first request did land.
 4. If the request fails, the bubble stays in the chat marked "Not sent. Tap to
    retry". Retry sends the same client ID. There is no outbox (see decisions).
-   One the server refused shows the reason instead, with "Delete".
+   One the server refused shows the reason instead, with "Delete". Only a 4xx
+   that arrived whole is a refusal: an answer that breaks off reads "Not sent".
 5. [unsent.ts](../../web/src/thread/unsent.ts) sends the messages and keeps the
    unsent ones, one list per account and conversation, with a copy in the tab's
    sessionStorage. So they outlive the chat's screen and a reload, and an answer
@@ -43,6 +44,9 @@ Nothing ever changes a stored message. Triggers raise on `UPDATE` and
 A client ID that already exists in a *different* conversation, from a
 different sender, or with different text, is a `409`. That only happens with a bug, and silently
 returning the other row would hide it.
+
+A new group has no client ID, so one whose answer is lost may exist, and creating it again makes a
+second. The screen says so and asks for the chat list again.
 
 ## The seen marker
 

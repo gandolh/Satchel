@@ -48,8 +48,8 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
   const summary = useConversationSummary(conversationId);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
-  const [draft] = useState(() => draftFor(conversationId));
-  useEffect(() => clearDraft(conversationId), [conversationId]);
+  const [draft] = useState(() => draftFor(me.subject, conversationId));
+  useEffect(() => clearDraft(me.subject, conversationId), [me.subject, conversationId]);
 
   const conversation = useMemo(
     () =>

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { closeReadNotifications } from "./shown";
+import { closeAllNotifications, closeReadNotifications } from "./shown";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -19,8 +19,17 @@ const chats = [
 describe("closeReadNotifications", () => {
   it("closes a read chat's, and keeps an unread one's and one that is no chat", async () => {
     const shown = shows("read", "unread", "satchel");
-    await closeReadNotifications(chats);
+    await closeReadNotifications(() => chats);
     expect([...shown]).toEqual(["unread", "satchel"]);
+  });
+
+  it("goes by the chats as they are once the notifications are listed", async () => {
+    const shown = shows("read");
+    let now = chats;
+    const closing = closeReadNotifications(() => now);
+    now = [{ id: "read", unreadCount: 1 }];
+    await closing;
+    expect([...shown]).toEqual(["read"]);
   });
 
   it.each([
@@ -30,6 +39,15 @@ describe("closeReadNotifications", () => {
     ["a refusal", { serviceWorker: { getRegistration: () => Promise.reject(new Error("denied")) } }],
   ])("does nothing and fails nothing with %s", async (_label, navigator) => {
     vi.stubGlobal("navigator", navigator);
-    await expect(closeReadNotifications(chats)).resolves.toBeUndefined();
+    await expect(closeReadNotifications(() => chats)).resolves.toBeUndefined();
+    await expect(closeAllNotifications()).resolves.toBeUndefined();
+  });
+});
+
+describe("closeAllNotifications", () => {
+  it("closes each one the app shows", async () => {
+    const shown = shows("read", "unread", "satchel");
+    await closeAllNotifications();
+    expect([...shown]).toEqual([]);
   });
 });

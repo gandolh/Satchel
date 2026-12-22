@@ -11,11 +11,10 @@ import {
   type AuthError,
 } from "../../vendor/ward/ward-auth-react.js";
 import { settingsMessage } from "../auth/messages";
-import { dropIfSessionEnded } from "../auth/session";
+import { clearDevice, clearIfSessionEnded, hasEnded } from "../auth/session";
 import { Button } from "../components/ui/Button";
 import { Card } from "../layout/Card";
 import { errorLine, field, fieldInput, fieldLabel } from "../layout/looks";
-import { drafts } from "../thread/drafts";
 
 export function SignInMethods() {
   const session = useSession();
@@ -218,10 +217,10 @@ function WardAccount({ linked, hasPassword, fromWard }: { linked: boolean; hasPa
       .unlink(password)
       .catch(() => false)
       .then((ok) => {
-        if (!ok) return dropIfSessionEnded();
+        if (!ok) return clearIfSessionEnded();
         setConfirming(false);
         setPassword("");
-        if (getAuthClient().getState().status === "signed_out") drafts.signOut();
+        if (hasEnded(getAuthClient().getState())) clearDevice();
       });
   };
   const cancel = () => {
@@ -285,9 +284,10 @@ function WardAccount({ linked, hasPassword, fromWard }: { linked: boolean; hasPa
             variant="quiet"
             disabled={out.pending}
             onClick={() =>
-              void out.signOut().then((ok) => {
-                if (ok) drafts.signOut();
-              })
+              void out
+                .signOut()
+                .catch(() => false)
+                .then((ok) => (ok ? clearDevice() : clearIfSessionEnded()))
             }
           >
             Sign out of Ward too

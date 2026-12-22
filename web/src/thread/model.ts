@@ -24,10 +24,11 @@ export function canSend(text: string): boolean {
 
 export const COUNTER_FROM = 3800;
 
+/** Only a 4xx that arrived whole refuses the message. After anything else the server may have it. */
 export function isRetryable(error: unknown): boolean {
   if (error instanceof NetworkError || error instanceof SignedOut) return true;
   if (error instanceof DOMException && error.name === "TimeoutError") return true;
-  return error instanceof ApiError && error.status >= 500;
+  return error instanceof ApiError && (error.status < 400 || error.status >= 500);
 }
 
 export type Entrance = "none" | "sent" | "received";

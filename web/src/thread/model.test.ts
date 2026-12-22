@@ -137,6 +137,10 @@ describe("failed then retry", () => {
     expect(isRetryable(new ApiError(409, "client_id_conflict", "no"))).toBe(false);
     expect(isRetryable(new ApiError(400, "invalid_request", "no"))).toBe(false);
   });
+
+  it("offers a retry after an answer that says yes in words the app can't read", () => {
+    expect(isRetryable(new ApiError(201, null, "what?"))).toBe(true);
+  });
 });
 
 describe("day separators", () => {

@@ -72,7 +72,7 @@ SendSucceeded == \E p \in 1..Len(posts) :
   /\ bubble' = Reconciled(posts[p].seq)
   /\ UNCHANGED <<stored, chat>>
 
-(* unsent.ts, post: no answer in 10 seconds, or the network fails. The request may still arrive. *)
+(* unsent.ts, post: no answer in 10 seconds, the network fails, or the answer breaks off. The request may still arrive. *)
 SendFailed == \E p \in 1..Len(posts) :
   /\ posts[p].awaited
   /\ posts' = [posts EXCEPT ![p].awaited = FALSE]

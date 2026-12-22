@@ -78,6 +78,49 @@ describe("a half-typed message", () => {
     expect(drafts.load("ana", "c1")).toBe("");
   });
 
+  const refusal = (reason?: string) => ({ ward: { enabled: true, linked: false }, ...(reason && { reason }) });
+
+  /** The server refuses Ana's session, for `reason`. A lost answer rejects, where a refused one says "unauthorized". */
+  function refuseTheSession(reason: string | undefined, answer: "lost" | "refused") {
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      if (init.method === "POST" && answer === "lost") throw new TypeError("Failed to fetch");
+      if (url.endsWith("/auth/session")) return Response.json({ user: null, session: null, ...refusal(reason) });
+      return Response.json({ error: "unauthorized", reason }, { status: 401 });
+    });
+  }
+
+  /** Until the session check has said why, and what waits for its answer is done. */
+  async function sessionRefused(reason: string | undefined) {
+    await waitFor(() => expect(getAuthClient().getState()).toEqual({ status: "signed_out", ...refusal(reason) }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+
+  const actions = {
+    "Unlink Ward": unlinkWard,
+    "Sign out of Ward too": () => userEvent.click(screen.getByRole("button", { name: "Sign out of Ward too" })),
+  };
+
+  describe.each(Object.keys(actions) as (keyof typeof actions)[])("after %s", (action) => {
+    it.each(["ward_unavailable", "ward_misconfigured", "session_check_failed"])(
+      "stays while the server keeps the session but refuses it: %s",
+      async (reason) => {
+        await openSettings("ward");
+        refuseTheSession(reason, "refused");
+        await actions[action]();
+        await sessionRefused(reason);
+        expect(drafts.load("ana", "c1")).toBe("private");
+      },
+    );
+
+    it.each([undefined, "ward_session_ended"])("is deleted when the session is over: %s", async (reason) => {
+      await openSettings("ward");
+      refuseTheSession(reason, "lost");
+      await actions[action]();
+      await sessionRefused(reason);
+      expect(drafts.load("ana", "c1")).toBe("");
+    });
+  });
+
   it("stays when the password is refused", async () => {
     await openSettings("ward", true);
     await unlinkWard();

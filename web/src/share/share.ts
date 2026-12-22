@@ -93,21 +93,22 @@ export function takeSharedText(): string | null {
   return stash.take();
 }
 
-let draft: { conversationId: string | null; text: string } | null = null;
+/** Waits for a chat of the account that was signed in when the text came. */
+let draft: { account: string; conversationId: string | null; text: string } | null = null;
 // The stash stays: a text shared before anybody signed in still arrives.
 drafts.onDrop(() => {
   draft = null;
 });
 
-export function offerDraft(conversationId: string | null, text: string): void {
-  draft = { conversationId, text };
+export function offerDraft(account: string, conversationId: string | null, text: string): void {
+  draft = { account, conversationId, text };
 }
 
-export function draftFor(conversationId: string): string | undefined {
-  if (draft === null) return undefined;
+export function draftFor(account: string, conversationId: string): string | undefined {
+  if (draft?.account !== account) return undefined;
   return draft.conversationId === null || draft.conversationId === conversationId ? draft.text : undefined;
 }
 
-export function clearDraft(conversationId: string): void {
-  if (draftFor(conversationId) !== undefined) draft = null;
+export function clearDraft(account: string, conversationId: string): void {
+  if (draftFor(account, conversationId) !== undefined) draft = null;
 }

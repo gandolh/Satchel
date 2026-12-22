@@ -4,11 +4,11 @@ import { CHATS, navigate, threadRoute } from "../router";
 import { offerDraft, takeSharedText } from "./share";
 
 export function ShareScreen() {
-  const { inboxId } = useMe();
+  const { subject, inboxId } = useMe();
   useLayoutEffect(() => {
     const text = takeSharedText();
-    if (text !== null) offerDraft(inboxId, text);
+    if (text !== null) offerDraft(subject, inboxId, text);
     navigate(inboxId === null ? CHATS : threadRoute(inboxId), { replace: true });
-  }, [inboxId]);
+  }, [subject, inboxId]);
   return null;
 }

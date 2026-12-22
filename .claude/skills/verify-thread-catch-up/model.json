@@ -40,8 +40,8 @@
   },
   "confirmed": {
     "code": {
-      "web/src/thread/model.ts": "84a93782204ac6b8b5539f23d6732bebf67747bd",
-      "web/src/thread/ThreadScreen.tsx": "d2d202675a71c1160f2a324f52057e3bd2e38dcc",
+      "web/src/thread/model.ts": "9d8d8309150ce4d0f896fe9e9dbc2195c70e9e76",
+      "web/src/thread/ThreadScreen.tsx": "a984ba427897585567e014a399e94b0fbe70c02a",
       "web/src/thread/unsent.ts": "3f895169348cb2d751f72caf98e895eff23fe449",
       "web/src/live.ts": "1ee98c8732b2058fcdad225e0e067e4ec8816d7a",
       "web/src/polling.ts": "f58ba5b70817e2fbdc9729803ebe804ba688c423",
@@ -51,6 +51,6 @@
       "server/src/features/live/socket.ts": "0444fb32f23417030e6371114f5b8ad8a0694968",
       "server/src/db/store.ts": "ed69bd6120c853c8f7ee152452c67bc90dd2abcb"
     },
-    "model": "a29f2409632b22ceebcf1ddfbba1934aacec48e9d8cfdf1c7b2bd4bf3dd3177c"
+    "model": "2ab484e076f4668761d87a42aed6e02363079edd33858df95bf662225bce0d1a"
   }
 }

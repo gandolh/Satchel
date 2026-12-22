@@ -33,6 +33,25 @@ function apiError(status: number, code: string, message = code): Response {
   return json(status, { error: { code, message } });
 }
 
+function jsonText(status: number, text: string): Response {
+  return new Response(text, { status, headers: { "content-type": "application/json" } });
+}
+
+/** An answer whose connection breaks after `text`. */
+function brokenOff(status: number, text: string): () => Response {
+  return () => {
+    let started = false;
+    const body = new ReadableStream({
+      pull(controller) {
+        if (started) controller.error(new TypeError("network error"));
+        else controller.enqueue(new TextEncoder().encode(text));
+        started = true;
+      },
+    });
+    return new Response(body, { status, headers: { "content-type": "application/json" } });
+  };
+}
+
 type Handler = (url: string, init: RequestInit) => Response | Promise<Response>;
 
 let events: AuthEvent[];
@@ -154,6 +173,17 @@ describe("errors", () => {
       throw new TypeError("fetch failed");
     });
     await expect(getMe()).rejects.toBeInstanceOf(NetworkError);
+  });
+
+  it.each([
+    ["the connection breaks in the middle of it", brokenOff(201, '{"message":{"seq":7,')],
+    ["it breaks in the middle of a refusal", brokenOff(400, '{"error":{"code":"inv')],
+    ["the browser hands over the part that came", () => jsonText(201, '{"message":{"seq":7,')],
+    ["nothing of it came", () => jsonText(201, "")],
+  ])("takes an answer that didn't arrive whole for no answer: %s", async (_how, answer) => {
+    serve(answer);
+    const sent = sendMessage("c1", { clientId: crypto.randomUUID(), text: "hi" });
+    await expect(sent).rejects.toBeInstanceOf(NetworkError);
   });
 
   it("rethrows an abort unchanged", async () => {

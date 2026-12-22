@@ -1,6 +1,8 @@
 import type { MeResponse } from "@satchel/shared";
 import { createContext, useContext } from "react";
+import { getAuthClient, type SessionState } from "../../vendor/ward/ward-auth-react.js";
 import { getMe, SignedOut } from "../api";
+import { closeAllNotifications } from "../push/shown";
 import { drafts } from "../thread/drafts";
 
 export type GateState = { kind: "checking" } | { kind: "signed-in"; me: MeResponse } | { kind: "unreachable" };
@@ -13,15 +15,33 @@ export async function checkSession(): Promise<GateState> {
   }
 }
 
+/** After a sign-out the device keeps nothing for the next person to read: no unsent text, no notification. */
+export function clearDevice(): void {
+  drafts.signOut();
+  void closeAllNotifications();
+}
+
 /**
- * For a sign-out whose answer was lost or was an error: the server may have ended the session all the same. It asks
- * once, and a failed ask changes nothing.
+ * False too for a session the server refuses and keeps. While it can't ask Ward about one that began there, it says
+ * signed out with another reason, and the session works again later.
  */
-export async function dropIfSessionEnded(): Promise<void> {
+export function hasEnded(session: SessionState): boolean {
+  return session.status === "signed_out" && (session.reason === undefined || session.reason === "ward_session_ended");
+}
+
+/**
+ * For a sign-out whose answer was lost or was an error: the server may have ended the session all the same. A failed
+ * ask changes nothing. The session client is asked second, since it takes the whole app away when it gets no answer.
+ */
+export async function clearIfSessionEnded(): Promise<void> {
   try {
     await getMe();
   } catch (error) {
-    if (error instanceof SignedOut) drafts.signOut();
+    if (!(error instanceof SignedOut)) return;
+    const session = await getAuthClient()
+      .refresh()
+      .catch(() => null);
+    if (session !== null && hasEnded(session)) clearDevice();
   }
 }
 

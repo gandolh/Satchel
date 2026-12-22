@@ -170,12 +170,21 @@ async function send(url: string, init: RequestInit, signal: AbortSignal | undefi
   }
 }
 
+/**
+ * The whole answer, or undefined when it isn't JSON. One that breaks off is no answer: nobody knows what the server
+ * did. Some browsers hand over the part that came as if it were all.
+ */
+async function wholeBody(response: Response, signal: AbortSignal): Promise<unknown> {
+  try {
+    const text = await response.text();
+    return response.headers.get("content-type")?.includes("json") ? (JSON.parse(text) as unknown) : undefined;
+  } catch (error) {
+    throw new NetworkError(signal.aborted ? signal.reason : error);
+  }
+}
+
 async function read<T>(schema: ResponseSchema<T>, response: Response, signal: AbortSignal): Promise<T> {
-  const body: unknown = await response.json().catch(() => {
-    // Given up halfway through the answer: that is no answer, not one this app can't read.
-    if (signal.aborted) throw new NetworkError(signal.reason);
-    return undefined;
-  });
+  const body = await wholeBody(response, signal);
 
   if (response.ok) {
     const parsed = schema.safeParse(body);

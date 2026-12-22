@@ -19,6 +19,8 @@ let snapshot = EMPTY;
 let inFlight: Promise<void> | undefined;
 /** The request whose answer counts. The answer of any older one is dropped. */
 let latest = 0;
+/** A live event came since the last list was asked for, so its answer may be from before the event. */
+let overtaken = false;
 /** Whose list the snapshot is. */
 let owner: string | null = null;
 let viewer: string | null = null;
@@ -33,9 +35,8 @@ function publish(next: ConversationsSnapshot): void {
 
 /** Only with the window in front: on a computer, a chat behind another window hasn't been looked at. */
 function closeReadWhenLooking(): void {
-  const { conversations } = snapshot;
-  if (conversations === null || typeof document === "undefined" || !document.hasFocus()) return;
-  void closeReadNotifications(conversations);
+  if (snapshot.conversations === null || typeof document === "undefined" || !document.hasFocus()) return;
+  void closeReadNotifications(() => snapshot.conversations ?? []);
 }
 
 /** A request under way is shared, unless the answer has to be newer than it: `fresh` starts another. */
@@ -44,7 +45,11 @@ function load(fresh = false): Promise<void> {
   const turn = ++latest;
   inFlight = (async () => {
     try {
-      const { conversations } = await listConversations();
+      let conversations: ConversationSummary[];
+      do {
+        overtaken = false;
+        ({ conversations } = await listConversations());
+      } while (turn === latest && overtaken);
       if (turn === latest) publish({ conversations: sortConversations(conversations), error: null });
     } catch (error) {
       if (turn === latest && !(error instanceof SignedOut)) {
@@ -67,8 +72,9 @@ export function conversationsBelongTo(account: string | null): void {
   publish(EMPTY);
 }
 
-export function refreshConversations(): Promise<void> {
-  return load().catch(() => undefined);
+/** `fresh` when the answer has to be newer than this moment. */
+export function refreshConversations(fresh = false): Promise<void> {
+  return load(fresh).catch(() => undefined);
 }
 
 async function catchUpConversations(): Promise<void> {
@@ -82,6 +88,7 @@ async function catchUpConversations(): Promise<void> {
 }
 
 export function applyToConversations(event: LiveEvent): void {
+  overtaken = true;
   const conversations = snapshot.conversations;
   if (conversations === null || viewer === null) return;
   const update = applyLiveEvent(conversations, event, viewer);
@@ -92,11 +99,11 @@ export function applyToConversations(event: LiveEvent): void {
 live.onConnect(catchUpConversations);
 live.onEvent(applyToConversations);
 
-// The list on the screen may be from before the window went away, when a chat with a new message read as read. So the
-// check waits for a new answer. Its `publish` covers a changed list; the second call covers an unchanged one.
+// The list on the screen may be from before the window went away, when a chat with a new message read as read, and so
+// may a request under way. Each answer that counts goes through `publish`, which looks for read chats.
 if (typeof window !== "undefined") {
   window.addEventListener?.("focus", () => {
-    if (snapshot.conversations !== null) void load().then(closeReadWhenLooking, () => undefined);
+    if (snapshot.conversations !== null) void refreshConversations(true);
   });
 }
 

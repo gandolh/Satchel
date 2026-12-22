@@ -18,6 +18,9 @@ function describe(error: unknown): string {
   return "Couldn’t finish that. Try again.";
 }
 
+const MAYBE_THERE =
+  "Satchel didn’t answer, so the group may already be there. Look in your chats before you create it again.";
+
 const personRow =
   "flex min-h-16 w-full cursor-pointer items-center gap-3 bg-transparent pr-1 pl-3 text-left text-inherit";
 const personName = "min-w-0 flex-1 overflow-hidden text-input font-semibold text-ellipsis whitespace-nowrap";
@@ -56,7 +59,10 @@ export function NewChat() {
       void refreshConversations();
       navigate(threadRoute(conversation.id), { replace: true });
     } catch (e) {
-      if (!(e instanceof SignedOut)) setError(describe(e));
+      // Asked again, the server makes a second group, where two people have one chat at most.
+      const maybeThere = body.kind === "group" && e instanceof NetworkError;
+      if (maybeThere) void refreshConversations(true);
+      if (!(e instanceof SignedOut)) setError(maybeThere ? MAYBE_THERE : describe(e));
       setBusy(false);
     }
   };
