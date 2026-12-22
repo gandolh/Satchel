@@ -355,7 +355,7 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
           </ol>
         )}
       </div>
-      {offline && (
+      {offline && !connected && (
         <p
           className="flex-none bg-control px-4 py-2 text-center text-compact text-ink-2 motion-safe:animate-fade-in"
           role="status"

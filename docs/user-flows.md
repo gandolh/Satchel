@@ -116,7 +116,6 @@ stateDiagram-v2
   s3: No sign, it fetches what is missing
   s4: Can't reach Satchel. Trying again.
   s5: Can't reach Satchel. Trying again. It fetches what is missing
-  s6: Live again, but it still says Can't reach Satchel. Trying again.
   [*] --> s0
   s0 --> s1: you leave Satchel for more than 5 seconds
   s0 --> s2: the connection drops
@@ -129,14 +128,9 @@ stateDiagram-v2
   s4 --> s5: the connection opens again
   s5 --> s0: everything is there
   s5 --> s4: a request fails, or gets no answer in 10 seconds
-  s0 --> s6: a request from before that fails
-  s6 --> s4: the connection drops
-  classDef breaks fill:#ffecee,stroke:#e72e3b,stroke-width:2.5px,color:#cd2834
-  class s6 breaks
 ```
 
-The red state is a mistake in the app: everything works, and the sign stays until the connection drops again or you
-leave the chat. [Task 31](../corpus/briefs/todo/31-the-sign-goes-away-when-the-connection-is-back.md) removes it.
+The sign is up only while the live connection isn't, so a request from before a reconnect that fails late says nothing.
 
 Meanwhile the messages you already have stay on the screen. When the connection is back, the chat fetches everything
 after the newest message it has, 200 at a time, and the list of chats is fetched whole. A message you sent meanwhile says

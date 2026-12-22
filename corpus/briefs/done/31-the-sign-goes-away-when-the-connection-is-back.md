@@ -50,3 +50,10 @@ All settled. None is open.
 - The replay "the chat no longer says that it can't reach Satchel" passes without `.fails`.
 - `CatchUp.today-sign.cfg` holds, and one config with the old value still breaks the rule.
 - `npm run check` exits 0. Deploy step: `deploy`, the owner's.
+
+## Outcome (2026-12-22)
+
+Built in the commit ending in "(brief 31)". `web/src/thread/ThreadScreen.tsx` draws the sign only when `offline` and the
+live connection isn't up. The replay of a request from before the reconnect passes without `.fails`.
+`CatchUp.today-sign.cfg` holds, and `CatchUp.sign-stays.cfg` keeps the old value and breaks the rule. Ready for deploy
+with briefs 28 to 30: `node cli.ts satchel deploy` from vps-deploy.

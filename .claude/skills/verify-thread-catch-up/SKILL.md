@@ -21,7 +21,7 @@ on the real chat screen.
 ## What it found
 
 The code of 2026-12-22 kept `EachMessageOnceInOrder` and both rules of `Sending`, and broke the other four. With tasks
-28, 29 and 30 in, it keeps `SeenIsOnTheScreen` as well.
+28 to 31 in, it keeps every rule but `TheMarkerIsOnTheScreen`.
 
 - **A chat stopped at its 2000th message** (`CatchUp.ten-pages.cfg`). `fetchNew` asked for at most ten pages of 200
   and then reported that all went well. While the live connection was up nothing asked for the rest, and no sign said so.
@@ -41,16 +41,17 @@ The code of 2026-12-22 kept `EachMessageOnceInOrder` and both rules of `Sending`
   `CatchUp.today-refused.cfg` holds. It needed task 29: without it the next try skips the same messages
   (`CatchUp.only-refused.cfg`).
   [Task 30](../../../corpus/briefs/done/30-a-refused-page-of-messages-is-asked-for-again.md).
-- **The sign stays after the connection is back** (`CatchUp.today-sign.cfg`). A poll from before the reconnect fails
-  after it, and with the connection up no later request takes the sign down.
-  [Task 31](../../../corpus/briefs/todo/31-the-sign-goes-away-when-the-connection-is-back.md), after task 30: hiding the
-  sign first also hides a refused page (`CatchUp.only-sign.cfg`).
+- **The sign stayed after the connection was back** (`CatchUp.sign-stays.cfg`). A poll from before the reconnect
+  failed after it, and with the connection up no later request took the sign down.
+  Fixed: the sign is drawn only while the live connection isn't up, and `CatchUp.today-sign.cfg` holds. It needed
+  task 30: hiding the sign alone also hides a refused page (`CatchUp.only-sign.cfg`).
+  [Task 31](../../../corpus/briefs/done/31-the-sign-goes-away-when-the-connection-is-back.md).
 - **Writing marks what you haven't got yet** (`CatchUp.today-your-message.cfg`). Your friend writes, you press Send
   before that message reaches you, and the server moves your marker to yours. "Sending marks seen" is a decision
   ([messages-and-seen.md](../../../corpus/wiki/messages-and-seen.md)), so this one waits for the owner and has no task.
   `CatchUp.fixed-your-message.cfg` holds with a server that leaves the marker alone, as it does for Claude's replies.
 
-`CatchUp.fixed.cfg` holds with task 31 in as well. The three rules that hold today each have a config that breaks them:
+`CatchUp.fixed.cfg` holds the four rules of the screen at once. Three rules no fault broke each have a config that does:
 messages added without a look at `seq` (`CatchUp.at-the-end.cfg`), a retry with a new client ID
 (`Sending.new-client-id.cfg`), and an unsent bubble that only the answer takes away (`Sending.answer-only.cfg`).
 
@@ -63,8 +64,8 @@ npx vitest run catch-up.replay
 
 The first needs Java 11 or later and takes under two minutes. The second runs
 `web/src/thread/catch-up.replay.test.ts`: the real `ThreadScreen` and `live.ts` on a made-up server, with made-up
-messages. In it a plain test does the steps and an `it.fails` test names the rule. An `it.fails` that turns red means
-the bug is gone. The marker has no replay there. Its server half is the test "moves the sender's own marker on send" in
+messages. In it a plain test does the steps and another names the rule. That second one is an `it.fails` while the bug
+is there, and turns red when it is gone. The marker has no replay there. Its server half is the test "moves the sender's own marker on send" in
 `server/src/features/conversations/routes.test.ts`.
 
 ## When you change the code

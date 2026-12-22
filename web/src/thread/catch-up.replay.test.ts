@@ -262,7 +262,7 @@ describe("a request from before the reconnect fails after it", () => {
     signAfterTenMinutes = signIsUp();
   });
 
-  it.fails("the chat no longer says that it can't reach Satchel", () => {
+  it("the chat no longer says that it can't reach Satchel", () => {
     expect(signAfterTenMinutes).toBe(false);
   });
 });

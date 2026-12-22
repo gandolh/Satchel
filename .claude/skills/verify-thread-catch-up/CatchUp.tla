@@ -26,7 +26,7 @@ CONSTANTS
   Refused,       \* a catch-up that failed with such an error "is over" or "drops the connection" (the code
                  \* today), as after any other failure
   Sign,          \* "Can't reach Satchel. Trying again.", while the live connection is up,
-                 \* "stays" (the code today) or "is hidden"
+                 \* "stays" or "is hidden" (the code today)
   WritingMarks   \* TRUE: your marker moves to a message you write (the code today)
 
 Idle == [by |-> "nobody", answered |-> FALSE, after |-> 0, last |-> 0, page |-> 0, wasLoaded |-> FALSE]

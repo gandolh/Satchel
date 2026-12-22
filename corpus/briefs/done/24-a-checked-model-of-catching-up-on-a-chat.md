@@ -147,7 +147,7 @@ Built in the commit ending in "(brief 24)", after the house-style 1.11.0 sync, w
 - A page refused with an error nobody retries is never asked for again
   ([brief 30](30-a-refused-page-of-messages-is-asked-for-again.md)).
 - "Can't reach Satchel. Trying again." can stay after the connection is back
-  ([brief 31](../todo/31-the-sign-goes-away-when-the-connection-is-back.md)).
+  ([brief 31](31-the-sign-goes-away-when-the-connection-is-back.md)).
 - Your own message marks a friend's message as seen that isn't on your screen yet. That follows a decision, so it is a
   [question for the owner](../../wiki/open-questions.md) and not a brief.
 
