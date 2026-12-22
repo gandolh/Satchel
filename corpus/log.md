@@ -577,7 +577,7 @@ One question is open: whether your own message still marks the ones before it as
 An agent read this repo and ran it on made-up data, and each finding was checked again in the code before it became a
 brief. Nothing was built.
 
-- [Brief 32](briefs/todo/32-an-unsent-message-is-still-there-when-you-come-back.md), An unsent message is still there
+- [Brief 32](briefs/done/32-an-unsent-message-is-still-there-when-you-come-back.md), An unsent message is still there
   when you come back: a message that wasn't sent stays in its chat with "Tap to retry" after Back, another chat, a
   turned phone or a reload.
 - [Brief 33](briefs/todo/33-a-dead-live-connection-is-noticed.md), A dead live connection is noticed: when the live
@@ -635,3 +635,10 @@ The name in a chat row is cut with an ellipsis and the time stays on screen. Rea
 Two gaps a review found in brief 27. A chat open in a second tab could store its text again after the sign-out; it now
 keeps nothing until a chat is opened again. Unlinking Ward deletes the half-typed messages when it ends the session. Ready
 for deploy with brief 27: `node cli.ts satchel deploy` from vps-deploy.
+
+## [2026-12-22] done | Brief 32: an unsent message is still there when you come back
+
+`web/src/thread/unsent.ts` sends messages and keeps the unsent ones for the tab, so they outlive the chat's screen and a
+reload. A retry has the first try's client ID. The sign-out deletes them with the drafts. The checked model has leaving a
+chat and reloading in it. Ready for deploy: `node cli.ts satchel deploy` from vps-deploy. See
+[the brief](briefs/done/32-an-unsent-message-is-still-there-when-you-come-back.md).

@@ -2,6 +2,7 @@
   "covers": [
     "web/src/thread/model.ts",
     "web/src/thread/ThreadScreen.tsx",
+    "web/src/thread/unsent.ts",
     "web/src/live.ts",
     "web/src/polling.ts",
     "server/src/features/conversations/routes.ts",
@@ -30,12 +31,14 @@
     "CatchUp.fixed-your-message.cfg": "holds",
     "Sending.today.cfg": "holds",
     "Sending.new-client-id.cfg": "AMessageIsStoredOnce",
-    "Sending.answer-only.cfg": "YourMessageIsThereOnce"
+    "Sending.answer-only.cfg": "YourMessageIsThereOnce",
+    "Sending.screen-only.cfg": "YourMessageIsThereOnce"
   },
   "confirmed": {
     "code": {
-      "web/src/thread/model.ts": "44c62a5e46a5995fc6271e9da7af1836856fed3e",
-      "web/src/thread/ThreadScreen.tsx": "671c43259bf549dc941fd67e9e25c7c27949317a",
+      "web/src/thread/model.ts": "cccc49146cbf48742f1071889d8cdc95e48d2562",
+      "web/src/thread/ThreadScreen.tsx": "0cd724ae158c2b7e5c7d7391e7818997f7599358",
+      "web/src/thread/unsent.ts": "15c98a4b7a2cd03049da475285f7075106064a71",
       "web/src/live.ts": "bd6c482acc57a2389ded4a174ec20dab7a634bda",
       "web/src/polling.ts": "f58ba5b70817e2fbdc9729803ebe804ba688c423",
       "server/src/features/conversations/routes.ts": "5ba2beb4095b32e36fc7707fb3db1955f7c96d30",
@@ -43,6 +46,6 @@
       "server/src/features/live/hub.ts": "12f2947f57b646cf8ea6b5d87555ac642e84f449",
       "server/src/db/store.ts": "ed69bd6120c853c8f7ee152452c67bc90dd2abcb"
     },
-    "model": "ceea519a6d2ef1688bf9461899084a649f0e229e3727e6a00a0489f8b6f66a72"
+    "model": "365a0f53b99573470673684778cf308764c896173211f871060277ba3e168f7f"
   }
 }

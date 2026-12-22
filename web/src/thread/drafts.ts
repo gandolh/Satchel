@@ -1,8 +1,9 @@
 export const DRAFT_PREFIX = "satchel:draft:";
+export const UNSENT_PREFIX = "satchel:unsent:";
 export const SIGNED_OUT_KEY = "satchel:signed-out";
 const SIGNED_OUT_SEEN_KEY = "satchel:signed-out-seen";
 
-type TabStorage = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
+export type TabStorage = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
 type DeviceStorage = Pick<Storage, "getItem" | "setItem">;
 
 /** `after` is the draft set aside under a shared text, back once that one is sent. */
@@ -13,23 +14,26 @@ interface Entry {
 
 /**
  * Half-typed messages: one per account and conversation, in the tab's storage. A sign-out leaves a mark on the device,
- * so another tab of this app drops its copies too, and keeps nothing more from the chat it still shows. Where storage is
- * blocked or full, nothing is kept.
+ * so another tab of this app drops its copies too, and keeps nothing more from the chat it still shows. Unsent messages
+ * go with them. Where storage is blocked or full, nothing is kept.
  */
 export function createDraftStore(tab: TabStorage | null, device: DeviceStorage | null) {
   const keyOf = (account: string, conversationId: string) => `${DRAFT_PREFIX}${account}:${conversationId}`;
   /** From a sign-out until a chat is opened again. */
   let signedOut = false;
+  const dropListeners = new Set<() => void>();
 
   function removeAll(): void {
     signedOut = true;
     try {
-      if (!tab) return;
-      const keys = Array.from({ length: tab.length }, (_, i) => tab.key(i));
-      for (const key of keys) if (key?.startsWith(DRAFT_PREFIX)) tab.removeItem(key);
+      const keys = tab ? Array.from({ length: tab.length }, (_, i) => tab.key(i)) : [];
+      for (const key of keys) {
+        if (key?.startsWith(DRAFT_PREFIX) || key?.startsWith(UNSENT_PREFIX)) tab?.removeItem(key);
+      }
     } catch {
       // Blocked: nothing was kept.
     }
+    for (const listener of dropListeners) listener();
   }
 
   function signOutMark(): string {
@@ -106,6 +110,14 @@ export function createDraftStore(tab: TabStorage | null, device: DeviceStorage |
       return next;
     },
     dropIfSignedOut,
+    /** False from a sign-out on this device until a chat is opened again. */
+    keeps(): boolean {
+      dropIfSignedOut();
+      return !signedOut;
+    },
+    onDrop(listener: () => void): void {
+      dropListeners.add(listener);
+    },
     signOut(): void {
       removeAll();
       const mark = crypto.randomUUID();
@@ -119,7 +131,7 @@ export function createDraftStore(tab: TabStorage | null, device: DeviceStorage |
   };
 }
 
-function storage(kind: "sessionStorage" | "localStorage"): Storage | null {
+export function storage(kind: "sessionStorage" | "localStorage"): Storage | null {
   try {
     return typeof window === "undefined" ? null : (window[kind] ?? null);
   } catch {
@@ -130,6 +142,7 @@ function storage(kind: "sessionStorage" | "localStorage"): Storage | null {
 export const drafts = createDraftStore(storage("sessionStorage"), storage("localStorage"));
 
 if (typeof window !== "undefined") {
+  drafts.dropIfSignedOut();
   window.addEventListener?.("storage", (event) => {
     if (event.key === SIGNED_OUT_KEY) drafts.dropIfSignedOut();
   });

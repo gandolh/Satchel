@@ -31,8 +31,13 @@ Nothing ever changes a stored message. Triggers raise on `UPDATE` and
    `200` instead of `201` and inserts nothing. So a Retry after a timeout can't
    create a duplicate, even when the first request did land.
 4. If the request fails, the bubble stays in the chat marked "Not sent. Tap to
-   retry". Retry sends the same client ID. Nothing is kept across a page
-   reload; there is no outbox (see decisions).
+   retry". Retry sends the same client ID. There is no outbox (see decisions).
+5. [unsent.ts](../../web/src/thread/unsent.ts) sends the messages and keeps the
+   unsent ones, one list per account and conversation, with a copy in the tab's
+   sessionStorage. So they outlive the chat's screen and a reload, and an answer
+   that comes after you left still counts. After a reload a message that was
+   "Sending…" reads "Not sent", with its client ID. A list loses a message when
+   the server's copy reaches the chat, and is deleted at sign-out.
 
 A client ID that already exists in a *different* conversation, from a
 different sender, or with different text, is a `409`. That only happens with a bug, and silently

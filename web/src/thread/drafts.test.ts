@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { createDraftStore } from "./drafts";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createDraftStore, UNSENT_PREFIX } from "./drafts";
 
 function memoryStorage(options: { blocked?: boolean; room?: number } = {}) {
   const items = new Map<string, string>();
@@ -31,6 +31,8 @@ function memoryStorage(options: { blocked?: boolean; room?: number } = {}) {
     },
   };
 }
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe("drafts", () => {
   it("keeps one per account and conversation, across a reload of the tab", () => {
@@ -121,6 +123,18 @@ describe("drafts", () => {
     drafts.share("ana", "c1", "shared");
     drafts.save("ana", "c1", "shared and edited");
     expect(drafts.load("ana", "c1")).toBe("shared and edited");
+  });
+
+  it("drops everything as a tab is opened again after a sign-out, before any chat is", async () => {
+    const localStorage = memoryStorage();
+    const sessionStorage = memoryStorage();
+    createDraftStore(sessionStorage, localStorage).save("ana", "c1", "private");
+    sessionStorage.setItem(`${UNSENT_PREFIX}ana:c1`, "private");
+    createDraftStore(memoryStorage(), localStorage).signOut();
+    vi.stubGlobal("window", { sessionStorage, localStorage });
+    vi.resetModules();
+    await import("./drafts");
+    expect(JSON.stringify([...sessionStorage.items])).not.toContain("private");
   });
 
   it("keeps nothing and throws nothing where storage is blocked", () => {

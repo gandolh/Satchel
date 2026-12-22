@@ -74,3 +74,21 @@ All settled. None is open.
 - Sign out and sign in as somebody else in the same tab. Nothing of the first account is there.
 - The model's runs give their recorded results, and the replay passes.
 - `npm run check` exits 0. Deploy step: web only, the owner's.
+
+## Outcome (2026-12-22)
+
+Built in the commit ending in "(brief 32)". `web/src/thread/unsent.ts` holds the unsent messages of the tab, sends them and
+keeps a copy in `sessionStorage` under `satchel:unsent:<account>:<conversation>`. The open chat follows it through the
+reducer's own actions. The sign-out in `web/src/thread/drafts.ts` deletes these copies with the drafts, in every tab.
+
+- **One message, stored once.** The client ID is made at Send and kept with the text, also over a reload. `messages.client_id`
+  is unique, and the server answers a second try with the stored row. The replay presses "Tap to retry" on the real screen
+  and compares the two IDs.
+- **What the server may have isn't called unsent.** A message kept from an earlier visit shows once the last page is in, or
+  can't be had. With no network the chat shows "Couldn't load this chat. Retrying." with the message below it.
+- **A message the server refused is kept too**, with its reason and without a retry, until the sign-out or the tab closes.
+- **The model.** `Sending.tla` has leaving the chat, coming back and a reload. `Sending.today.cfg` holds, and
+  `Sending.screen-only.cfg` breaks `YourMessageIsThereOnce` with the message held by the screen, as before.
+
+Walked in Chromium with a stubbed API at 412x915, turned to 915x412. Ready for deploy: `node cli.ts satchel deploy` from
+vps-deploy.

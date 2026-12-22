@@ -1,5 +1,5 @@
 import { MAX_TEXT_LENGTH, type ConversationSummary, type Message } from "@satchel/shared";
-import { ApiError, NetworkError } from "../errors";
+import { ApiError, NetworkError, SignedOut } from "../errors";
 import { withMarker, withNewerMarkers } from "../chats/conversation";
 import { calendarDaysBetween } from "../chats/time";
 
@@ -25,7 +25,7 @@ export function canSend(text: string): boolean {
 export const COUNTER_FROM = 3800;
 
 export function isRetryable(error: unknown): boolean {
-  if (error instanceof NetworkError) return true;
+  if (error instanceof NetworkError || error instanceof SignedOut) return true;
   if (error instanceof DOMException && error.name === "TimeoutError") return true;
   return error instanceof ApiError && error.status >= 500;
 }
@@ -54,14 +54,19 @@ export const initialThreadState: ThreadState = {
   played: new Set(),
 };
 
-export type ThreadAction =
-  | { type: "loaded"; conversation: ConversationSummary; messages: Message[]; more?: boolean; quiet?: boolean }
-  | { type: "received"; message: Message; quiet?: boolean }
-  | { type: "seenMoved"; member: string; seenUpTo: number; seenAt: string }
+/** What happens to an unsent message. unsent.ts makes these, and the open chat follows them. */
+export type SendAction =
+  | { type: "unsentKept"; pending: readonly PendingMessage[] }
   | { type: "sendStarted"; clientId: string; text: string }
   | { type: "sendSucceeded"; message: Message }
   | { type: "sendFailed"; clientId: string; retryable: boolean; error: string }
-  | { type: "retryStarted"; clientId: string }
+  | { type: "retryStarted"; clientId: string };
+
+export type ThreadAction =
+  | SendAction
+  | { type: "loaded"; conversation: ConversationSummary; messages: Message[]; more?: boolean; quiet?: boolean }
+  | { type: "received"; message: Message; quiet?: boolean }
+  | { type: "seenMoved"; member: string; seenUpTo: number; seenAt: string }
   | { type: "entered"; key: string };
 
 export function mergeMessages(existing: readonly Message[], incoming: readonly Message[]): Message[] {
@@ -87,6 +92,24 @@ function setStatus(
     const { error: _old, ...rest } = bubble;
     return { ...rest, ...change };
   });
+}
+
+export function pendingAfter(pending: readonly PendingMessage[], action: SendAction): PendingMessage[] {
+  switch (action.type) {
+    case "unsentKept":
+      return [...action.pending];
+    case "sendStarted":
+      return [...pending, { clientId: action.clientId, text: action.text, status: "sending" }];
+    case "sendSucceeded":
+      return reconcilePending(pending, [action.message]);
+    case "sendFailed":
+      return setStatus(pending, action.clientId, {
+        status: action.retryable ? "failed" : "rejected",
+        ...(action.retryable ? {} : { error: action.error }),
+      });
+    case "retryStarted":
+      return setStatus(pending, action.clientId, { status: "sending" });
+  }
 }
 
 function played(
@@ -161,11 +184,13 @@ export function threadReducer(state: ThreadState, action: ThreadAction): ThreadS
       const members = withMarker(conversation.members, action.member, action.seenUpTo, action.seenAt);
       return members === conversation.members ? state : { ...state, conversation: { ...conversation, members } };
     }
+    case "unsentKept":
+      return { ...state, pending: reconcilePending(action.pending, state.messages) };
     case "sendStarted":
       if (state.pending.some((bubble) => bubble.clientId === action.clientId)) return state;
       return {
         ...state,
-        pending: [...state.pending, { clientId: action.clientId, text: action.text, status: "sending" }],
+        pending: pendingAfter(state.pending, action),
         entrances: played(state.entrances, [action.clientId], "sent"),
       };
     case "sendSucceeded": {
@@ -173,20 +198,13 @@ export function threadReducer(state: ThreadState, action: ThreadAction): ThreadS
       return {
         ...state,
         messages,
-        pending: reconcilePending(state.pending, messages),
+        pending: pendingAfter(state.pending, action),
         entrances: played(state.entrances, [action.message.clientId], "none"),
       };
     }
     case "sendFailed":
-      return {
-        ...state,
-        pending: setStatus(state.pending, action.clientId, {
-          status: action.retryable ? "failed" : "rejected",
-          ...(action.retryable ? {} : { error: action.error }),
-        }),
-      };
     case "retryStarted":
-      return { ...state, pending: setStatus(state.pending, action.clientId, { status: "sending" }) };
+      return { ...state, pending: pendingAfter(state.pending, action) };
     case "entered":
       if (state.played.has(action.key)) return state;
       return { ...state, played: new Set(state.played).add(action.key) };

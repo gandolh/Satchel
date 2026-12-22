@@ -184,6 +184,11 @@ all, and leave a random mark in localStorage that makes other tabs drop theirs. 
 chat still open in such a tab keeps nothing more. A session that ran out keeps them
 for the same account. The chat list doesn't mark them.
 
+An unsent message is kept the same way (`web/src/thread/unsent.ts`), and deleted
+with the drafts. When a chat is opened, one from an earlier visit shows only once
+the last page is in or can't be had, since the server may have it. With no
+network it is there under "Couldn't load this chat. Retrying.".
+
 The service worker is built with `injectManifest` and registered as `prompt`:
 a new version applies the next time the page is hidden, so nobody is reloaded
 mid-typing. A thread's first load pages forward 200 messages at a time, ten

@@ -6,11 +6,12 @@ import {
   type MeResponse,
   type Message,
 } from "@satchel/shared";
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MeContext } from "../auth/session";
 import { live } from "../live";
+import { drafts } from "./drafts";
 import { ThreadScreen } from "./ThreadScreen";
 
 const CHAT = "chat-1";
@@ -19,6 +20,7 @@ const RECONNECT_MS = 2_000;
 const TEN_MINUTES_MS = 600_000;
 const AT = "2026-12-22T08:00:00.000Z";
 const me: MeResponse = { subject: "ana", displayName: "Ana", inboxId: null };
+const bob: MeResponse = { subject: "bob", displayName: "Bob", inboxId: null };
 
 class FakeSocket {
   static last: FakeSocket;
@@ -44,16 +46,34 @@ interface PageRequest {
   noSuchChat: () => void;
 }
 
+/** A message on its way to the server, which stores a client ID once. */
+interface SendRequest {
+  clientId: string;
+  arrive: () => void;
+  answer: () => void;
+  fail: () => void;
+  sessionIsOver: () => void;
+}
+
 function fakeServer(storedAtOpen: number) {
   const messages: Message[] = [];
   const seen: number[] = [];
   const waiting: PageRequest[] = [];
-  const server = { messages, seen, waiting, answersAtOnce: false, bobWrites };
+  const sends: SendRequest[] = [];
+  const server = { messages, seen, waiting, sends, answersAtOnce: false, networkIsOff: false, bobWrites };
 
   function bobWrites(): Message {
     const seq = messages.length + 1;
     const clientId = `00000000-0000-4000-8000-${String(seq).padStart(12, "0")}`;
     const message = { seq, conversationId: CHAT, sender: "bob", clientId, text: `message ${String(seq)}`, sentAt: AT };
+    messages.push(message);
+    return message;
+  }
+
+  function anaWrites(clientId: string, text: string): Message {
+    const known = messages.find((message) => message.clientId === clientId);
+    if (known) return known;
+    const message = { seq: messages.length + 1, conversationId: CHAT, sender: "ana", clientId, text, sentAt: AT };
     messages.push(message);
     return message;
   }
@@ -77,6 +97,7 @@ function fakeServer(storedAtOpen: number) {
     });
 
   vi.stubGlobal("fetch", async (input: string, init: RequestInit = {}) => {
+    if (server.networkIsOff) throw new TypeError("Failed to fetch");
     const url = new URL(input, "http://localhost");
     if (url.pathname.endsWith("/seen")) {
       const { upTo } = JSON.parse(String(init.body)) as { upTo: number };
@@ -84,6 +105,18 @@ function fakeServer(storedAtOpen: number) {
       return json(200, { seenUpTo: upTo });
     }
     if (!url.pathname.endsWith("/messages")) return json(200, { conversations: [conversation()] });
+    if (init.method === "POST") {
+      const { clientId, text } = JSON.parse(String(init.body)) as { clientId: string; text: string };
+      return new Promise<Response>((resolve, reject) => {
+        sends.push({
+          clientId,
+          arrive: () => void anaWrites(clientId, text),
+          answer: () => resolve(json(200, { message: anaWrites(clientId, text) })),
+          fail: () => reject(new TypeError("Failed to fetch")),
+          sessionIsOver: () => resolve(json(401, { error: "unauthorized" })),
+        });
+      });
+    }
     const after = Number(url.searchParams.get("after"));
     if (server.answersAtOnce) return pageAfter(after);
     return new Promise<Response>((resolve, reject) => {
@@ -134,13 +167,40 @@ async function everythingWorksForTenMinutes(): Promise<void> {
   expect(live.status()).toBe("live");
 }
 
+async function openTheChat(as = me): Promise<void> {
+  const chat = createElement(ThreadScreen, { conversationId: CHAT });
+  await act(async () => void render(createElement(MeContext.Provider, { value: as }, chat)));
+}
+
 async function openTheChatWhileLive(storedAtOpen: number): Promise<void> {
   server = fakeServer(storedAtOpen);
   await act(async () => live.start());
   await connectionOpens();
   expect(live.status()).toBe("live");
-  const screen = createElement(ThreadScreen, { conversationId: CHAT });
-  await act(async () => void render(createElement(MeContext.Provider, { value: me }, screen)));
+  await openTheChat();
+}
+
+const leaveTheChat = () => act(async () => cleanup());
+
+async function anaSends(text: string): Promise<void> {
+  fireEvent.change(screen.getByRole("textbox", { name: "Message" }), { target: { value: text } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Send" })));
+}
+
+async function sendRequest(nth: number, how: "arrive" | "answer" | "fail" | "sessionIsOver"): Promise<void> {
+  await act(async () => server.sends[nth]?.[how]());
+  await wait(0);
+}
+
+/** Every bubble with `text`, with what the screen says about it. */
+function bubblesWith(text: string): string[] {
+  const rows = [...document.querySelectorAll('[aria-label="Messages"] > li')];
+  return rows
+    .filter((row) => [...row.querySelectorAll("p")].some((line) => line.textContent === text))
+    .map((row) => {
+      if (row.querySelector('[role="img"]')) return "a tick";
+      return row.textContent.replace(text, "");
+    });
 }
 
 function messagesOnTheScreen(): number[] {
@@ -167,6 +227,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  drafts.signOut();
   live.stop();
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -264,5 +325,117 @@ describe("a request from before the reconnect fails after it", () => {
 
   it("the chat no longer says that it can't reach Satchel", () => {
     expect(signAfterTenMinutes).toBe(false);
+  });
+});
+
+describe("a message that wasn't sent", () => {
+  const NOT_SENT = "Not sent. Tap to retry";
+
+  async function openAnEmptyChat(): Promise<void> {
+    await openTheChatWhileLive(1);
+    await oldestRequest(0, "answer");
+  }
+
+  it("is there after you leave the chat, with the network still off, and a tap sends it once", async () => {
+    await openAnEmptyChat();
+    await anaSends("an idea");
+    await sendRequest(0, "arrive");
+    server.networkIsOff = true;
+    await sendRequest(0, "fail");
+    expect(bubblesWith("an idea")).toEqual([NOT_SENT]);
+
+    await leaveTheChat();
+    await openTheChat();
+    expect(document.body.textContent).toContain("Couldn't load this chat. Retrying.");
+    expect(bubblesWith("an idea")).toEqual([NOT_SENT]);
+
+    server.networkIsOff = false;
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "an idea" })));
+    expect(bubblesWith("an idea")).toEqual(["Sending…"]);
+    expect(server.sends.map(({ clientId }) => clientId)).toEqual([
+      server.sends[0]?.clientId,
+      server.sends[0]?.clientId,
+    ]);
+    await sendRequest(1, "answer");
+    expect(server.messages.filter(({ text }) => text === "an idea")).toHaveLength(1);
+    expect(bubblesWith("an idea")).toEqual(["a tick"]);
+    await everythingWorksForTenMinutes();
+    expect(bubblesWith("an idea")).toEqual(["a tick"]);
+  });
+
+  it("is there when it failed after you left", async () => {
+    await openAnEmptyChat();
+    await anaSends("an idea");
+    expect(bubblesWith("an idea")).toEqual(["Sending…"]);
+    await leaveTheChat();
+    await sendRequest(0, "fail");
+    await openTheChat();
+    await oldestRequest(0, "answer");
+    expect(bubblesWith("an idea")).toEqual([NOT_SENT]);
+  });
+
+  it("is there once, with a tick, when the answer came after you left", async () => {
+    await openAnEmptyChat();
+    await anaSends("an idea");
+    await leaveTheChat();
+    await sendRequest(0, "answer");
+    await openTheChat();
+    await oldestRequest(0, "answer");
+    expect(bubblesWith("an idea")).toEqual(["a tick"]);
+  });
+
+  it("is never shown as unsent when only its answer was lost", async () => {
+    await openAnEmptyChat();
+    for (let n = 0; n < PAGE; n += 1) server.bobWrites();
+    await anaSends("an idea");
+    await sendRequest(0, "arrive");
+    await leaveTheChat();
+    await sendRequest(0, "fail");
+
+    await openTheChat();
+    expect(bubblesWith("an idea")).toEqual([]);
+    await oldestRequest(0, "answer");
+    expect(messagesOnTheScreen()).toEqual(oneTo(PAGE));
+    expect(bubblesWith("an idea")).toEqual([]);
+    await oldestRequest(PAGE, "answer");
+    expect(bubblesWith("an idea")).toEqual(["a tick"]);
+
+    await leaveTheChat();
+    server.networkIsOff = true;
+    await openTheChat();
+    expect(document.body.textContent).toContain("Couldn't load this chat. Retrying.");
+    expect(bubblesWith("an idea")).toEqual([]);
+  });
+
+  it("stays on the screen from Send to the tick when it is written before the chat has loaded", async () => {
+    await openTheChatWhileLive(1);
+    await anaSends("an idea");
+    expect(bubblesWith("an idea")).toEqual(["Sending…"]);
+    await sendRequest(0, "answer");
+    expect(bubblesWith("an idea")).toEqual(["a tick"]);
+    await oldestRequest(0, "answer");
+    expect(messagesOnTheScreen()).toEqual([1]);
+    expect(bubblesWith("an idea")).toEqual(["a tick"]);
+  });
+
+  it("is only there for its own account, and for nobody after a sign-out", async () => {
+    await openAnEmptyChat();
+    await anaSends("an idea");
+    await sendRequest(0, "sessionIsOver");
+    await leaveTheChat();
+    server.answersAtOnce = true;
+
+    await openTheChat(bob);
+    expect(messagesOnTheScreen()).toEqual([1]);
+    expect(bubblesWith("an idea")).toEqual([]);
+    await leaveTheChat();
+    await openTheChat();
+    expect(bubblesWith("an idea")).toEqual([NOT_SENT]);
+
+    await leaveTheChat();
+    drafts.signOut();
+    await openTheChat();
+    expect(messagesOnTheScreen()).toEqual([1]);
+    expect(bubblesWith("an idea")).toEqual([]);
   });
 });

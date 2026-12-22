@@ -1,15 +1,6 @@
 import { CLAUDE_MEMBER, seenLine, tickState, type Message } from "@satchel/shared";
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useReducer,
-  useRef,
-  useState,
-  type AnimationEvent,
-} from "react";
-import { listMessages, markSeen, sendMessage, SignedOut, ApiError } from "../api";
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type AnimationEvent } from "react";
+import { listMessages, markSeen, SignedOut, ApiError } from "../api";
 import { useMe } from "../auth/session";
 import { conversationSubtitle, conversationTitle, hasClaude, withNewerMarkers } from "../chats/conversation";
 import { refreshConversations, useConversationSummary, useLiveChats } from "../chats/conversations";
@@ -32,13 +23,12 @@ import {
   followGrowth,
   followShrink,
   initialThreadState,
-  isRetryable,
   runPlace,
   sentHere,
   threadReducer,
   type Entrance,
-  type PendingMessage,
 } from "./model";
+import { SEND_TIMEOUT_MS, unsent } from "./unsent";
 import { cn } from "../lib/cn";
 import { safeX, screen, screenBody } from "../layout/looks";
 import { Button } from "../components/ui/Button";
@@ -48,7 +38,6 @@ export interface ThreadScreenProps {
 }
 
 export const THREAD_POLL_MS = 3000;
-const SEND_TIMEOUT_MS = 10_000;
 const PAGE = 200;
 
 export function ThreadScreen({ conversationId }: ThreadScreenProps) {
@@ -151,52 +140,34 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
     );
   }, [visible, state.settled, newestFromOthers, seenBase, conversationId, seenRetry]);
 
-  const post = useCallback(
-    async (clientId: string, text: string) => {
-      try {
-        const { message } = await sendMessage(
-          conversationId,
-          { clientId, text },
-          { signal: AbortSignal.timeout(SEND_TIMEOUT_MS) },
-        );
-        dispatch({ type: "sendSucceeded", message });
-        if (!isLiveConnected()) void refreshConversations();
-      } catch (error) {
-        if (error instanceof SignedOut) return;
-        dispatch({
-          type: "sendFailed",
-          clientId,
-          retryable: isRetryable(error),
-          error: error instanceof Error ? error.message : "Couldn't send this message.",
-        });
-      }
-    },
-    [conversationId],
+  useEffect(() => unsent.follow(me.subject, conversationId, dispatch), [me.subject, conversationId]);
+  useEffect(
+    () => unsent.stored(me.subject, conversationId, state.messages),
+    [me.subject, conversationId, state.messages],
   );
 
   const forceBottom = useRef(false);
   const send = (text: string) => {
-    const clientId = crypto.randomUUID();
     forceBottom.current = true;
-    dispatch({ type: "sendStarted", clientId, text });
-    void post(clientId, text);
+    unsent.send(me.subject, conversationId, text);
   };
-  const retry = (bubble: PendingMessage) => {
-    dispatch({ type: "retryStarted", clientId: bubble.clientId });
-    void post(bubble.clientId, bubble.text);
-  };
+
+  // The server may have a message kept from an earlier visit. The last page tells, or no page can be had.
+  const unsentIsSure = state.settled || offline || loadError !== null;
+  const pending = state.pending.filter((bubble) => unsentIsSure || sentHere(state, bubble.clientId));
+  const count = bubbleCount({ messages: state.messages, pending });
+  const listed = state.loaded || count > 0;
 
   const lastCount = useRef<number | null>(null);
   const [newBelow, setNewBelow] = useState(false);
   const newMessagesPill = usePresence(newBelow, DURATION_FAST_MS);
 
   const now = new Date();
-  const timeline = buildTimeline(state.messages, state.pending, now);
-  const count = bubbleCount(state);
+  const timeline = buildTimeline(state.messages, pending, now);
 
   useLayoutEffect(() => {
     const el = scroller.current;
-    if (!el || !state.loaded) return;
+    if (!el || !listed) return;
     const follow = followAdded(lastCount.current, count, { forced: forceBottom.current, atBottom: atBottom.current });
     lastCount.current = count;
     if (follow === "pin") {
@@ -206,7 +177,7 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
     } else if (follow === "pill") {
       setNewBelow(true);
     }
-  }, [count, state.loaded]);
+  }, [count, listed]);
 
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -226,7 +197,7 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
     observer.observe(ol);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [state.loaded]);
+  }, [listed]);
 
   const onScroll = () => {
     const el = scroller.current;
@@ -245,6 +216,11 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
   const lineMoved = lineAtLoad !== null && lineSeq !== lineAtLoad.seq;
   const senderName = (message: Message) => members.find((member) => member.id === message.sender)?.displayName ?? "";
   const otherMember = members.find((member) => member.id !== me.subject);
+  const loading = !state.loaded && (
+    <p className="mx-auto my-8 px-4 text-center text-compact text-ink-2" role={loadError ? "alert" : "status"}>
+      {loadError ?? "Loading messages…"}
+    </p>
+  );
 
   return (
     <section className={cn(screen, "relative bg-bg")}>
@@ -256,10 +232,8 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
         leading={conversation && <Avatar name={title} claude={isInbox} size="sm" />}
       />
       <div className={screenBody} ref={scroller} onScroll={onScroll}>
-        {!state.loaded ? (
-          <p className="mx-auto my-8 px-4 text-center text-compact text-ink-2" role={loadError ? "alert" : "status"}>
-            {loadError ?? "Loading messages…"}
-          </p>
+        {!listed ? (
+          loading
         ) : (
           <ol
             ref={list}
@@ -271,7 +245,8 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
                 <span className={pill}>Claude has no access to this chat</span>
               </li>
             )}
-            {state.messages.length === 0 && state.pending.length === 0 && (
+            {loading && <li>{loading}</li>}
+            {count === 0 && (
               <li className="mx-auto my-8 px-4 text-center text-compact text-ink-2">
                 {isInbox ? "Write down an idea. Claude reads it next time you ask." : "No messages yet."}
               </li>
@@ -302,7 +277,7 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
                     <PendingBubble
                       bubble={item.pending}
                       corners={joinedCorners(true, startsRun, endsRun)}
-                      onRetry={retry}
+                      onRetry={({ clientId }) => unsent.retry(me.subject, conversationId, clientId)}
                     />
                   </li>
                 );

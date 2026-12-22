@@ -20,16 +20,18 @@ stateDiagram-v2
   s0 --> s1: you type
   s1 --> s2: you press Send
   s1 --> s3: you type on
-  s2 --> s4: you are offline, or no answer comes in 10 seconds
+  s2 --> s4: you are offline, no answer comes in 10 seconds, or the page reloads
   s2 --> s5: the server has stored it
   s3 --> s1: you shorten it
   s4 --> s2: you tap it
-  s4 --> s6: you leave the chat or reload [it never arrived]
+  s4 --> s4: you leave the chat or reload, and come back
+  s4 --> s6: you sign out or close the tab [it never arrived]
   s4 --> s5: it had arrived after all, and shows up by itself
 ```
 
 A message that failed keeps its place in the chat. A tap sends the same one again, so it is never stored twice. It is
-kept only as long as the chat is open, and nothing sends it again by itself.
+still there when you leave the chat, turn the phone or reload the page, until you sign out or close the tab. Nothing
+sends it again by itself.
 
 Left out: text shared from another app, which opens the inbox with the text in the field, and a message the server
 refuses, which shows the reason and can't be sent again.

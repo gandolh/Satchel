@@ -1,6 +1,6 @@
 ---
 name: verify-thread-catch-up
-description: Model-checks how an open chat catches up, so that every stored message reaches the screen once and "seen" is sent only for messages that are there. Use before and after a change to threadReducer, fetchNew, the markSeen effect, live.ts, polling.ts, the message routes, publish.ts, hub.ts or appendMessage, and when check-models.mjs says verify-thread-catch-up failed.
+description: Model-checks how an open chat catches up, so that every stored message reaches the screen once and "seen" is sent only for messages that are there. Use before and after a change to threadReducer, fetchNew, the markSeen effect, unsent.ts, live.ts, polling.ts, the message routes, publish.ts, hub.ts or appendMessage, and when check-models.mjs says verify-thread-catch-up failed.
 ---
 
 # Verify catching up on a chat
@@ -20,8 +20,8 @@ on the real chat screen.
 
 ## What it found
 
-The code of 2026-12-22 kept `EachMessageOnceInOrder` and both rules of `Sending`, and broke the other four. With tasks
-28 to 31 in, it keeps every rule but `TheMarkerIsOnTheScreen`.
+The code of 2026-12-22 kept `EachMessageOnceInOrder` and `AMessageIsStoredOnce`, and broke the other five. With tasks 28
+to 32 in, it keeps every rule but `TheMarkerIsOnTheScreen`.
 
 - **A chat stopped at its 2000th message** (`CatchUp.ten-pages.cfg`). `fetchNew` asked for at most ten pages of 200
   and then reported that all went well. While the live connection was up nothing asked for the rest, and no sign said so.
@@ -46,6 +46,10 @@ The code of 2026-12-22 kept `EachMessageOnceInOrder` and both rules of `Sending`
   Fixed: the sign is drawn only while the live connection isn't up, and `CatchUp.today-sign.cfg` holds. It needed
   task 30: hiding the sign alone also hides a refused page (`CatchUp.only-sign.cfg`).
   [Task 31](../../../corpus/briefs/done/31-the-sign-goes-away-when-the-connection-is-back.md).
+- **An unsent message was gone once you left the chat** (`Sending.screen-only.cfg`). The screen held it, and so did the
+  code that waited for the answer. Fixed: `web/src/thread/unsent.ts` holds and sends it for the whole tab, and
+  `Sending.today.cfg` holds with leaving the chat and reloading the page in it.
+  [Task 32](../../../corpus/briefs/done/32-an-unsent-message-is-still-there-when-you-come-back.md).
 - **Writing marks what you haven't got yet** (`CatchUp.today-your-message.cfg`). Your friend writes, you press Send
   before that message reaches you, and the server moves your marker to yours. "Sending marks seen" is a decision
   ([messages-and-seen.md](../../../corpus/wiki/messages-and-seen.md)), so this one waits for the owner and has no task.
@@ -94,12 +98,14 @@ A change to `server/src/db/store.ts` outside `appendMessage`, `listMessages` and
 - `CatchUp`: one open chat with up to four messages in pages of one, two requests under way at once, and any number of
   failures and dropped connections. Pages of two with five messages, and three requests at once, were tried once with
   the fixes in and changed nothing.
-- `Sending`: one message, sent and tried again twice. A request the page gave up on can still arrive, before or after
-  the next one.
+- `Sending`: one message, sent and tried again twice, while you leave the chat, come back and reload the page any number
+  of times. A request the page gave up on can still arrive, before or after the next one. The chat loads in one page.
+  Between two pages, and before the first, `ThreadScreen.tsx` hides a message kept from an earlier visit, because the
+  server may have it.
 - "On the screen" means in the list. A message you have to scroll to counts as there, and so does one under the
   "New messages" button.
 - **A connection that is dead without a close event is left out.** The server's pings are answered by the browser and
   `live.ts` never sees them, so the page takes such a connection for a live one until it is closed or the page was away
   for more than 5 seconds.
 - Left out: a hidden tab (it doesn't poll, send "seen" or reconnect), a failed `markSeen` (it is sent again and adds no
-  higher number), the chat list, a chat that doesn't exist, and signing out.
+  higher number), the chat list, a chat that doesn't exist, storage that is blocked or full, and signing out.
