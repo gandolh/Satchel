@@ -708,3 +708,9 @@ A push subscription is stored with the session it was saved in, and before each 
 session was ended, also at Ward for one that began there. A session that ran out keeps its notifications. Database schema
 version 5: a server from before it doesn't start on the new database. Ready for deploy: `node cli.ts satchel server` from
 vps-deploy. See [push.md](wiki/push.md), split off [architecture.md](wiki/architecture.md).
+
+## [2026-12-22] fix | The live connection ends with its account
+
+When the tab goes from one account to another, also without a signed-out screen in between, the live connection closes
+and the new account opens its own. The chat list starts empty for each account, with a test for each way an account can
+change. Ready for deploy: `node cli.ts satchel deploy` from vps-deploy.

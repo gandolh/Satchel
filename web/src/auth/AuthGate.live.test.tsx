@@ -1,0 +1,91 @@
+// @vitest-environment jsdom
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { createElement, useEffect } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { configureAuth, getAuthClient } from "../../vendor/ward/ward-auth-react.js";
+import { refreshConversations, useConversations, useLiveChats } from "../chats/conversations";
+import { live } from "../live";
+import { AuthGate } from "./AuthGate";
+
+class FakeSocket {
+  onopen: (() => void) | null = null;
+  onmessage: ((event: { data: string }) => void) | null = null;
+  onclose: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  closed = false;
+  readonly account = account;
+  constructor() {
+    sockets.push(this);
+    setTimeout(() => this.onopen?.(), 0);
+  }
+  close(): void {
+    this.closed = true;
+  }
+  tell(title: string): void {
+    this.onmessage?.({ data: JSON.stringify({ type: "conversation", conversation: group(title) }) });
+  }
+}
+
+let account: string | null;
+let sockets: FakeSocket[];
+
+function group(title: string) {
+  return { id: title, kind: "group", title, members: [], lastMessage: null, unreadCount: 0 };
+}
+
+beforeEach(() => {
+  account = "ana";
+  sockets = [];
+  vi.useFakeTimers();
+  vi.stubGlobal("WebSocket", FakeSocket);
+  vi.stubGlobal("fetch", async (url: string) => {
+    if (url.endsWith("/conversations")) return Response.json({ conversations: [group(`${account}'s chat`)] });
+    if (url.endsWith("/me")) return Response.json({ subject: account, displayName: account, inboxId: null });
+    const user = account && { id: account, username: account, hasPassword: true };
+    const ward = { enabled: false, linked: false };
+    return Response.json({ user, session: user && { origin: "local" }, ward });
+  });
+  configureAuth({ basePath: "/auth" });
+});
+afterEach(() => {
+  cleanup();
+  live.stop();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+function Chats() {
+  const { conversations } = useConversations();
+  useLiveChats();
+  useEffect(() => void refreshConversations(), []);
+  return createElement("p", null, `Chats: ${(conversations ?? []).map((chat) => chat.title).join()}`);
+}
+
+const pass = (ms = 0) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+
+async function openChats(): Promise<void> {
+  render(createElement(AuthGate, null, createElement(Chats)));
+  await pass();
+  await pass();
+  screen.getByText(`Chats: ${account}'s chat`);
+  expect(live.connected()).toBe(true);
+}
+
+describe("the live connection of an account", () => {
+  it("ends when another account takes over the tab, which opens its own", async () => {
+    await openChats();
+
+    account = "bo";
+    await act(async () => void (await getAuthClient().refresh()));
+    await pass();
+    await pass();
+
+    const [anas, bos] = sockets;
+    expect(anas?.closed).toBe(true);
+    await act(async () => anas?.tell("Ana's new chat"));
+    screen.getByText("Chats: bo's chat");
+    expect(bos?.account).toBe("bo");
+    await act(async () => bos?.tell("Bo's new chat"));
+    expect(screen.getByText(/^Chats: /).textContent).toContain("Bo's new chat");
+  });
+});

@@ -39,16 +39,14 @@ function useTryAgain(waiting: boolean, tryAgain: () => Promise<unknown>): void {
 
 export function AuthGate({ children }: { children: ReactNode }) {
   const session = useSession();
-  const signedOut = session.status === "signed_out";
-
-  useEffect(() => {
-    if (signedOut) live.stop();
-  }, [signedOut]);
 
   // Undefined while nobody can tell: a session check under way or one that failed keeps the list.
-  const account = session.status === "signed_in" ? session.user.id : signedOut ? null : undefined;
+  const account = session.status === "signed_in" ? session.user.id : session.status === "signed_out" ? null : undefined;
   useEffect(() => {
-    if (account !== undefined) conversationsBelongTo(account);
+    if (account === undefined) return;
+    // A connection belongs to the account whose cookie opened it.
+    live.stop();
+    conversationsBelongTo(account);
   }, [account]);
 
   useTryAgain(session.status === "error", session.refresh);

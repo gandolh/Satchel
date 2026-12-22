@@ -76,6 +76,52 @@ describe("another account in the same tab", () => {
     await answer(2, "Bo's chat");
     await screen.findByText("Chats: Bo's chat");
   });
+
+  const ways = {
+    "the session ended elsewhere and she signs in here": async () => {
+      account = null;
+      await getAuthClient().refresh();
+      await getAuthClient().login("bo", "password");
+    },
+    "she signed in from another tab": async () => {
+      account = "bo";
+      await getAuthClient().refresh();
+    },
+  };
+
+  describe.each(Object.keys(ways) as (keyof typeof ways)[])("when %s", (way) => {
+    beforeEach(async () => {
+      openGate();
+      await screen.findByText("Chats:");
+      await answer(0, "Ana's chat");
+      await screen.findByText("Chats: Ana's chat");
+    });
+
+    it("shows none of the first person's chats while her own list never comes", async () => {
+      await act(ways[way]);
+      await vi.waitFor(() => expect(lists).toHaveLength(2));
+      screen.getByText("Chats:");
+    });
+
+    it("drops the first person's answer that comes after she signed in, before she has asked for hers", async () => {
+      void refreshConversations();
+      const plainFetch = fetch;
+      let letHerIn = () => {};
+      vi.stubGlobal("fetch", (url: string) => {
+        if (!url.endsWith("/me")) return plainFetch(url);
+        return new Promise((resolve) => (letHerIn = () => resolve(plainFetch(url))));
+      });
+      await act(ways[way]);
+      await screen.findByText("Loading…");
+
+      await answer(1, "Ana's late chat");
+      await act(async () => letHerIn());
+      await vi.waitFor(() => expect(lists).toHaveLength(3));
+      screen.getByText("Chats:");
+      await answer(2, "Bo's chat");
+      await screen.findByText("Chats: Bo's chat");
+    });
+  });
 });
 
 describe("a start without the network", () => {
