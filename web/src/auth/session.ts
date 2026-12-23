@@ -47,15 +47,31 @@ export function hasEnded(session: SessionState): boolean {
 /**
  * For a sign-out whose answer was lost or was an error: the server may have ended the session all the same. A failed
  * ask changes nothing. The session client is asked second, since it takes the whole app away when it gets no answer.
+ * Says whether the session is known to be over.
  */
-export async function clearIfSessionEnded(): Promise<void> {
+export async function clearIfSessionEnded(): Promise<boolean> {
   try {
     await getMe();
+    return false;
   } catch (error) {
-    if (!(error instanceof SignedOut)) return;
+    if (!(error instanceof SignedOut)) return false;
     const session = await askSession();
-    if (session !== null && hasEnded(session)) clearDevice();
+    const ended = session !== null && hasEnded(session);
+    if (ended) clearDevice();
+    return ended;
   }
+}
+
+/**
+ * Whether the server still takes this page for the account it shows. When it doesn't, the session client looks, and the
+ * gate goes over to whoever is signed in. It is asked second here too: a lost answer leaves the open chat where it is.
+ */
+export async function stillThisAccount(): Promise<boolean> {
+  const session = getAuthClient().getState();
+  const { subject } = await getMe();
+  if (session.status === "signed_in" && session.user.id === subject) return true;
+  await askSession();
+  return false;
 }
 
 export const MeContext = createContext<MeResponse | null>(null);

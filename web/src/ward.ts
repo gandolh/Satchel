@@ -4,7 +4,20 @@ import { API_BASE, appBase, REQUEST_TIMEOUT_MS } from "./base";
 export const AUTH_BASE_PATH = `${API_BASE}/auth`;
 
 export function setUpAuth(): void {
-  configureAuth({ basePath: AUTH_BASE_PATH, fetch: fetchInTime });
+  configureAuth({ basePath: AUTH_BASE_PATH, fetch: oneAtATime(fetchInTime) });
+}
+
+/**
+ * The session client's requests wait for each other. The answer to a session check from before a sign-in would
+ * otherwise undo the sign-in when it comes after it.
+ */
+function oneAtATime(request: typeof fetch): typeof fetch {
+  let last: Promise<unknown> = Promise.resolve();
+  return (input, init) => {
+    const answer = last.then(() => request(input, init));
+    last = answer.catch(() => undefined);
+    return answer;
+  };
 }
 
 /**

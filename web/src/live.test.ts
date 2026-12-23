@@ -92,6 +92,8 @@ const settle = () => vi.advanceTimersByTimeAsync(0);
 let sockets: FakeSocket[];
 let sessionEnded: ReturnType<typeof vi.fn<() => void>>;
 let hidden: boolean;
+/** Answers whether the page still has the account it shows. */
+let sameAccount: ReturnType<typeof vi.fn<() => Promise<boolean>>>;
 let wake: ((awayMs?: number) => void) | undefined;
 let client: LiveClient;
 
@@ -107,6 +109,7 @@ beforeEach(() => {
   hidden = false;
   wake = undefined;
   sessionEnded = vi.fn<() => void>();
+  sameAccount = vi.fn<() => Promise<boolean>>(async () => true);
   client = createLiveClient({
     url: () => "ws://satchel.test/satchel-api/api/live",
     openSocket: (url) => {
@@ -115,6 +118,7 @@ beforeEach(() => {
       return socket;
     },
     sessionEnded,
+    sameAccount,
     onWake: (callback) => {
       wake = callback;
       return () => {
@@ -376,6 +380,118 @@ describe("reconnecting", () => {
     expect(client.status()).toBe("off");
     await vi.advanceTimersByTimeAsync(RECONNECT_MAX_MS * 2);
     expect(sockets).toHaveLength(1);
+  });
+});
+
+describe("a connection that opens again", () => {
+  let caughtUp: number;
+  let seen: LiveEvent[];
+
+  beforeEach(() => {
+    caughtUp = 0;
+    seen = [];
+    client.onConnect(() => void (caughtUp += 1));
+    client.onEvent((event) => void seen.push(event));
+  });
+
+  async function openFirst(): Promise<void> {
+    client.start();
+    latest().open();
+    await settle();
+  }
+
+  const reopen = {
+    "after a break": async () => {
+      latest().drop();
+      await vi.advanceTimersByTimeAsync(RECONNECT_MIN_MS);
+      latest().open();
+    },
+    "after a wake": async () => {
+      wake?.(STALE_AFTER_AWAY_MS + 1);
+      latest().open();
+    },
+  };
+
+  it("isn't preceded by a question about the account: the first one, and as long as it holds", async () => {
+    await openFirst();
+    latest().send(messageEvent(1));
+    wake?.(1000);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(client.status()).toBe("live");
+    expect(sameAccount).not.toHaveBeenCalled();
+  });
+
+  it.each(Object.keys(reopen) as (keyof typeof reopen)[])(
+    "%s, shows nothing it brings before the account is known to be the same",
+    async (way) => {
+      await openFirst();
+      const answer = deferred<boolean>();
+      sameAccount.mockReturnValueOnce(answer.promise);
+      await reopen[way]();
+      latest().send(messageEvent(3));
+      await settle();
+      expect(sameAccount).toHaveBeenCalledOnce();
+      expect(caughtUp).toBe(1);
+      expect(seen).toEqual([]);
+      expect(client.connected()).toBe(false);
+
+      answer.resolve(true);
+      await settle();
+      expect(caughtUp).toBe(2);
+      expect(seen).toEqual([messageEvent(3)]);
+      expect(client.connected()).toBe(true);
+    },
+  );
+
+  it("asks too when the page was hidden at the start and is shown later", async () => {
+    hidden = true;
+    client.start();
+    hidden = false;
+    wake?.();
+    latest().open();
+    await settle();
+    expect(sameAccount).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    { what: "is another account's", ask: async () => false },
+    { what: "can't be asked about", ask: () => Promise.reject(new Error("no network")) },
+  ])("closes when it $what, and tries again ever more slowly", async ({ ask }) => {
+    await openFirst();
+    latest().drop();
+    sameAccount.mockImplementation(ask);
+
+    const delays: number[] = [];
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const count = sockets.length;
+      let waited = 0;
+      while (sockets.length === count) {
+        await vi.advanceTimersByTimeAsync(500);
+        waited += 500;
+      }
+      delays.push(waited);
+      latest().open();
+      latest().send(messageEvent(3));
+      await settle();
+      expect(latest().closedWith).toBe(1000);
+    }
+
+    expect(delays).toEqual([1000, 2000, 4000, 8000]);
+    expect(sameAccount).toHaveBeenCalledTimes(4);
+    expect(caughtUp).toBe(1);
+    expect(seen).toEqual([]);
+  });
+
+  it("does nothing with the answer once the client was stopped", async () => {
+    await openFirst();
+    const answer = deferred<boolean>();
+    sameAccount.mockReturnValueOnce(answer.promise);
+    await reopen["after a break"]();
+    client.stop();
+    answer.resolve(true);
+    await settle();
+    expect(caughtUp).toBe(1);
+    expect(client.status()).toBe("off");
   });
 });
 

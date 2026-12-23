@@ -42,9 +42,9 @@ VARIABLES
   seenSent,  \* the highest number the page sent as "seen"
   page,      \* ThreadState: [loaded, settled, cursor, shown], and ThreadScreen's offline and loadError
   request,   \* [Requests -> one run of fetchNew]
-  link,      \* the live connection: "down", "syncing" or "live"
+  link,      \* the live connection: "down", "asking" (is this still the same account?), "syncing" or "live"
   heard,     \* the last message that came to the page over this connection
-  buffered,  \* what live.ts holds back while it syncs
+  buffered,  \* what live.ts holds back while it asks and syncs
   dead,      \* nothing comes over this connection any more, and no close event says so
   counting   \* live.ts heard a beat on this connection, so it notices a minute of silence
 
@@ -131,7 +131,7 @@ SendSucceeded == \E s \in answers :
   /\ page' = [page EXCEPT !.shown = IF s \in Shown THEN @ ELSE MergeMessages(@, <<s>>)]
   /\ UNCHANGED <<stored, mine, marker, seenSent, request, link, heard, buffered, line>>
 
-(* web/src/live.ts, ws.onmessage: shown at once when live, held back while it syncs. *)
+(* web/src/live.ts, ws.onmessage: shown at once when live, held back while it asks and syncs. *)
 OnMessage ==
   /\ link # "down"
   /\ ~dead
@@ -223,7 +223,7 @@ FirstBeat ==
   /\ counting' = TRUE
   /\ UNCHANGED <<chat, page, request, link, heard, buffered, dead>>
 
-(* live.ts, a minute of silence after a beat: the page closes the connection and opens a new one (Sync). While the *)
+(* live.ts, a minute of silence after a beat: the page closes the connection and opens a new one (Opens). While the *)
 (* connection works a beat always comes sooner.                                                                   *)
 Silent == dead /\ counting /\ LinkIsGone
 
@@ -235,19 +235,26 @@ Poll ==
   /\ request' = FetchNew("poll")
   /\ UNCHANGED <<chat, page, link, heard, buffered, line>>
 
-(* web/src/live.ts, ws.onopen: sync up to its await. The server had added the socket to the hub by then, and sent *)
-(* its first beat right behind the opening.                                                                       *)
-Sync ==
+(* web/src/live.ts, ws.onopen: sync up to its first await, the question whether this is still the same account. The *)
+(* server had added the socket to the hub by then, and sent its first beat right behind the opening. The first      *)
+(* connection of all doesn't ask, which is Opens with Sync right behind it.                                         *)
+Opens ==
   /\ link = "down"
-  /\ Free # {}
-  /\ link' = "syncing"
+  /\ link' = "asking"
   /\ heard' = stored
-  /\ request' = FetchNew("catch up")
   /\ dead' = FALSE
   /\ counting' = (Beat = "also at the opening")
-  /\ UNCHANGED <<chat, page, buffered>>
+  /\ UNCHANGED <<chat, page, request, buffered>>
 
-(* web/src/live.ts, sync after its await: the held-back messages are shown, and the polling stops. *)
+(* The same account: the catch-up starts. Any other answer, or none, drops the connection, as OnClose does. *)
+Sync ==
+  /\ link = "asking"
+  /\ Free # {}
+  /\ link' = "syncing"
+  /\ request' = FetchNew("catch up")
+  /\ UNCHANGED <<chat, page, heard, buffered, line>>
+
+(* web/src/live.ts, sync after the catch-up: the held-back messages are shown, and the polling stops. *)
 SyncEnds ==
   /\ link = "syncing"
   /\ \A r \in Requests : request[r].by # "catch up"
@@ -281,6 +288,7 @@ Next ==
   \/ FirstBeat
   \/ Silent
   \/ Poll
+  \/ Opens
   \/ Sync
   \/ SyncEnds
   \/ MarkSeen

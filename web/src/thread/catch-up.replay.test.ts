@@ -10,6 +10,7 @@ import {
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { configureAuth, getAuthClient } from "../../vendor/ward/ward-auth-react.js";
 import { MeContext } from "../auth/session";
 import { live } from "../live";
 import { drafts } from "./drafts";
@@ -22,6 +23,11 @@ const TEN_MINUTES_MS = 600_000;
 const AT = "2026-12-22T08:00:00.000Z";
 const me: MeResponse = { subject: "ana", displayName: "Ana", inboxId: null };
 const bob: MeResponse = { subject: "bob", displayName: "Bob", inboxId: null };
+const anasSession = {
+  user: { id: "ana", username: "ana", hasPassword: true },
+  session: { origin: "local" },
+  ward: { enabled: false, linked: false },
+};
 
 class FakeSocket {
   static last: FakeSocket;
@@ -102,6 +108,8 @@ function fakeServer(storedAtOpen: number) {
   vi.stubGlobal("fetch", async (input: string, init: RequestInit = {}) => {
     if (server.networkIsOff) throw new TypeError("Failed to fetch");
     const url = new URL(input, "http://localhost");
+    if (url.pathname.endsWith("/auth/session")) return json(200, anasSession);
+    if (url.pathname.endsWith("/me")) return json(200, me);
     if (url.pathname.endsWith("/seen")) {
       const { upTo } = JSON.parse(String(init.body)) as { upTo: number };
       seen.push(upTo);
@@ -184,6 +192,8 @@ async function openTheChat(as = me): Promise<void> {
 
 async function openTheChatWhileLive(storedAtOpen: number): Promise<void> {
   server = fakeServer(storedAtOpen);
+  configureAuth({ basePath: "/auth" });
+  await getAuthClient().refresh();
   await act(async () => live.start());
   await connectionOpens();
   expect(live.status()).toBe("live");

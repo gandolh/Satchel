@@ -287,7 +287,7 @@ function WardAccount({ linked, hasPassword, fromWard }: { linked: boolean; hasPa
               void out
                 .signOut()
                 .catch(() => false)
-                .then((ok) => (ok ? clearDevice() : clearIfSessionEnded()))
+                .then((ok) => void (ok ? clearDevice() : clearIfSessionEnded()))
             }
           >
             Sign out of Ward too

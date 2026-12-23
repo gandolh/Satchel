@@ -1,5 +1,5 @@
 import type { PushApp } from "../../vendor/push/push.js";
-import { subscriptionBody } from "../../vendor/push/push.js";
+import { enablePush, subscriptionBody } from "../../vendor/push/push.js";
 import { deletePushSubscription, getPushKey, savePushSubscription } from "../api";
 import { appBase } from "../base";
 
@@ -46,5 +46,23 @@ export async function rebindPushSubscription(deps: PushAccountDeps = browserDeps
     if (body) await deps.save(body);
   } catch {
     // Not worth interrupting anything: Settings → Notifications saves it again.
+  }
+}
+
+/** Whether this browser gets Satchel's notifications now. */
+export async function hasPush(): Promise<boolean> {
+  try {
+    return shouldRebind(browserDeps.permission(), await browserDeps.current());
+  } catch {
+    return false;
+  }
+}
+
+/** Subscribes this device again after `forgetPush`. Only for one that had notifications: it may ask for permission. */
+export async function restorePush(): Promise<boolean> {
+  try {
+    return (await enablePush(push)) === "on";
+  } catch {
+    return false;
   }
 }

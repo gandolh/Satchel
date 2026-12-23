@@ -1,6 +1,6 @@
 ---
 summary: How the web app looks and behaves. A conventional messenger (chat list, thread, composer, settings) with no metaphor; the Clay on graphite colour and type tokens for light and dark; the tick, "Seen" and failed-send states; the motion and its reduced-motion paths; phone-first layout and the PWA install. Read before any UI brief.
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Design
@@ -186,14 +186,14 @@ chat still open in such a tab keeps nothing more. A session that ran out keeps t
 for the same account, and so does one the server refuses while Ward doesn't answer
 (`hasEnded` in `web/src/auth/session.ts`). The chat list doesn't mark them.
 
-"Can't reach Satchel" tries again by itself: when the browser is back online, when
-the page is shown again, and every ten seconds while it is visible. The screen
-stays as it is while it tries. A sign-out that fails says so under its button.
+"Can't reach Satchel" tries again by itself: when the browser is back online, when the page is shown again, and every
+ten seconds while it is visible. The screen stays as it is while it tries. The sign-in page does the same while the
+server can't ask Ward, and keeps what is typed there. A sign-out that fails says so under its button and turns the
+device's notifications on again, or says that they are off now.
 
-An unsent message is kept the same way (`web/src/thread/unsent.ts`), and deleted
-with the drafts. When a chat is opened, one from an earlier visit shows only once
-the last page is in or can't be had, since the server may have it. With no
-network it is there under "Couldn't load this chat. Retrying.".
+An unsent message is kept the same way (`web/src/thread/unsent.ts`), and deleted with the drafts. When a chat is
+opened, one from an earlier visit shows only once the last page is in or can't be had, since the server may have it.
+With no network it is there under "Couldn't load this chat. Retrying.".
 
 The service worker is built with `injectManifest` and registered as `prompt`:
 a new version applies the next time the page is hidden, so nobody is reloaded

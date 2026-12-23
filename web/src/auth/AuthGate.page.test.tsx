@@ -4,6 +4,7 @@ import { createElement, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { configureAuth, getAuthClient } from "../../vendor/ward/ward-auth-react.js";
 import { refreshConversations, useConversations } from "../chats/conversations";
+import { setUpAuth } from "../ward";
 import { AuthGate, SignOutButton } from "./AuthGate";
 
 const ward = { enabled: false, linked: false };
@@ -194,6 +195,101 @@ describe("a start without the network", () => {
       for (const signal of Object.values(signals)) await signal();
       expect(requests).toBe(before);
     });
+  });
+});
+
+describe("a session the server refuses while it can't ask Ward", () => {
+  type Answer = "ana" | "ward_unavailable" | "ward_session_ended" | "none";
+  /** What the session check says now. "none": the request fails. */
+  let says: Answer;
+  let checks: number;
+  /** Holds the answer of every session check back until it is called. */
+  let release: (() => void) | undefined;
+  let held: boolean;
+
+  beforeEach(() => {
+    says = "ward_unavailable";
+    checks = 0;
+    held = false;
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (url.endsWith("/me")) return Response.json({ subject: "ana", displayName: "Ana", inboxId: null });
+      const user = { id: "ana", username: "ana", hasPassword: true };
+      const signedIn = { user, session: { origin: "local" }, ward };
+      if (url.endsWith("/auth/login")) return Response.json(signedIn);
+      checks += 1;
+      const now = says;
+      if (held) await new Promise<void>((resolve) => (release = resolve));
+      if (now === "none") throw new TypeError("Failed to fetch");
+      if (now === "ana") return Response.json(signedIn);
+      return Response.json({ user: null, session: null, reason: now, ward: { enabled: true, linked: false } });
+    });
+    setUpAuth();
+  });
+  afterEach(() => void vi.useRealTimers());
+
+  const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  const password = () => screen.getByLabelText<HTMLInputElement>("Password");
+  const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+  async function openSignIn() {
+    render(createElement(AuthGate, null, createElement("p", null, "The chats")));
+    await pass(0);
+    screen.getByRole("button", { name: "Sign in" });
+  }
+
+  it("opens the chats by itself once Ward answers again", async () => {
+    await openSignIn();
+    says = "ana";
+    await pass(10_000);
+    expect(screen.queryByText("The chats")).not.toBeNull();
+  });
+
+  it("asks at once when the browser is back online", async () => {
+    await openSignIn();
+    says = "ana";
+    window.dispatchEvent(new Event("online"));
+    await pass(0);
+    expect(screen.queryByText("The chats")).not.toBeNull();
+  });
+
+  it("isn't asked about again once it is over", async () => {
+    says = "ward_session_ended";
+    await openSignIn();
+    const before = checks;
+    await pass(60_000);
+    expect(checks).toBe(before);
+  });
+
+  it("keeps what is typed on the sign-in page, whatever the tries bring, and goes on trying", async () => {
+    await openSignIn();
+    type("Password", "half a pass");
+    const field = password();
+    for (const next of ["ward_unavailable", "none", "none", "ward_unavailable"] as const) {
+      says = next;
+      const before = checks;
+      await pass(10_000);
+      expect(checks).toBe(before + 1);
+      expect(password()).toBe(field);
+      expect(field.value).toBe("half a pass");
+      screen.getByRole("button", { name: "Sign in with Ward" });
+    }
+  });
+
+  it("lets somebody in whose sign-in overtakes a try", async () => {
+    await openSignIn();
+    held = true;
+    await pass(10_000);
+    type("Username", "ana");
+    type("Password", "a whole password");
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await pass(0);
+    says = "ward_session_ended";
+    held = false;
+    release?.();
+    await pass(0);
+    await pass(0);
+    expect(screen.queryByText("The chats")).not.toBeNull();
   });
 });
 

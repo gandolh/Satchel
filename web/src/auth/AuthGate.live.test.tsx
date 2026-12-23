@@ -6,11 +6,12 @@ import { configureAuth, getAuthClient } from "../../vendor/ward/ward-auth-react.
 import { refreshConversations, useConversations, useLiveChats } from "../chats/conversations";
 import { live } from "../live";
 import { AuthGate } from "./AuthGate";
+import { useMe } from "./session";
 
 class FakeSocket {
   onopen: (() => void) | null = null;
   onmessage: ((event: { data: string }) => void) | null = null;
-  onclose: (() => void) | null = null;
+  onclose: ((event: { code: number }) => void) | null = null;
   onerror: (() => void) | null = null;
   closed = false;
   readonly account = account;
@@ -30,6 +31,11 @@ let account: string | null;
 let sockets: FakeSocket[];
 /** How many more requests to a path the server refuses with a 401. */
 let refusals: Record<string, number>;
+/** The requests to these paths get no answer. */
+let lost: string[];
+let requests: string[];
+/** Every chat list the page has shown, with the account it took itself for. */
+let shown: string[];
 
 function group(title: string) {
   return { id: title, kind: "group", title, members: [], lastMessage: null, unreadCount: 0 };
@@ -39,9 +45,14 @@ beforeEach(() => {
   account = "ana";
   sockets = [];
   refusals = {};
+  lost = [];
+  requests = [];
+  shown = [];
   vi.useFakeTimers();
   vi.stubGlobal("WebSocket", FakeSocket);
   vi.stubGlobal("fetch", async (url: string) => {
+    requests.push(url);
+    if (lost.some((end) => url.endsWith(end))) throw new TypeError("Failed to fetch");
     const path = Object.keys(refusals).find((end) => url.endsWith(end) && (refusals[end] ?? 0) > 0);
     if (path !== undefined) {
       refusals[path] = (refusals[path] ?? 0) - 1;
@@ -64,9 +75,12 @@ afterEach(() => {
 
 function Chats() {
   const { conversations } = useConversations();
+  const { subject } = useMe();
   useLiveChats();
   useEffect(() => void refreshConversations(), []);
-  return createElement("p", null, `Chats: ${(conversations ?? []).map((chat) => chat.title).join()}`);
+  const titles = (conversations ?? []).map((chat) => chat.title).join();
+  useEffect(() => void shown.push(`${subject} sees ${titles}`), [subject, titles]);
+  return createElement("p", null, `Chats: ${titles}`);
 }
 
 const pass = (ms = 0) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
@@ -132,6 +146,57 @@ describe("the live connection of an account", () => {
     screen.getByRole("button", { name: "Sign in" });
     expect(sockets).toHaveLength(1);
     expect(sockets[0]?.closed).toBe(true);
+  });
+});
+
+describe("a tab whose live connection opens again", () => {
+  const breaks = () => act(async () => sockets.at(-1)?.onclose?.({ code: 1006 }));
+
+  it("goes over to the account that signed in meanwhile, and never shows its chats as the first one's", async () => {
+    await openChats();
+    account = "bo";
+    await breaks();
+    await pass(2_000);
+    await pass(2_000);
+
+    screen.getByText("Chats: bo's chat");
+    expect(shown).not.toContain("ana sees bo's chat");
+    expect(live.connected()).toBe(true);
+    expect(sockets.at(-1)?.account).toBe("bo");
+  });
+
+  it("shows the sign-in page when nobody is signed in any more", async () => {
+    await openChats();
+    account = null;
+    refusals["/me"] = Infinity;
+    await breaks();
+    await pass(2_000);
+    await pass();
+    expect(screen.queryByRole("button", { name: "Sign in" })).not.toBeNull();
+  });
+
+  it("asks once for each opening, and nothing while it holds", async () => {
+    await openChats();
+    await breaks();
+    requests = [];
+    await pass(2_000);
+    await pass(5 * 60_000);
+    expect(live.connected()).toBe(true);
+    expect(requests.filter((url) => url.endsWith("/me"))).toHaveLength(1);
+  });
+
+  it("leaves the open chats on the screen while the question gets no answer, and goes on after it does", async () => {
+    await openChats();
+    lost = ["/me", "/auth/session"];
+    await breaks();
+    await pass(20_000);
+    screen.getByText("Chats: ana's chat");
+    expect(live.connected()).toBe(false);
+
+    lost = [];
+    await pass(30_000);
+    screen.getByText("Chats: ana's chat");
+    expect(live.connected()).toBe(true);
   });
 });
 

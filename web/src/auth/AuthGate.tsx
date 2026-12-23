@@ -1,14 +1,14 @@
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { forgetPush } from "../../vendor/push/push.js";
-import { useLogout, useSession } from "../../vendor/ward/ward-auth-react.js";
+import { useLogout, useSession, type SessionState } from "../../vendor/ward/ward-auth-react.js";
 import { CHAT_LIST_POLL_MS, conversationsBelongTo } from "../chats/conversations";
 import { Button } from "../components/ui/Button";
 import { Gate, GateMessage } from "../layout/Gate";
 import { errorLine } from "../layout/looks";
 import { live } from "../live";
-import { push, rebindPushSubscription } from "../push/account";
-import { LoginPage } from "./LoginPage";
-import { checkSession, clearDevice, clearIfSessionEnded, MeContext, type GateState } from "./session";
+import { hasPush, push, rebindPushSubscription, restorePush } from "../push/account";
+import { LoginPage, type LoginPageProps } from "./LoginPage";
+import { checkSession, clearDevice, clearIfSessionEnded, hasEnded, MeContext, type GateState } from "./session";
 
 /**
  * While `waiting`, tries again by itself: when the browser is back online, when the page is shown again, and every ten
@@ -37,8 +37,19 @@ function useTryAgain(waiting: boolean, tryAgain: () => Promise<unknown>): void {
   }, [waiting]);
 }
 
+/** What the sign-in page says, or null without one. A failed try keeps the page, and with it what is typed there. */
+function useSignInPage(session: SessionState): LoginPageProps | null {
+  const [kept, keep] = useState<LoginPageProps | null>(null);
+  let page: LoginPageProps | null = null;
+  if (session.status === "signed_out") page = { wardEnabled: session.ward.enabled, reason: session.reason };
+  else if (session.status === "error") page = kept;
+  if (page?.wardEnabled !== kept?.wardEnabled || page?.reason !== kept?.reason) keep(page);
+  return page;
+}
+
 export function AuthGate({ children }: { children: ReactNode }) {
   const session = useSession();
+  const signInPage = useSignInPage(session);
 
   // Undefined while nobody can tell: a session check under way or one that failed keeps the list.
   const account = session.status === "signed_in" ? session.user.id : session.status === "signed_out" ? null : undefined;
@@ -49,15 +60,16 @@ export function AuthGate({ children }: { children: ReactNode }) {
     conversationsBelongTo(account);
   }, [account]);
 
-  useTryAgain(session.status === "error", session.refresh);
+  const refusedForNow = session.status === "signed_out" && !hasEnded(session);
+  useTryAgain(session.status === "error" || refusedForNow, session.refresh);
 
+  if (signInPage !== null) return <LoginPage {...signInPage} />;
   switch (session.status) {
     case "loading":
+    case "signed_out":
       return <GateScreen state={{ kind: "checking" }} onRetry={() => {}} />;
     case "error":
       return <GateScreen state={{ kind: "unreachable" }} onRetry={() => void session.refresh()} />;
-    case "signed_out":
-      return <LoginPage />;
     case "signed_in":
       return <SignedInGate key={session.user.id}>{children}</SignedInGate>;
   }
@@ -127,6 +139,20 @@ export function GateScreen({ state, onRetry }: GateScreenProps) {
 
 export function SignOutButton() {
   const { logout, pending, error, reset } = useLogout();
+  const [pushLost, setPushLost] = useState(false);
+
+  /** The notifications go first, because the server's delete needs the session. When the sign-out fails they come back. */
+  async function signOut(): Promise<void> {
+    const hadPush = await hasPush();
+    await forgetPush(push);
+    if (await logout()) {
+      clearDevice();
+      return;
+    }
+    const ended = await clearIfSessionEnded();
+    if (hadPush && !ended) setPushLost(!(await restorePush()));
+  }
+
   return (
     <div className="grid justify-items-start gap-2">
       <Button
@@ -134,9 +160,7 @@ export function SignOutButton() {
         disabled={pending}
         onClick={() => {
           reset();
-          void forgetPush(push)
-            .then(() => logout())
-            .then((ok) => (ok ? clearDevice() : clearIfSessionEnded()));
+          void signOut();
         }}
       >
         {pending ? "Signing out…" : "Sign out"}
@@ -144,6 +168,11 @@ export function SignOutButton() {
       {error !== null && (
         <p className={errorLine} role="alert">
           Couldn&rsquo;t sign out. Check your connection and try again.
+        </p>
+      )}
+      {pushLost && (
+        <p className={errorLine} role="alert">
+          Notifications are off on this device now.
         </p>
       )}
     </div>

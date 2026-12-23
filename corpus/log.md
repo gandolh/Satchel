@@ -728,3 +728,16 @@ to get notifications", which names no chat, and its subscription goes. A sign-ou
 the subscriptions with them at once, with no last one. Ward is asked also about a session that ran out in Satchel. Schema
 version 5 gets two more columns; it was never deployed, so a development database that has version 5 already needs to be
 made anew. Ready for deploy: `node cli.ts satchel all` from vps-deploy. See [push.md](wiki/push.md).
+
+## [2026-12-23] fix | An open tab keeps up with its session
+
+- The sign-in page that shows while the server can't ask Ward tries again by itself, like "Can't reach Satchel". What is
+  typed there stays, whatever a try brings, and a sign-in is never undone by the answer to an older check.
+- A live connection that opens again asks first whether the page still has the same account, and shows nothing it brings
+  before the answer. The first connection and an unbroken one ask nothing. When the question gets no answer, the
+  connection starts over with backoff and the chat stays on the screen.
+- After a sign-out that fails, the device's notifications are turned on again. When that fails too, the button says that
+  they are off.
+
+The checked model has the question as a step of its own, and every run gave its recorded result. Ready for deploy:
+`node cli.ts satchel deploy` from vps-deploy.

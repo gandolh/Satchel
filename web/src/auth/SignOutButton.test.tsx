@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createElement } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { configureAuth } from "../../vendor/ward/ward-auth-react.js";
+import { base64UrlToBytes } from "../../vendor/push/push.js";
 import { drafts } from "../thread/drafts";
 import { SignOutButton } from "./AuthGate";
 
@@ -92,5 +93,119 @@ describe("the Sign out button", () => {
   it("keeps them when the sign-out didn't happen", async () => {
     await pressSignOut(500);
     expect(drafts.load("ana", "c1")).toBe("private");
+  });
+});
+
+describe("a sign-out that fails, on a device with notifications", () => {
+  const PUBLIC_KEY = `B${"A".repeat(86)}`;
+  const OFF = "Notifications are off on this device now.";
+  /** The device's own subscription, whether the server knows it, and what it was asked to allow. */
+  let subscribed: boolean;
+  let known: boolean;
+  let questions: number;
+  /** The requests that fail, by the end of their path, once the sign-out was tried. */
+  let failing: string[];
+  let sessionLives: boolean;
+
+  beforeEach(() => {
+    subscribed = true;
+    known = true;
+    questions = 0;
+    failing = [];
+    sessionLives = true;
+    const endpoint = "https://push.example/this-device";
+    const subscription = {
+      endpoint,
+      options: { applicationServerKey: base64UrlToBytes(PUBLIC_KEY).buffer },
+      toJSON: () => ({ endpoint, keys: { p256dh: PUBLIC_KEY, auth: "A".repeat(22) } }),
+      unsubscribe: async () => !(subscribed = false),
+    };
+    const registration = {
+      scope: location.href,
+      active: {},
+      getNotifications: async () => [],
+      pushManager: {
+        getSubscription: async () => (subscribed ? subscription : null),
+        subscribe: async () => ((subscribed = true), subscription),
+      },
+    };
+    const serviceWorker = { getRegistration: async () => registration, ready: Promise.resolve(registration) };
+    Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: serviceWorker });
+    vi.stubGlobal("Notification", {
+      permission: "granted",
+      requestPermission: async () => ((questions += 1), "granted"),
+    });
+    let tried = false;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      tried ||= url.endsWith("/auth/logout");
+      if (tried && failing.some((end) => url.endsWith(end))) throw new TypeError("Failed to fetch");
+      if (url.endsWith("/auth/logout")) return Response.json({ error: "internal" }, { status: 502 });
+      if (url.endsWith("/auth/session")) return Response.json({ user: null, session: null, ward: NO_WARD });
+      if (!sessionLives && tried) {
+        return Response.json({ error: { code: "unauthorized", message: "Sign in." } }, { status: 401 });
+      }
+      if (url.endsWith("/push/key")) return Response.json({ publicKey: PUBLIC_KEY });
+      if (url.endsWith("/push/subscriptions")) {
+        known = init.method === "POST";
+        return Response.json({ ok: true });
+      }
+      return Response.json({ subject: "ana", displayName: "Ana", inboxId: null });
+    });
+  });
+
+  async function press(): Promise<void> {
+    await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    await screen.findByText("Couldn’t sign out. Check your connection and try again.");
+  }
+  /** Long enough for whatever still runs after the message. */
+  const settled = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 20))));
+
+  it("turns them on again, and says nothing of it", async () => {
+    render(createElement(SignOutButton));
+    await press();
+    await waitFor(() => expect({ subscribed, known }).toEqual({ subscribed: true, known: true }));
+    await settled();
+    expect(screen.queryByText(OFF)).toBeNull();
+    expect(questions).toBe(0);
+  });
+
+  it.each([
+    { what: "the server doesn't take the device", fails: ["/push/subscriptions"] },
+    { what: "nothing gets through", fails: ["/logout", "/me", "/key", "/subscriptions"] },
+  ])("says that they are off when $what, until they are on again", async ({ fails }) => {
+    failing = fails;
+    render(createElement(SignOutButton));
+    await press();
+    await screen.findByText(OFF);
+    expect(subscribed).toBe(false);
+
+    await press();
+    await settled();
+    screen.getByText(OFF);
+
+    subscribed = true;
+    failing = [];
+    await press();
+    await waitFor(() => expect(screen.queryByText(OFF)).toBeNull());
+    expect(known).toBe(true);
+  });
+
+  it("leaves a device without them alone", async () => {
+    subscribed = false;
+    known = false;
+    render(createElement(SignOutButton));
+    await press();
+    await settled();
+    expect({ subscribed, known }).toEqual({ subscribed: false, known: false });
+    expect(screen.queryByText(OFF)).toBeNull();
+  });
+
+  it("leaves them off when the session is over all the same", async () => {
+    sessionLives = false;
+    render(createElement(SignOutButton));
+    await press();
+    await settled();
+    expect({ subscribed, known }).toEqual({ subscribed: false, known: false });
+    expect(screen.queryByText(OFF)).toBeNull();
   });
 });

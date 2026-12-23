@@ -1,11 +1,5 @@
 import { useId } from "react";
-import {
-  useLogin,
-  useSession,
-  useSignInForm,
-  useWardSignIn,
-  type AuthError,
-} from "../../vendor/ward/ward-auth-react.js";
+import { useLogin, useSignInForm, useWardSignIn, type AuthError } from "../../vendor/ward/ward-auth-react.js";
 import { Gate, GateMessage } from "../layout/Gate";
 import { errorLine, field, fieldInput, fieldLabel } from "../layout/looks";
 import { returnToFor } from "../ward";
@@ -125,15 +119,18 @@ export function LoginView({
   );
 }
 
-export function LoginPage() {
-  const session = useSession();
+export interface LoginPageProps {
+  wardEnabled: boolean;
+  reason: string | undefined;
+}
+
+export function LoginPage({ wardEnabled, reason }: LoginPageProps) {
   const { login, pending, error } = useLogin();
   const ward = useWardSignIn();
-  const wardEnabled = session.status === "signed_out" && session.ward.enabled;
   return (
     <LoginView
       wardEnabled={wardEnabled}
-      {...(session.status === "signed_out" && session.reason !== undefined ? { reason: session.reason } : {})}
+      {...(reason !== undefined ? { reason } : {})}
       pending={pending}
       error={error}
       wardError={ward.error}

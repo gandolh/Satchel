@@ -8,6 +8,7 @@ import {
 } from "@satchel/shared";
 import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 import { API_BASE, onAuthEvent } from "./api";
+import { stillThisAccount } from "./auth/session";
 import { sessionEnded } from "./ward";
 
 export type { LiveEvent } from "@satchel/shared";
@@ -31,6 +32,8 @@ export interface LiveClientDeps {
   url(): string;
   openSocket(url: string): LiveSocketLike;
   sessionEnded(): void;
+  /** Whether the cookie is still that of the account the page shows. Rejects when nobody can tell. */
+  sameAccount(): Promise<boolean>;
   onWake(callback: (awayMs?: number) => void): () => void;
   isHidden(): boolean;
   random(): number;
@@ -143,10 +146,27 @@ export function createLiveClient(deps: LiveClientDeps): LiveClient {
     setStatus("waiting");
     const delay = reconnectDelay(attempt, deps.random());
     attempt += 1;
-    timer = setTimeout(connect, delay);
+    timer = setTimeout(() => connect(), delay);
   }
 
-  async function sync(ws: LiveSocketLike): Promise<void> {
+  async function sameAccount(): Promise<boolean> {
+    try {
+      return await deps.sameAccount();
+    } catch {
+      return false;
+    }
+  }
+
+  /** `again`: time has passed since the auth gate looked, and another tab may have signed somebody else in. */
+  async function sync(ws: LiveSocketLike, again: boolean): Promise<void> {
+    if (again) {
+      const same = await sameAccount();
+      if (socket !== ws) return;
+      if (!same) {
+        drop(ws, "not known to be the same account");
+        return;
+      }
+    }
     setStatus("syncing");
     const results = await Promise.allSettled([...catchUps].map(run));
     if (socket !== ws) return;
@@ -161,7 +181,7 @@ export function createLiveClient(deps: LiveClientDeps): LiveClient {
     setStatus("live");
   }
 
-  function connect(): void {
+  function connect(again = true): void {
     clearTimeout(timer);
     timer = undefined;
     if (status === "off" || socket !== null) return;
@@ -186,7 +206,7 @@ export function createLiveClient(deps: LiveClientDeps): LiveClient {
     ws.onopen = () => {
       if (socket !== ws) return;
       openedAt = deps.now();
-      void sync(ws);
+      void sync(ws, again);
     };
     ws.onmessage = ({ data }) => {
       if (socket !== ws) return;
@@ -247,7 +267,7 @@ export function createLiveClient(deps: LiveClientDeps): LiveClient {
           replace("woke after a while away");
         }
       });
-      connect();
+      connect(false);
     },
     stop,
     refused() {
@@ -292,6 +312,7 @@ export const live: LiveClient = createLiveClient({
   url: () => liveUrl(),
   openSocket: (url) => new WebSocket(url),
   sessionEnded,
+  sameAccount: stillThisAccount,
   onWake(callback) {
     let awaySince: number | null = null;
     const leave = () => {

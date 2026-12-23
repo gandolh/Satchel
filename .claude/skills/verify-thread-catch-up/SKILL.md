@@ -108,6 +108,9 @@ A change to `server/src/db/store.ts` outside `appendMessage`, `listMessages` and
   of times. A request the page gave up on can still arrive, before or after the next one. The chat loads in one page.
   Between two pages, and before the first, `ThreadScreen.tsx` hides a message kept from an earlier visit, because the
   server may have it.
+- A connection that opens again first asks whether the page still has the same account (`stillThisAccount`). In the model
+  the answer lets the catch-up start, and any other answer or none is a dropped connection. Whose messages would come is
+  left out.
 - "On the screen" means in the list. A message you have to scroll to counts as there, and so does one under the
   "New messages" button.
 - A connection can die at any moment after its first beat, which the server sends right behind the opening. One that dies

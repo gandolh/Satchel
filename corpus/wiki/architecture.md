@@ -1,6 +1,6 @@
 ---
 summary: How Satchel is put together, as built on 2026-10-09 and re-based on local accounts on 2026-10-13 (Ward's move to local accounts). Workspaces, request paths, the session guard (the vendored ward-auth plugin plus Satchel's own half), "Sign in with Ward", the live socket's session re-check, the Claude bearer door, the server's layout (the estate's code structure since 2026-11-11), ports, data, local dev, the cross-repo changes and the deploy. Four npm workspaces; the PWA at the root of its own host, satchel.<domain>, and the API in a Docker container behind Caddy's handle_path at /satchel-api on that host (since 2026-10-22; /satchel in local dev); local accounts and sessions with Ward as a linked second way in; the Claude routes behind a bearer token.
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Architecture
@@ -136,7 +136,9 @@ and closes with code 4001 when the session is over (why: [decisions.md](decision
 go only to a conversation's members, never to `claude`. An account may hold
 ten sockets; an eleventh closes the oldest with 4002, and that tab then waits
 to be shown again instead of reconnecting. A server shutting down closes
-every socket with 1001, and the tab reconnects with backoff. A dead socket: [messages-and-seen.md](messages-and-seen.md).
+every socket with 1001, and the tab reconnects with backoff. A tab whose connection opens again first asks `/api/me`
+whether it still has the same account (`stillThisAccount` in [session.ts](../../web/src/auth/session.ts)): another tab
+may have signed somebody else in, and the gate then goes over to them. The first connection doesn't ask. A dead socket: [messages-and-seen.md](messages-and-seen.md).
 
 ## Push
 
