@@ -1,4 +1,4 @@
-import type { PushPayload } from "@satchel/shared";
+import type { PushPayload, SignInAgainPush } from "@satchel/shared";
 
 export interface WindowLike {
   url: string;
@@ -54,6 +54,12 @@ export function notificationFor(
   };
 }
 
+const SIGN_IN_AGAIN: SignInAgainPush["kind"] = "sign-in-again";
+
+function isSignInAgain(data: unknown): boolean {
+  return (data as { kind?: unknown } | null)?.kind === SIGN_IN_AGAIN;
+}
+
 /** What the worker does with a push: a notification, unless that chat is on the screen with the focus. */
 export async function showPush(
   data: unknown,
@@ -61,6 +67,15 @@ export async function showPush(
   windows: readonly WindowLike[],
   registration: Pick<ServiceWorkerRegistration, "showNotification">,
 ): Promise<void> {
+  if (isSignInAgain(data)) {
+    await registration.showNotification("Satchel", {
+      body: "Sign in again to get notifications",
+      tag: SIGN_IN_AGAIN,
+      icon: `${base}pwa-192x192.png`,
+      data: { path: base },
+    });
+    return;
+  }
   const payload = parsePushPayload(data);
   if (payload === null) {
     // Not one of ours (a DevTools test push, say). Still show something: a

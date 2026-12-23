@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { errorResponseSchema, routes } from "@satchel/shared";
+import { errorResponseSchema, routes, type PushPayload } from "@satchel/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Store } from "../../db/store.js";
 import { routeSchemas } from "../../testing/routeSchemas.js";
@@ -15,7 +15,7 @@ const C = { subject: "subject-c", username: "cora", role: "member" };
 
 interface Sent {
   endpoint: string;
-  payload: { conversationId: string; title: string; body: string };
+  payload: Partial<PushPayload> & { kind?: string };
 }
 
 interface PushApp extends TestApp {
@@ -430,6 +430,8 @@ describe("an inactive account", () => {
 describe("a device's pushes follow its session", () => {
   const DAY_MS = 24 * 60 * 60 * 1000;
   const NEW_PASSWORD = "another long password";
+  const TEXT = { title: "ana", body: "are you there?" };
+  const SIGN_IN_AGAIN = { kind: "sign-in-again" };
   let chat: string;
 
   beforeEach(async () => {
@@ -448,6 +450,12 @@ describe("a device's pushes follow its session", () => {
   const meStatus = async (cookie: string) =>
     (await t.app.inject({ method: "GET", url: "/api/me", headers: { cookie } })).statusCode;
 
+  /** As the live connection asks every ten seconds: 401 for signed out, since the route itself always answers 200. */
+  async function sessionStatus(cookie: string): Promise<number> {
+    const res = await t.app.inject({ method: "GET", url: "/auth/session", headers: { cookie } });
+    return res.json<{ user: unknown }>().user === null ? 401 : 200;
+  }
+
   function auth(url: string, cookie: string, payload?: object) {
     const headers = { cookie, origin: t.origin };
     return t.app.inject({ method: "POST", url, headers, ...(payload ? { payload } : {}) });
@@ -456,6 +464,19 @@ describe("a device's pushes follow its session", () => {
   async function changePassword(cookie: string): Promise<void> {
     const body = { currentPassword: TEST_PASSWORD, newPassword: NEW_PASSWORD };
     expect((await auth("/auth/password", cookie, body)).statusCode).toBe(204);
+  }
+
+  function endAtWard(wardSid: string): void {
+    t.fakeWard.setSession(wardSid, false);
+    t.advanceWard(31_000);
+  }
+
+  function holdWardsAnswer() {
+    const { ward } = t;
+    if (ward === undefined) throw new Error("this app has no Ward");
+    let give: (status: { active: false }) => void = () => undefined;
+    const asked = vi.spyOn(ward, "checkSession").mockReturnValueOnce(new Promise((resolve) => (give = resolve)));
+    return { asked, give: (status: { active: false }) => give(status) };
   }
 
   function daysLater(days: number): void {
@@ -474,6 +495,14 @@ describe("a device's pushes follow its session", () => {
     expect((await send(cookieA, chat, "are you there?")).statusCode).toBe(201);
     await t.settle();
     return t.sent.map((s) => s.endpoint.slice(endpointOf("").length));
+  }
+
+  /** What each device gets for the next message, and whatever is still on its way. */
+  async function payloadsAfterMessage(): Promise<Record<string, Sent["payload"][]>> {
+    await devicesReached();
+    const byDevice: Record<string, Sent["payload"][]> = {};
+    for (const { endpoint, payload } of t.sent) (byDevice[endpoint.slice(endpointOf("").length)] ??= []).push(payload);
+    return byDevice;
   }
 
   it("a new password leaves only the device it was changed on", async () => {
@@ -500,19 +529,80 @@ describe("a device's pushes follow its session", () => {
   });
 
   it.each([
-    { who: "the device has asked", asks: true },
-    { who: "nobody has asked yet", asks: false },
-  ])("a session Ward ended gets nothing, when $who", async ({ asks }) => {
+    { who: "a request of the device", asks: (cookie: string) => meStatus(cookie) },
+    { who: "the live connection's check", asks: (cookie: string) => sessionStatus(cookie) },
+    { who: "the message itself", asks: () => Promise.resolve(401) },
+  ])("a session Ward ended gets one last push that names no chat, when $who finds it", async ({ asks }) => {
     const { cookie, wardSid } = await t.signInWithWard(B);
     const phone = await device("phone", cookie);
     await device("laptop", cookieB);
 
-    t.fakeWard.setSession(wardSid, false);
-    t.advanceWard(31_000);
-    if (asks) expect(await meStatus(phone)).toBe(401);
+    endAtWard(wardSid);
+    expect(await asks(phone)).toBe(401);
 
-    expect(await devicesReached()).toEqual(["laptop"]);
+    expect(await payloadsAfterMessage()).toEqual({ phone: [SIGN_IN_AGAIN], laptop: [expect.objectContaining(TEXT)] });
     expect(endpoints(B.subject)).toEqual([endpointOf("laptop")]);
+  });
+
+  it("two messages at once make one last push", async () => {
+    const { cookie, wardSid } = await t.signInWithWard(B);
+    await device("phone", cookie);
+    endAtWard(wardSid);
+
+    await send(cookieA, chat, "one");
+    expect(await payloadsAfterMessage()).toEqual({ phone: [SIGN_IN_AGAIN] });
+  });
+
+  it.each([500, 410])("a last push the push service answers %i for isn't tried again", async (statusCode) => {
+    const { cookie, wardSid } = await t.signInWithWard(B);
+    await device("phone", cookie);
+    endAtWard(wardSid);
+    t.respond = () => Promise.reject(Object.assign(new Error("no"), { statusCode }));
+
+    expect(await payloadsAfterMessage()).toEqual({ phone: [SIGN_IN_AGAIN] });
+    expect(endpoints(B.subject)).toEqual([]);
+  });
+
+  it("a device that signs in again before the next message gets the message", async () => {
+    const { cookie, wardSid } = await t.signInWithWard(B);
+    const phone = await device("phone", cookie);
+    endAtWard(wardSid);
+    expect(await meStatus(phone)).toBe(401);
+
+    await device("phone", (await t.signInWithWard(B)).cookie);
+
+    expect(await payloadsAfterMessage()).toEqual({ phone: [expect.objectContaining(TEXT)] });
+    expect(endpoints(B.subject)).toEqual([endpointOf("phone")]);
+  });
+
+  it.each([
+    { what: "signs out", ends: (cookie: string) => auth("/auth/logout", cookie) },
+    { what: "has a new password", ends: () => changePassword(cookieB) },
+    { what: "is disabled", ends: () => t.accounts.disableUser(B.subject) },
+  ])("a person who $what after Ward ended the session gets nothing", async ({ ends }) => {
+    const { cookie, wardSid } = await t.signInWithWard(B);
+    const phone = await device("phone", cookie);
+    endAtWard(wardSid);
+    expect(await sessionStatus(phone)).toBe(401);
+
+    await ends(phone);
+
+    expect(await payloadsAfterMessage()).toEqual({});
+    expect(endpoints(B.subject)).toEqual([]);
+  });
+
+  it("a sign-out while Ward is asked leaves no last push", async () => {
+    const { cookie, wardSid } = await t.signInWithWard(B);
+    const phone = await device("phone", cookie);
+    const answer = holdWardsAnswer();
+
+    await send(cookieA, chat, "are you there?");
+    await vi.waitFor(() => expect(answer.asked).toHaveBeenCalledWith(wardSid, `ward-${B.subject}`));
+    expect((await auth("/auth/logout", phone)).statusCode).toBe(204);
+    answer.give({ active: false });
+    await t.settle();
+
+    expect(t.sent).toEqual([]);
   });
 
   it("a live Ward session gets its pushes, and Ward is asked", async () => {
@@ -563,6 +653,74 @@ describe("a device's pushes follow its session", () => {
     expect(endpoints(B.subject)).toEqual([endpointOf("laptop")]);
   });
 
+  it.each([
+    { what: "a sign-out", ends: (cookie: string) => auth("/auth/logout", cookie) },
+    { what: "Sign out of Ward too", ends: (cookie: string) => auth("/auth/ward/logout", cookie) },
+    {
+      what: "unlinking Ward",
+      ends: (cookie: string) => auth("/auth/ward/unlink", cookie, { currentPassword: TEST_PASSWORD }),
+    },
+  ])("$what still counts when no message came before the session's own end", async ({ ends }) => {
+    const phone = await device("phone", (await t.signInWithWard(B)).cookie);
+    expect((await ends(phone)).statusCode).toBeLessThan(300);
+    expect(endpoints(B.subject)).toEqual([]);
+
+    daysLater(15);
+    cookieA = await t.signIn(A);
+    await device("laptop", await somebodySignsIn());
+
+    expect(await devicesReached()).toEqual(["laptop"]);
+    expect(endpoints(B.subject)).toEqual([endpointOf("laptop")]);
+  });
+
+  describe("when a session that began at Ward ran out here", () => {
+    async function ranOut(): Promise<string> {
+      const { cookie, wardSid } = await t.signInWithWard(B);
+      await device("phone", cookie);
+      daysLater(15);
+      cookieA = await t.signIn(A);
+      await somebodySignsIn();
+      return wardSid;
+    }
+
+    it("the texts go on while Ward says it lives", async () => {
+      await ranOut();
+      t.advanceWard(31_000);
+
+      expect(await payloadsAfterMessage()).toEqual({ phone: [expect.objectContaining(TEXT)] });
+    });
+
+    it("the texts go on while Ward can't be asked", async () => {
+      await ranOut();
+      t.advanceWard(31_000);
+      t.fakeWard.down = true;
+
+      expect(await payloadsAfterMessage()).toEqual({ phone: [expect.objectContaining(TEXT)] });
+      expect(endpoints(B.subject)).toEqual([endpointOf("phone")]);
+    });
+
+    it("Ward's end brings the one last push", async () => {
+      endAtWard(await ranOut());
+
+      expect(await payloadsAfterMessage()).toEqual({ phone: [SIGN_IN_AGAIN] });
+      expect(endpoints(B.subject)).toEqual([]);
+    });
+  });
+
+  it("an end at Ward still counts weeks later, when Ward can't be asked any more", async () => {
+    const { cookie, wardSid } = await t.signInWithWard(B);
+    const phone = await device("phone", cookie);
+    endAtWard(wardSid);
+    expect(await sessionStatus(phone)).toBe(401);
+
+    daysLater(15);
+    cookieA = await t.signIn(A);
+    t.advanceWard(31_000);
+    t.fakeWard.down = true;
+
+    expect(await payloadsAfterMessage()).toEqual({ phone: [SIGN_IN_AGAIN] });
+  });
+
   it("a session that ran out keeps its notifications", async () => {
     const phone = await device("phone", cookieB);
 
@@ -606,17 +764,15 @@ describe("a device's pushes follow its session", () => {
   it("a device that signs in again while Ward is asked about its old session stays subscribed", async () => {
     const { cookie, wardSid } = await t.signInWithWard(B);
     await device("phone", cookie);
-    let answer: (status: { active: false }) => void = () => undefined;
-    const ward = t.ward;
-    if (ward === undefined) throw new Error("this app has no Ward");
-    const asked = vi.spyOn(ward, "checkSession").mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const answer = holdWardsAnswer();
 
     await send(cookieA, chat, "are you there?");
-    await vi.waitFor(() => expect(asked).toHaveBeenCalledWith(wardSid, `ward-${B.subject}`));
+    await vi.waitFor(() => expect(answer.asked).toHaveBeenCalledWith(wardSid, `ward-${B.subject}`));
     await device("phone", await t.signIn(B));
-    answer({ active: false });
+    answer.give({ active: false });
     await t.settle();
 
+    expect(t.sent).toEqual([]);
     expect(endpoints(B.subject)).toEqual([endpointOf("phone")]);
   });
 

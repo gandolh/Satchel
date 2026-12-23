@@ -20,10 +20,11 @@ import {
 import { meRoutes } from "./features/me/index.js";
 import {
   createPushNotifier,
-  createSessionEnded,
+  createSessionCheck,
   pushOff,
   pushRoutes,
   webPushSender,
+  withPushesEndedAtWard,
   type PushNotifier,
   type SendPush,
 } from "./features/push/index.js";
@@ -101,7 +102,7 @@ export async function buildApp({
   store,
   accounts,
   db,
-  ward,
+  ward: wardClient,
   publicOrigin,
   apiPrefix,
   webBase,
@@ -115,6 +116,7 @@ export async function buildApp({
   const app = Fastify({ ...server, logger: loggerOptions(logger), bodyLimit: BODY_LIMIT_BYTES });
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
+  const ward = wardClient && withPushesEndedAtWard(wardClient, store);
 
   await app.register(errors);
   await app.register(jsonBody);
@@ -142,7 +144,7 @@ export async function buildApp({
   const push = pushOptions
     ? createPushNotifier({
         store,
-        sessionEnded: createSessionEnded({ accounts, ...(ward ? { ward } : {}), clock, log: app.log }),
+        checkSession: createSessionCheck({ accounts, ...(ward ? { ward } : {}), clock, log: app.log }),
         publicKey: pushOptions.vapid.publicKey,
         send: pushOptions.send ?? webPushSender(pushOptions.vapid),
         log: app.log,

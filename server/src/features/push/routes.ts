@@ -13,8 +13,8 @@ export interface PushRoutesOptions {
 
 function sessionOf(request: FastifyRequest): PushSession {
   if (request.auth === null) throw new Error("sessionOf() was called on a route the session guard does not cover");
-  const { idHash, expiresAt } = request.auth.session;
-  return { idHash, expiresAt };
+  const { idHash, expiresAt, wardSid } = request.auth.session;
+  return { idHash, expiresAt, wardSid };
 }
 
 export const pushRoutes: FastifyPluginAsyncZod<PushRoutesOptions> = async (app, { store, push }) => {

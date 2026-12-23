@@ -92,6 +92,8 @@ export const PUSH_SUBSCRIPTIONS_PER_ACCOUNT = 10;
 export interface PushSession {
   idHash: string;
   expiresAt: number;
+  /** Ward's own ID of the session, for one that began there. */
+  wardSid: string | null;
 }
 
 export interface PushSubscriptionInput {
@@ -103,6 +105,8 @@ export interface PushSubscriptionInput {
 }
 
 export interface StoredPushSubscription extends PushSubscriptionInput {
+  /** Ward has said that its session is over. */
+  endedAtWard: boolean;
   createdAt: string;
   lastSuccessAt: string | null;
 }
@@ -155,6 +159,8 @@ interface PushSubRow {
   auth: string;
   session_id_hash: string | null;
   session_expires_at: number | null;
+  session_ward_sid: string | null;
+  session_ended_at_ward: number;
   created_at: string;
   last_success_at: string | null;
 }
@@ -316,10 +322,12 @@ export function createStore(db: Db, clock: Clock) {
     auth: string;
     sessionIdHash: string | null;
     sessionExpiresAt: number | null;
+    sessionWardSid: string | null;
     now: string;
   }>(
-    `INSERT INTO push_subs (endpoint, subject, p256dh, auth, session_id_hash, session_expires_at, created_at)
-     VALUES (@endpoint, @subject, @p256dh, @auth, @sessionIdHash, @sessionExpiresAt, @now)`,
+    `INSERT INTO push_subs
+       (endpoint, subject, p256dh, auth, session_id_hash, session_expires_at, session_ward_sid, created_at)
+     VALUES (@endpoint, @subject, @p256dh, @auth, @sessionIdHash, @sessionExpiresAt, @sessionWardSid, @now)`,
   );
   const rebindPushSubStmt = db.prepare<{
     endpoint: string;
@@ -328,9 +336,11 @@ export function createStore(db: Db, clock: Clock) {
     auth: string;
     sessionIdHash: string | null;
     sessionExpiresAt: number | null;
+    sessionWardSid: string | null;
   }>(
     `UPDATE push_subs SET subject = @subject, p256dh = @p256dh, auth = @auth,
-       session_id_hash = @sessionIdHash, session_expires_at = @sessionExpiresAt
+       session_id_hash = @sessionIdHash, session_expires_at = @sessionExpiresAt, session_ward_sid = @sessionWardSid,
+       session_ended_at_ward = 0
      WHERE endpoint = @endpoint`,
   );
   const trimPushSubsStmt = db.prepare<[string, string, number]>(
@@ -339,14 +349,25 @@ export function createStore(db: Db, clock: Clock) {
      )`,
   );
   const listPushSubsStmt = db.prepare<[string], PushSubRow>(
-    `SELECT endpoint, p256dh, auth, session_id_hash, session_expires_at, created_at, last_success_at FROM push_subs
-     WHERE subject = ? ORDER BY rowid`,
+    `SELECT endpoint, p256dh, auth, session_id_hash, session_expires_at, session_ward_sid, session_ended_at_ward,
+       created_at, last_success_at
+     FROM push_subs WHERE subject = ? ORDER BY rowid`,
   );
   const deleteAllPushSubsStmt = db.prepare<[string]>("DELETE FROM push_subs WHERE subject = ?");
   const deleteOwnPushSubStmt = db.prepare<[string, string]>("DELETE FROM push_subs WHERE endpoint = ? AND subject = ?");
   const deletePushSubStmt = db.prepare<[string]>("DELETE FROM push_subs WHERE endpoint = ?");
   const deletePushSubOfSessionStmt = db.prepare<[string, string | null]>(
     "DELETE FROM push_subs WHERE endpoint = ? AND session_id_hash IS ?",
+  );
+  const deletePushSubsOfSessionStmt = db.prepare<[string]>("DELETE FROM push_subs WHERE session_id_hash = ?");
+  const deletePushSubsOfEndedSessionStmt = db.prepare<[string, number]>(
+    "DELETE FROM push_subs WHERE session_id_hash = ? AND session_expires_at > ? AND session_ended_at_ward = 0",
+  );
+  const deleteWardPushSubsStmt = db.prepare<[string]>(
+    "DELETE FROM push_subs WHERE subject = ? AND session_ward_sid IS NOT NULL",
+  );
+  const markPushSubsEndedAtWardStmt = db.prepare<[string]>(
+    "UPDATE push_subs SET session_ended_at_ward = 1 WHERE session_ward_sid = ?",
   );
   const deleteOtherPushSubsStmt = db.prepare<[string, string]>(
     "DELETE FROM push_subs WHERE subject = ? AND session_id_hash IS NOT ?",
@@ -505,6 +526,7 @@ export function createStore(db: Db, clock: Clock) {
       auth: sub.auth,
       sessionIdHash: sub.session?.idHash ?? null,
       sessionExpiresAt: sub.session?.expiresAt ?? null,
+      sessionWardSid: sub.session?.wardSid ?? null,
     };
     const holder = pushSubOwnerStmt.get(sub.endpoint)?.subject;
     if (holder === subject) {
@@ -632,7 +654,8 @@ export function createStore(db: Db, clock: Clock) {
         session:
           row.session_id_hash === null || row.session_expires_at === null
             ? null
-            : { idHash: row.session_id_hash, expiresAt: row.session_expires_at },
+            : { idHash: row.session_id_hash, expiresAt: row.session_expires_at, wardSid: row.session_ward_sid },
+        endedAtWard: row.session_ended_at_ward === 1,
         createdAt: row.created_at,
         lastSuccessAt: row.last_success_at,
       }));
@@ -642,9 +665,32 @@ export function createStore(db: Db, clock: Clock) {
       deletePushSubStmt.run(endpoint);
     },
 
-    /** Only while it is still the subscription of that session: the device may have signed in again since. */
-    forgetPushOfSession(endpoint: string, sessionIdHash: string | null): void {
-      deletePushSubOfSessionStmt.run(endpoint, sessionIdHash);
+    /**
+     * Only while it is still the subscription of that session: the device may have signed in again since. Says whether
+     * it was there.
+     */
+    forgetPushOfSession(endpoint: string, sessionIdHash: string | null): boolean {
+      return deletePushSubOfSessionStmt.run(endpoint, sessionIdHash).changes > 0;
+    },
+
+    /** Deletes the subscriptions of a session, whatever became of it. */
+    forgetPushesOfSession(sessionIdHash: string): void {
+      deletePushSubsOfSessionStmt.run(sessionIdHash);
+    },
+
+    /** The same for a session that is deleted now, unless it ran out before or Ward ended it. */
+    forgetPushesOfEndedSession(sessionIdHash: string): void {
+      deletePushSubsOfEndedSessionStmt.run(sessionIdHash, clock().getTime());
+    },
+
+    /** Deletes the subscriptions of every device the account signed in with Ward on. */
+    forgetWardPushes(subject: string): void {
+      deleteWardPushSubsStmt.run(subject);
+    },
+
+    /** Ward has said that this session of its own is over. */
+    markPushesEndedAtWard(wardSid: string): void {
+      markPushSubsEndedAtWardStmt.run(wardSid);
     },
 
     /** Deletes the account's subscriptions, all but the one saved in the session given. */

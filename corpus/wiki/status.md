@@ -1,6 +1,6 @@
 ---
 summary: Snapshot as of 2026-11-02, per area. Satchel is built (Ideas inbox and friends 2026-10-09, local accounts 2026-10-13, its own host 2026-10-22, Base UI controls 2026-10-23, the Android share target and Claude's replies 2026-10-28) and pushed, not deployed; the Android and reply checks wait on a phone. The server is in the estate's code structure (2026-11-11), waiting for a deploy. The web app is redesigned, "Clay on graphite" (2026-11-13), waiting for a deploy. The thread and the navigation have motion, a sent bubble keeps its place, an arrival behind a held one pins, and the thread stays at the bottom when a bubble grows (2026-12-03), ready for deploy. 685 tests (2026-12-03). A checked model of catching up on a chat found four faults, briefs 28 to 31 (2026-12-22), 28 and 29 fixed. What waits on the owner and what is still open.
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Status
@@ -14,7 +14,7 @@ restarted at 01 on 2026-11-02 (see [log.md](../log.md)). 608 tests
 
 ## By area
 
-- **Notifications belong to a session** (2026-12-22). A device gets a push as long as its session may read the chats, and one that ran out unused keeps its notifications ([push.md](push.md)). Database schema version 5. Ready for deploy: `node cli.ts satchel server` from vps-deploy.
+- **Notifications belong to a session** (2026-12-22). A device gets a push as long as its session may read the chats, and one that ran out unused keeps its notifications. When Ward ends a session, 30 days after the sign-in, the next message brings one last notification, "Sign in again to get notifications" ([push.md](push.md)). Database schema version 5. Ready for deploy: `node cli.ts satchel all` from vps-deploy.
 - **Checked model of catching up** (2026-12-22). `.claude/skills/verify-thread-catch-up/` runs an open chat's loading, live messages, failures and sends in every order, and `check:conventions` fails when the modelled code changes. Four faults, all fixed, each with a replay test and a brief: 28 (a chat stopped at 2000 messages) is fixed and ready for deploy (`node cli.ts satchel deploy` from vps-deploy, web only); 29 (a live message between two pages) is fixed too, and ships with the same deploy; 30 (a refused page was never asked for again) and 31 (the sign stayed after a reconnect) are fixed too and ship with them. One question for the owner ([open-questions.md](open-questions.md)). [docs/user-flows.md](../../docs/user-flows.md) charts the four main flows. house-style 1.11.0. 707 tests ([messages-and-seen.md](messages-and-seen.md)).
 - **Push 1.1.0** (2026-12-22). The Notifications switch and the sign-out use the vendored library's flow; nothing changes on screen ([architecture.md](architecture.md), Push, [the brief](../briefs/done/26-push-1-1-0-replaces-satchels-own-on-and-off.md)). Ready for deploy: `node cli.ts satchel deploy` from vps-deploy.
 - **`satchel history`** (2026-12-22). With no flag it shows the newest 200 messages, so Claude sees whether a reply arrived ([claude-access.md](claude-access.md), [the brief](../briefs/done/25-satchel-history-starts-with-the-newest-messages.md)). Ready for deploy: `node cli.ts satchel server` from vps-deploy, then `npm run build` here for the linked CLI.

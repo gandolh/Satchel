@@ -164,12 +164,14 @@ describe("openDb and migrations", () => {
     migrate(old);
 
     expect(old.pragma("user_version", { simple: true })).toBe(migrations.length);
-    const kept = { p256dh: "p", auth: "a", session: null, createdAt: T0 };
+    const kept = { p256dh: "p", auth: "a", session: null, endedAtWard: false, createdAt: T0 };
     expect(createStore(old, () => new Date(T0)).listPushSubscriptions(A)).toEqual([
       { ...kept, endpoint: "https://push.example/phone", lastSuccessAt: null },
       { ...kept, endpoint: "https://push.example/laptop", lastSuccessAt: T0 },
     ]);
     expect(() => old.prepare("UPDATE push_subs SET session_id_hash = 'h'").run()).toThrow(/CHECK/);
+    expect(() => old.prepare("UPDATE push_subs SET session_ward_sid = 'w'").run()).toThrow(/CHECK/);
+    expect(() => old.prepare("UPDATE push_subs SET session_ended_at_ward = 1").run()).toThrow(/CHECK/);
     old.close();
   });
 
@@ -797,8 +799,8 @@ describe("push subscriptions", () => {
     store.savePushSubscription(A, sub(2));
     store.savePushSubscription(B, sub(3));
     expect(store.listPushSubscriptions(A)).toEqual([
-      { ...sub(1), createdAt: T0, lastSuccessAt: null },
-      { ...sub(2), createdAt: current.toISOString(), lastSuccessAt: null },
+      { ...sub(1), endedAtWard: false, createdAt: T0, lastSuccessAt: null },
+      { ...sub(2), endedAtWard: false, createdAt: current.toISOString(), lastSuccessAt: null },
     ]);
     expect(endpoints(B)).toEqual([sub(3).endpoint]);
 
@@ -811,7 +813,7 @@ describe("push subscriptions", () => {
     store.savePushSubscription(A, sub(1, "old"));
     advance();
     expect(store.savePushSubscription(A, sub(1, "new"))).toEqual({ created: false });
-    expect(store.listPushSubscriptions(A)).toEqual([{ ...sub(1, "new"), createdAt: T0, lastSuccessAt: null }]);
+    expect(store.listPushSubscriptions(A)).toMatchObject([{ ...sub(1, "new"), createdAt: T0, lastSuccessAt: null }]);
   });
 
   it("an endpoint saved by another account moves to that account", () => {
@@ -833,13 +835,13 @@ describe("push subscriptions", () => {
     const at = advance();
     store.markPushDelivered(sub(2).endpoint);
     store.forgetPushEndpoint(sub(1).endpoint);
-    expect(store.listPushSubscriptions(A)).toEqual([{ ...sub(2), createdAt: T0, lastSuccessAt: at }]);
+    expect(store.listPushSubscriptions(A)).toMatchObject([{ ...sub(2), createdAt: T0, lastSuccessAt: at }]);
   });
 
   it("keeps the session a subscription was last saved in, and moves its end when the session is renewed", () => {
     const [first, second] = [
-      { idHash: "first", expiresAt: 1000 },
-      { idHash: "second", expiresAt: 2000 },
+      { idHash: "first", expiresAt: 1000, wardSid: "ward-first" },
+      { idHash: "second", expiresAt: 2000, wardSid: null },
     ];
     const sessions = () => store.listPushSubscriptions(A).map((s) => s.session);
     store.savePushSubscription(A, { ...sub(1), session: first });
@@ -849,7 +851,22 @@ describe("push subscriptions", () => {
     store.savePushSubscription(A, { ...sub(2), session: second });
     store.movePushSessionEnd("first", 5000);
 
-    expect(sessions()).toEqual([{ idHash: "first", expiresAt: 5000 }, second]);
+    expect(sessions()).toEqual([{ ...first, expiresAt: 5000 }, second]);
+  });
+
+  it("an end at Ward is kept with every subscription of that session, until its device saves it again", () => {
+    const session = { idHash: "h", expiresAt: 1000, wardSid: "w" };
+    const ended = () => store.listPushSubscriptions(A).map((s) => s.endedAtWard);
+    store.savePushSubscription(A, { ...sub(1), session });
+    store.savePushSubscription(A, { ...sub(2), session });
+    store.savePushSubscription(A, { ...sub(3), session: { ...session, wardSid: "another" } });
+    store.savePushSubscription(A, sub(4));
+
+    store.markPushesEndedAtWard("w");
+    expect(ended()).toEqual([true, true, false, false]);
+
+    store.savePushSubscription(A, { ...sub(2), session: { ...session, wardSid: "new" } });
+    expect(ended()).toEqual([true, false, false, false]);
   });
 
   it("an endpoint moving to another account becomes its newest and counts toward its cap", () => {
@@ -861,7 +878,7 @@ describe("push subscriptions", () => {
 
     const kept = store.listPushSubscriptions(A);
     expect(kept).toHaveLength(PUSH_SUBSCRIPTIONS_PER_ACCOUNT);
-    expect(kept.at(-1)).toEqual({ ...sub(99, "a"), createdAt: at, lastSuccessAt: null });
+    expect(kept.at(-1)).toMatchObject({ ...sub(99, "a"), createdAt: at, lastSuccessAt: null });
     expect(kept.map((s) => s.endpoint)).not.toContain(sub(1).endpoint);
     expect(kept[0]?.endpoint).toBe(sub(2).endpoint);
     expect(endpoints(B)).toEqual([]);

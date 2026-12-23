@@ -117,4 +117,24 @@ describe("showPush", () => {
   it("shows one for a push that isn't Satchel's", async () => {
     await expect(shownFor(null, [at("/satchel/c/c1", true)])).resolves.toEqual(["Satchel: satchel"]);
   });
+
+  it("asks for a new sign-in under a tag of its own, also with a chat on the screen, and a click opens the app", async () => {
+    const shown: [string, NotificationOptions | undefined][] = [];
+    await showPush({ kind: "sign-in-again" }, BASE, [at("/satchel/c/c1", true)], {
+      showNotification: async (title, options) => void shown.push([title, options]),
+    });
+
+    expect(shown).toEqual([
+      [
+        "Satchel",
+        {
+          body: "Sign in again to get notifications",
+          tag: "sign-in-again",
+          icon: "/satchel/pwa-192x192.png",
+          data: { path: "/satchel/" },
+        },
+      ],
+    ]);
+    expect(clickPath(shown[0]?.[1]?.data, BASE)).toBe(BASE);
+  });
 });

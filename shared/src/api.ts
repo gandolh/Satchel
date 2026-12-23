@@ -305,6 +305,11 @@ export interface PushPayload {
   body: string;
 }
 
+/** The last push to a device whose session Ward ended. It says nothing about any chat. */
+export interface SignInAgainPush {
+  kind: "sign-in-again";
+}
+
 export const routes = {
   health: {
     method: "GET",

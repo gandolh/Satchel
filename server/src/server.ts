@@ -1,5 +1,5 @@
 import closeWithGrace from "close-with-grace";
-import { createAccounts, createSqliteStore, createWardClient, type WardClient } from "../vendor/ward/ward-auth.js";
+import { createWardClient, type WardClient } from "../vendor/ward/ward-auth.js";
 import { buildApp } from "./app.js";
 import { linkExistingAccounts } from "./plugins/auth/migrate.js";
 import { systemClock } from "./lib/clock.js";
@@ -14,7 +14,7 @@ import {
 } from "./config.js";
 import { databasePath, openDb } from "./db/open.js";
 import { createStore } from "./db/store.js";
-import { withPushSubscriptions } from "./features/push/index.js";
+import { createAccountsWithPush } from "./features/push/index.js";
 
 const envFile = loadEnvFile();
 
@@ -30,7 +30,7 @@ try {
 const db = openDb(databasePath(resolveDataDir(config.dataDir)));
 const store = createStore(db, systemClock);
 
-const accounts = createAccounts({ store: withPushSubscriptions(createSqliteStore(db), store) });
+const accounts = createAccountsWithPush(db, store);
 
 const linked = await linkExistingAccounts(db, accounts);
 if (linked.created.length > 0 || linked.failed.length > 0) {

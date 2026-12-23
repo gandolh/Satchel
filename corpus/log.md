@@ -720,3 +720,11 @@ change. Ready for deploy: `node cli.ts satchel deploy` from vps-deploy.
 When the server refuses a request and the session still lives, the live connection starts over by itself, and a start
 goes on to the chats. When it is refused for longer, the start says "Can't reach Satchel" and tries again every ten
 seconds. Ready for deploy: `node cli.ts satchel deploy` from vps-deploy.
+
+## [2026-12-23] done | One last notification when Ward ends a session
+
+Ward ends a session 30 days after its sign-in. The next message then brings that device one notification, "Sign in again
+to get notifications", which names no chat, and its subscription goes. A sign-out, unlinking Ward and a new password take
+the subscriptions with them at once, with no last one. Ward is asked also about a session that ran out in Satchel. Schema
+version 5 gets two more columns; it was never deployed, so a development database that has version 5 already needs to be
+made anew. Ready for deploy: `node cli.ts satchel all` from vps-deploy. See [push.md](wiki/push.md).

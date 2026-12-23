@@ -1,14 +1,18 @@
 import {
+  createAccounts,
+  createSqliteStore,
   createWardIdentities,
+  hashSessionToken,
   type Accounts,
   type SqliteAuthStore,
   type WardClient,
 } from "../../../vendor/ward/ward-auth.js";
+import type { Db } from "../../db/open.js";
 import type { Store } from "../../db/store.js";
 import type { Clock } from "../../lib/clock.js";
-import type { PushLog, SessionEnded } from "./notifier.js";
+import type { PushLog, SessionCheck } from "./notifier.js";
 
-export interface SessionEndedDeps {
+export interface SessionCheckDeps {
   accounts: Accounts;
   ward?: WardClient;
   clock: Clock;
@@ -16,52 +20,86 @@ export interface SessionEndedDeps {
 }
 
 /**
- * A session ends when somebody ends it: a sign-out, a new password, a disabled account, Ward. One that ran out unused
- * hasn't ended, so its device still hears about a message, and neither has one that Ward can't be asked about.
+ * A session is over when somebody ended it: a sign-out, a new password, a disabled account, Ward. One that ran out
+ * unused goes on, so its device still hears about a message, and so does one that Ward can't be asked about. Ward is
+ * asked also after the session ran out here, since its own may have ended.
  */
-export function createSessionEnded({ accounts, ward, clock, log }: SessionEndedDeps): SessionEnded {
+export function createSessionCheck({ accounts, ward, clock, log }: SessionCheckDeps): SessionCheck {
   const identities = createWardIdentities({ accounts });
 
-  async function endedAtWard(client: WardClient, userId: string, wardSid: string): Promise<boolean> {
+  async function askWard(client: WardClient, userId: string, wardSid: string): ReturnType<SessionCheck> {
     const wardSubject = await identities.subjectOf(userId);
-    if (wardSubject === undefined) return true;
+    if (wardSubject === undefined) return "over";
     try {
-      return !(await client.checkSession(wardSid, wardSubject)).active;
+      return (await client.checkSession(wardSid, wardSubject)).active ? "goes-on" : "over-at-ward";
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       log.warn({ subject: userId, reason }, "Ward could not be asked about a session; its device still gets the push");
-      return false;
+      return "goes-on";
     }
   }
 
-  return async (subject, session) => {
+  return async (subject, { session, endedAtWard }) => {
     const user = await accounts.findUserById(subject);
-    if (user?.disabled === true) return true;
-    if (session === null) return false;
+    if (user?.disabled === true) return "over";
+    if (session === null) return "goes-on";
+    if (endedAtWard) return "over-at-ward";
 
-    const now = clock().getTime();
+    // Ward first: the session may be ended here while it answers.
+    if (session.wardSid !== null && ward !== undefined) {
+      const answer = await askWard(ward, subject, session.wardSid);
+      if (answer !== "goes-on") return answer;
+    }
     const row = await accounts.store.findSession(session.idHash);
-    if (row === undefined) return session.expiresAt > now;
-    if (row.expiresAt <= now || row.wardSid === null || ward === undefined) return false;
-    return endedAtWard(ward, row.userId, row.wardSid);
+    return row === undefined && session.expiresAt > clock().getTime() ? "over" : "goes-on";
   };
 }
 
 /**
- * The auth store, with the push subscriptions kept in step: a renewed session moves the end stored with its
- * subscription, and what ends every session of an account (a new password, disabling it) deletes the subscriptions too,
- * all but the one of the session that stays.
+ * The accounts, with the push subscriptions kept in step with the sessions they were saved in. A renewed session moves
+ * the end stored with its subscription. What ends a session takes its subscription with it, except when the session ran
+ * out, or when Ward ended it: that device still gets a last push.
  */
-export function withPushSubscriptions(auth: SqliteAuthStore, store: Store): SqliteAuthStore {
-  return {
+export function createAccountsWithPush(db: Db, store: Store): Accounts {
+  const auth = createSqliteStore(db);
+  const authStore: SqliteAuthStore = {
     ...auth,
     renewSession(idHash, renewedAt, expiresAt) {
       auth.renewSession(idHash, renewedAt, expiresAt);
       store.movePushSessionEnd(idHash, expiresAt);
     },
+    deleteSession(idHash) {
+      store.forgetPushesOfEndedSession(idHash);
+      auth.deleteSession(idHash);
+    },
     deleteUserSessions(userId, exceptIdHash) {
       store.forgetOtherPushes(userId, exceptIdHash);
       return auth.deleteUserSessions(userId, exceptIdHash);
+    },
+    deleteUserWardSessions(userId) {
+      store.forgetWardPushes(userId);
+      return auth.deleteUserWardSessions(userId);
+    },
+  };
+  const accounts = createAccounts({ store: authStore });
+  return {
+    ...accounts,
+    /** With the token in hand it is the person who signs out, so there is no last push either. */
+    async endSession(token) {
+      store.forgetPushesOfSession(hashSessionToken(token));
+      await accounts.endSession(token);
+    },
+  };
+}
+
+/** Ward's client, which writes down at each "that session is over" which devices were signed in with it. */
+export function withPushesEndedAtWard(ward: WardClient, store: Store): WardClient {
+  return {
+    ...ward,
+    async checkSession(wardSid, subject) {
+      const status = await ward.checkSession(wardSid, subject);
+      if (!status.active) store.markPushesEndedAtWard(wardSid);
+      return status;
     },
   };
 }

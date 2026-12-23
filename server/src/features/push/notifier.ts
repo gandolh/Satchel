@@ -1,5 +1,5 @@
-import type { Message } from "@satchel/shared";
-import type { PushSession, StoredPushSubscription, Store } from "../../db/store.js";
+import type { Message, SignInAgainPush } from "@satchel/shared";
+import type { StoredPushSubscription, Store } from "../../db/store.js";
 import { deliverPush, pushServiceOf } from "../../../vendor/push/push-server.js";
 import { pushPayloadFor, pushRecipients } from "./payload.js";
 import type { SendPush } from "./sender.js";
@@ -9,8 +9,11 @@ export interface PushLog {
   warn(details: object, message: string): void;
 }
 
-/** Whether a push has to stay away from a device, by the session its subscription was saved in. */
-export type SessionEnded = (subject: string, session: PushSession | null) => Promise<boolean>;
+/** What became of the session a device saved its subscription in. When it is over, the device gets no message. */
+export type SessionCheck = (
+  subject: string,
+  sub: StoredPushSubscription,
+) => Promise<"goes-on" | "over" | "over-at-ward">;
 
 export interface PushNotifier {
   readonly publicKey: string | null;
@@ -26,28 +29,32 @@ export const pushOff: PushNotifier = {
 
 export interface PushNotifierDeps {
   store: Store;
-  sessionEnded: SessionEnded;
+  checkSession: SessionCheck;
   publicKey: string;
   send: SendPush;
   log: PushLog;
 }
 
+const lastPush = JSON.stringify({ kind: "sign-in-again" } satisfies SignInAgainPush);
+
 function reasonOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export function createPushNotifier({ store, sessionEnded, publicKey, send, log }: PushNotifierDeps): PushNotifier {
+export function createPushNotifier({ store, checkSession, publicKey, send, log }: PushNotifierDeps): PushNotifier {
   const pending = new Set<Promise<void>>();
 
   async function deliver(subject: string, sub: StoredPushSubscription, payload: string): Promise<void> {
     const details = { subject, pushService: pushServiceOf(sub.endpoint) };
-    if (await sessionEnded(subject, sub.session)) {
-      store.forgetPushOfSession(sub.endpoint, sub.session?.idHash ?? null);
-      log.info(details, "the session of a push subscription has ended; deleted");
-      return;
-    }
     const target = { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } };
-    const outcome = await deliverPush(send, target, payload);
+    const session = await checkSession(subject, sub);
+    if (session !== "goes-on") {
+      // Deleted before the last push goes out, so it goes out once however many messages come at the same time.
+      if (!store.forgetPushOfSession(sub.endpoint, sub.session?.idHash ?? null)) return;
+      log.info(details, "the session of a push subscription has ended; deleted");
+      if (session === "over") return;
+    }
+    const outcome = await deliverPush(send, target, session === "goes-on" ? payload : lastPush);
     if (outcome.kind === "gone") {
       store.forgetPushEndpoint(sub.endpoint);
       log.info({ ...details, statusCode: outcome.statusCode }, "push subscription expired; deleted");

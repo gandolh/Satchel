@@ -78,11 +78,16 @@ export const migrations: readonly string[] = [
   ALTER TABLE accounts ADD COLUMN active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1));
   `,
   `
-  -- The session a subscription was saved in: auth_sessions.id_hash and expires_at (epoch milliseconds). Both are NULL
-  -- until the device saves its subscription again.
+  -- The session a subscription was saved in: auth_sessions.id_hash, expires_at (epoch milliseconds) and, for one that
+  -- began at Ward, ward_sid. All are NULL until the device saves its subscription again.
   ALTER TABLE push_subs ADD COLUMN session_id_hash TEXT;
   ALTER TABLE push_subs ADD COLUMN session_expires_at INTEGER
     CHECK ((session_id_hash IS NULL) = (session_expires_at IS NULL));
+  ALTER TABLE push_subs ADD COLUMN session_ward_sid TEXT
+    CHECK (session_ward_sid IS NULL OR session_id_hash IS NOT NULL);
+  -- 1 once Ward has said that this session is over.
+  ALTER TABLE push_subs ADD COLUMN session_ended_at_ward INTEGER NOT NULL DEFAULT 0
+    CHECK (session_ended_at_ward = 0 OR (session_ended_at_ward = 1 AND session_ward_sid IS NOT NULL));
   `,
 ];
 
