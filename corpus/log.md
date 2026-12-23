@@ -741,3 +741,9 @@ made anew. Ready for deploy: `node cli.ts satchel all` from vps-deploy. See [pus
 
 The checked model has the question as a step of its own, and every run gave its recorded result. Ready for deploy:
 `node cli.ts satchel deploy` from vps-deploy.
+
+## [2026-12-23] todo | Briefs 38 to 42 from the owner's answers
+
+A web address in a message is a link (38). A long chat opens at its newest messages: first the server gives them (39),
+then the page asks for them (40). A command removes a friend's account (41). The Ward button says that it works (42).
+40 waits until 39 is live.
