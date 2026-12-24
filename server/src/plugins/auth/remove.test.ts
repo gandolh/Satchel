@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
+import { request as httpRequest } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setImmediate as nextTurn } from "node:timers/promises";
 import { routes } from "@satchel/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UserDisabledError } from "../../../vendor/ward/ward-auth.js";
@@ -22,6 +25,7 @@ let owner: string;
 let phone: string;
 let laptop: string;
 let chat: string;
+let notified: string[];
 
 function get(url: string, cookie: string) {
   return t.app.inject({ method: "GET", url, headers: { cookie } });
@@ -52,11 +56,21 @@ function everyRow(): Record<string, unknown[]> {
 
 const userCount = () => everyRow()["auth_users"]?.length;
 
+const subscriptionOf = (device: string) => ({
+  endpoint: `https://fcm.googleapis.com/fcm/send/${device}`,
+  expirationTime: null,
+  keys: { p256dh: `B${"B".repeat(86)}`, auth: "C".repeat(22) },
+});
+
 beforeEach(async () => {
+  notified = [];
   t = await startTestApp({
     push: {
       vapid: { publicKey: `B${"A".repeat(86)}`, privateKey: "unused", subject: "mailto:johndoe@example.com" },
-      send: () => Promise.resolve(),
+      send: (target) => {
+        notified.push(target.endpoint);
+        return Promise.resolve();
+      },
     },
   });
   owner = await t.signIn(OWNER);
@@ -70,11 +84,7 @@ beforeEach(async () => {
   await write(phone, "See you on Saturday");
   await write(owner, "Bring the map");
 
-  const subscribed = await post("/api/push/subscriptions", phone, {
-    endpoint: "https://fcm.googleapis.com/fcm/send/phone",
-    expirationTime: null,
-    keys: { p256dh: `B${"B".repeat(86)}`, auth: "C".repeat(22) },
-  });
+  const subscribed = await post("/api/push/subscriptions", phone, subscriptionOf("phone"));
   expect(subscribed.statusCode).toBe(201);
 });
 
@@ -189,6 +199,102 @@ describe("a request of theirs that waits for Ward during the removal", () => {
     expect(everyRow()).toEqual(rowsAfterRemoval);
     expect(await people()).toEqual(["dan"]);
     expect((await get("/api/me", laptop)).json()).toEqual(waited.json());
+  });
+});
+
+describe("a request whose body arrives after the guard let its headers in", () => {
+  /** Sends the headers, runs `meanwhile` once the guard has let them in and waits for the body, then sends the body. */
+  async function postSlowly(url: string, payload: object, meanwhile: () => Promise<void>) {
+    await t.app.listen({ port: 0, host: "127.0.0.1" });
+    const { port } = t.app.server.address() as AddressInfo;
+    const { upsertAccountIfEnabled } = t.store;
+    const letIn = new Promise<void>((resolve) => {
+      vi.spyOn(t.store, "upsertAccountIfEnabled").mockImplementationOnce((readUser) => {
+        const user = upsertAccountIfEnabled(readUser);
+        resolve();
+        return user;
+      });
+    });
+    const body = JSON.stringify(payload);
+    const request = httpRequest({
+      host: "127.0.0.1",
+      port,
+      path: url,
+      method: "POST",
+      headers: {
+        cookie: phone,
+        origin: t.origin,
+        "content-type": "application/json",
+        "content-length": Buffer.byteLength(body),
+      },
+    });
+    const answer = new Promise<{ statusCode: number | undefined; json: unknown }>((resolve, reject) => {
+      request.on("error", reject);
+      request.on("response", (res) => {
+        let text = "";
+        res.setEncoding("utf8");
+        res.on("data", (chunk: string) => (text += chunk));
+        res.on("end", () => resolve({ statusCode: res.statusCode, json: JSON.parse(text) }));
+      });
+    });
+    request.flushHeaders();
+    await letIn;
+    await nextTurn();
+    await meanwhile();
+    request.end(body);
+    return await answer;
+  }
+
+  const message = () => ({ clientId: randomUUID(), text: "The train is late" });
+  const texts = () => t.store.listMessages(chat).map((m) => m.text);
+
+  beforeEach(async () => {
+    expect((await post("/api/push/subscriptions", owner, subscriptionOf("desk"))).statusCode).toBe(201);
+  });
+
+  it("stores the message of a person who is still signed in, and tells the other member", async () => {
+    const res = await postSlowly(`/api/conversations/${chat}/messages`, message(), () => Promise.resolve());
+
+    expect(res.statusCode).toBe(201);
+    expect(texts()).toEqual(["See you on Saturday", "Bring the map", "The train is late"]);
+    await t.app.close();
+    expect(notified).toEqual([subscriptionOf("desk").endpoint]);
+  });
+
+  it("stores the message of a person whose account was only locked out", async () => {
+    const res = await postSlowly(`/api/conversations/${chat}/messages`, message(), async () => {
+      t.store.lockOutAccount(FRIEND.subject);
+    });
+
+    expect(res.statusCode).toBe(201);
+    expect(texts()).toContain("The train is late");
+  });
+
+  it.each([
+    { what: "a message", url: () => `/api/conversations/${chat}/messages`, payload: message },
+    { what: "a push subscription", url: () => "/api/push/subscriptions", payload: () => subscriptionOf("tablet") },
+  ])("refuses $what of a person who was removed by then, and writes nothing", async ({ url, payload }) => {
+    let rowsAfterRemoval: unknown;
+
+    const res = await postSlowly(url(), payload(), async () => {
+      expect(await removeAccount(t.db, "ana")).toEqual(REMOVED);
+      rowsAfterRemoval = everyRow();
+    });
+
+    expect(res).toEqual({ statusCode: 401, json: { error: "unauthorized" } });
+    expect(everyRow()).toEqual(rowsAfterRemoval);
+    await t.app.close();
+    expect(notified).toEqual([]);
+  });
+
+  it("refuses the message of a person who is gone by then", async () => {
+    const res = await postSlowly(`/api/conversations/${chat}/messages`, message(), async () => {
+      t.db.pragma("foreign_keys = OFF");
+      t.db.prepare("DELETE FROM auth_users WHERE id = ?").run(FRIEND.subject);
+    });
+
+    expect(res).toEqual({ statusCode: 401, json: { error: "unauthorized" } });
+    expect(texts()).toEqual(["See you on Saturday", "Bring the map"]);
   });
 });
 

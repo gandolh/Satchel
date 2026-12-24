@@ -79,4 +79,12 @@ export function registerAccountGuard(app: FastifyInstance, { store, accounts, pu
     const inboxId = owner ? store.ensureInbox(id) : null;
     request.account = { subject: id, username, roles: [role], inboxId };
   });
+
+  // A body can take its time to arrive, so a request that changes something has its user read again once it is here.
+  // `account` is undefined, not null, on the library's own routes.
+  app.addHook("preHandler", async (request, reply) => {
+    if (!request.account || SAFE_METHODS.has(request.method)) return;
+    const user = accounts.store.findUserById(request.account.subject);
+    if (user === undefined || user.disabledAt !== null) return reply.code(401).send({ error: "unauthorized" });
+  });
 }

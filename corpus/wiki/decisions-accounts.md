@@ -1,5 +1,5 @@
 ---
-summary: Decisions about accounts made after the 2026-10-13 sign-in decision in decisions.md; why a username can change (2026-11-19) and what shows after a rename, how a command on the server switches a friend's account off (2026-12-23), why the guard reads the user again before it makes an account active (2026-12-24), and why it does both in one transaction (2026-12-25).
+summary: Decisions about accounts made after the 2026-10-13 sign-in decision in decisions.md; why a username can change (2026-11-19) and what shows after a rename, how a command on the server switches a friend's account off (2026-12-23), why the guard reads the user again before it makes an account active (2026-12-24), why it does both in one transaction (2026-12-25), and which requests have a second step once their body is in (2026-12-25).
 updated: 2026-12-25
 ---
 
@@ -16,3 +16,6 @@ _2026-12-24._ A request of a Ward session can wait for Ward's answer after its s
 
 ## The guard reads the user and writes their account in one transaction
 _2026-12-25._ `store.upsertAccountIfEnabled` ([server/src/db/store.ts](../../server/src/db/store.ts)) takes the database's write lock, reads the user and writes the row in `accounts`, so the row always follows from the user as they are in the database at that moment. Every request the guard lets in writes `last_seen_at`, so this takes no lock that a request didn't need already. The store gets the read as a function and knows nothing of the library's tables; the guard hands it the read of the library's own SQLite store, which answers at once, because a transaction can't wait for a promise (`LocalAccounts` in [server/src/plugins/auth/guard.ts](../../server/src/plugins/auth/guard.ts)). Rejected: one SQL statement that reads `auth_users` itself, because it ties the store to the library's schema.
+
+## A request that changes something has its user read twice
+_2026-12-25._ The guard has two steps ([server/src/plugins/auth/guard.ts](../../server/src/plugins/auth/guard.ts)). The first runs on the headers and writes the account. The second, a `preHandler` hook, runs when the body is in, for every method but `GET`, `HEAD` and `OPTIONS`: it reads the user by key once more, and answers a person who is switched off or gone with the 401 of an ended session before the route's handler starts. A request that only reads has no body to wait for and gets no second step. The second step doesn't look at `active`, because a person whose account was only locked out may still write. Rejected: the read inside every route's own transaction, because each new route would have to remember it; and reading the session again there, because whether a session is still good is `ward-auth`'s check.

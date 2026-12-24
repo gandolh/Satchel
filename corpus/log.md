@@ -826,3 +826,9 @@ from `blocked/` to `todo/`.
 `store.upsertAccountIfEnabled` holds the account guard's read of the user and its write of the account. People see no
 difference, and no stored data changes.
 [Why](wiki/decisions-accounts.md#the-guard-reads-the-user-and-writes-their-account-in-one-transaction).
+
+## [2026-12-25] done | The account guard has a second step for requests with a body
+
+The guard reads the user once more when the body of a request that changes something is in. People see no difference,
+and no stored data changes.
+[Why](wiki/decisions-accounts.md#a-request-that-changes-something-has-its-user-read-twice).
