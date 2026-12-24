@@ -9,7 +9,8 @@
     "build": "tsc -b",
     "dev": "tsx watch src/server.ts",
     "start": "node dist/server.js",
-    "seed": "tsx src/seed.ts"
+    "seed": "tsx src/seed.ts",
+    "remove-account": "tsx src/remove-account.ts"
   },
   "dependencies": {
     "@fastify/swagger": "9.9.3",

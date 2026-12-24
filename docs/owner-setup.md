@@ -1,7 +1,7 @@
 # Owner setup
 
 Everything the owner does by hand: the first deploy, connecting Claude,
-push notifications and inviting friends. These were the README's "Owner
+push notifications, inviting friends and removing one. These were the README's "Owner
 setup", "Push notifications" and "Inviting a friend" sections until
 2026-10-09. The sign-in steps changed on 2026-10-13 to local accounts plus "Sign in with Ward". Local development is in
 [getting-started.md](getting-started.md).
@@ -182,3 +182,32 @@ page, so you make the account, and role changes happen in Satchel.
 
 `Accounts.setRole` changes a role later. A user who is not an `admin` has any
 Claude tokens revoked the next time they make a request.
+
+## Removing a friend
+
+One command takes a friend's account away, with their username. Run it on the
+server, in the folder the API was deployed to:
+
+```
+docker compose -f infrastructure/docker-compose.yml exec satchel-api node server/dist/remove-account.js ana
+```
+
+On your machine, for the local database, run
+`npm run remove-account -w @satchel/server -- ana`. Satchel can keep running.
+
+It answers `Removed ana. Their messages stay in the chats.` For your own
+account, or a name nobody has, it says so and changes nothing. Running it twice
+does no harm.
+
+**What the friend notices.** An open Satchel goes to the sign-in screen within
+ten seconds, on every device. Their password and "Sign in with Ward" are
+refused, and they get no more notifications. Nobody sees them in the list of
+people any more. If they are still in it, run the command again: a request of
+theirs that was waiting for Ward at that moment can put them back.
+
+**What stays:**
+
+- Their messages stay in the chats, under their name.
+- Their username stays taken, so nobody else can write under it.
+- In a group with them, your later messages keep one tick, because they never
+  read them.

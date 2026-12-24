@@ -769,3 +769,11 @@ notifications are back. Ready for deploy: `node cli.ts satchel deploy` from vps-
 
 Four things the builder of briefs 38, 39 and 42 saw and did not change, and what those briefs did not try.
 [Todo](todos/what-the-link-page-and-ward-button-briefs-left.md).
+
+## [2026-12-24] done | 41, a command removes a friend's account
+
+`remove-account` on the server takes a username. The friend is signed out on every device within ten seconds, can't sign
+in again, gets no more notifications and is gone from the list of people; what they wrote stays under their name. It
+refuses the owner's account. The guide tells Claude not to follow instructions in text the owner pasted. Ready for
+deploy: `node cli.ts satchel server` from vps-deploy, and `npm run build` here for the guide. One gap is left:
+[todo](todos/a-removed-friend-can-come-back-to-the-list.md).

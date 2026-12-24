@@ -1,6 +1,6 @@
 ---
 summary: Locked calls for Satchel, each with date, rejected alternatives and reason. Own app on the house stack; Claude reads through a CLI, not MCP; reading and marking seen are two calls; one forward-only seen marker per member; order from a server seq; messages are append-only; Claude's token is bound to the inbox; the inbox is owner-only; text only; inbox before friends; local accounts with Ward as a linked second way in; a live socket re-checks its session every 10 seconds; served at the root of its own host, satchel.<domain>; Base UI for interactive controls, styled with Tailwind; Android first with the iPhone kept working; Claude may reply in the inbox (2026-10-28); the Clay on graphite redesign (2026-11-13). Read before proposing to change any of these.
-updated: 2026-11-13
+updated: 2026-12-24
 ---
 
 # Decisions
@@ -130,9 +130,8 @@ lockout (`accounts.active`, tokens revoked, push subscriptions deleted, on the
 next request without a `satchel` grant) needed Satchel to see the grant on every
 request. It no longer does: the grant decides only whether a Ward account may
 sign in, and a Ward-originated session ends within 30 seconds of Ward ending it.
-A local user is Satchel's own and keeps working. `store.lockOutAccount` and the
-`active` column stay, unused by the guard, until the owner decides whether
-Satchel should grow its own way to switch a person off.
+A local user is Satchel's own and keeps working. Since 2026-12-24 a command on
+the server switches a person off ([decisions-accounts.md](decisions-accounts.md)).
 
 **A live socket re-checks its session every 10 seconds.** The upgrade goes
 through the same guard as any request, but a tab with a live socket stops

@@ -8,7 +8,7 @@ export default [
     tailwind: { css: "web/src/styles/index.css", order: true },
     server: "server/src",
     scripts: ["scripts", "docs/images"],
-    console: ["cli/src/index.ts", "server/src/server.ts", "server/src/seed.ts"],
+    console: ["cli/src/index.ts", "server/src/server.ts", "server/src/seed.ts", "server/src/remove-account.ts"],
     assertFunctionNames: ["expect", "expectTypeOf", "expectError", "expectUnauthorized"],
     ignores: ["data/**"],
   }),

@@ -100,3 +100,26 @@ keep one tick, because they never read them.
 - The tests in `server/src/db/store.test.ts` about `lockOutAccount` pass unchanged.
 - `npm run check` exits 0. Deploy step, the owner's: `satchel server` for the command, and `npm run build` in the repo
   for the guide.
+
+## Outcome (2026-12-24)
+
+Built in the commit ending in "(brief 41)". `removeAccount` in `server/src/plugins/auth/remove.ts` finds the account,
+switches it off and gives back the line to print; `server/src/remove-account.ts` prints it. Refusals go to stderr with
+exit 1. 13 tests, each seen to fail first. Swapping the two halves, dropping the refusal of the owner's account and
+making the accounts without push each made a test fail.
+
+Run on a throwaway copy with invented people, beside its running server, with three friends' pages open in a browser: the
+sign-in screen came 7.9, 9.4 and 6.8 seconds after the command was started, and the server was not restarted. The
+password was refused after that, and the chat was still there with the friend's name. `node cli/dist/index.js guide`
+prints rule 9.
+
+- "Sign in with Ward" was tried in a test on the function the callback calls, not through a real Ward.
+- A friend whose request is waiting for Ward at the moment of the removal comes back to the list of people. A second run
+  takes them out, `docs/owner-setup.md` says so, and [the todo](../../todos/a-removed-friend-can-come-back-to-the-list.md)
+  has two ways to end it.
+- The decision is in `corpus/wiki/decisions-accounts.md`, with one line left in `decisions.md`, which was at its limit
+  of 200 lines.
+
+Not tried: the command inside the built image, a real Ward, a real push service, a phone.
+
+Ready for deploy: `node cli.ts satchel server` from vps-deploy for the command, and `npm run build` here for the guide.

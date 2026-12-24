@@ -1,0 +1,189 @@
+import { randomUUID } from "node:crypto";
+import { routes } from "@satchel/shared";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { UserDisabledError } from "../../../vendor/ward/ward-auth.js";
+import { TEST_PASSWORD, startTestApp, type TestApp } from "../../testing/testApp.js";
+import { removeAccount } from "./remove.js";
+
+const OWNER = { subject: "subject-erin", username: "erin", role: "admin" };
+const FRIEND = { subject: "subject-ana", username: "ana", role: "member" };
+const OTHER = { subject: "subject-dan", username: "dan", role: "member" };
+const FRIEND_AT_WARD = "ward-subject-ana";
+const REMOVED = { removed: true, line: "Removed ana. Their messages stay in the chats." };
+
+const FRIEND_IS_LEAVING = "BEFORE UPDATE OF active ON accounts WHEN NEW.active = 0 AND OLD.subject = 'subject-ana'";
+
+let t: TestApp;
+let owner: string;
+let phone: string;
+let laptop: string;
+let chat: string;
+
+function get(url: string, cookie: string) {
+  return t.app.inject({ method: "GET", url, headers: { cookie } });
+}
+
+function post(url: string, cookie: string, payload: object) {
+  return t.app.inject({ method: "POST", url, headers: { cookie, origin: t.origin }, payload });
+}
+
+async function write(cookie: string, text: string): Promise<void> {
+  const res = await post(`/api/conversations/${chat}/messages`, cookie, { clientId: randomUUID(), text });
+  expect(res.statusCode).toBe(201);
+}
+
+function logIn(username: string) {
+  return post("/auth/login", "", { username, password: TEST_PASSWORD });
+}
+
+async function people(): Promise<string[]> {
+  return routes.listPeople.response.parse((await get("/api/people", owner)).json()).people.map((p) => p.displayName);
+}
+
+/** The whole database, row by row. */
+function everyRow(): Record<string, unknown[]> {
+  const tables = t.db.prepare<[], { name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'").all();
+  return Object.fromEntries(tables.map(({ name }) => [name, t.db.prepare(`SELECT * FROM "${name}"`).all()]));
+}
+
+const userCount = () => everyRow()["auth_users"]?.length;
+
+beforeEach(async () => {
+  t = await startTestApp({
+    push: {
+      vapid: { publicKey: `B${"A".repeat(86)}`, privateKey: "unused", subject: "mailto:johndoe@example.com" },
+      send: () => Promise.resolve(),
+    },
+  });
+  owner = await t.signIn(OWNER);
+  await get("/api/me", await t.signIn(OTHER));
+  phone = await t.signIn(FRIEND);
+  ({ cookie: laptop } = await t.signInWithWard({ ...FRIEND, wardSubject: FRIEND_AT_WARD }));
+
+  await get("/api/me", owner);
+  const direct = await post("/api/conversations", phone, { kind: "direct", with: OWNER.subject });
+  chat = routes.createConversation.response.parse(direct.json()).conversation.id;
+  await write(phone, "See you on Saturday");
+  await write(owner, "Bring the map");
+
+  const subscribed = await post("/api/push/subscriptions", phone, {
+    endpoint: "https://fcm.googleapis.com/fcm/send/phone",
+    expirationTime: null,
+    keys: { p256dh: `B${"B".repeat(86)}`, auth: "C".repeat(22) },
+  });
+  expect(subscribed.statusCode).toBe(201);
+});
+
+afterEach(async () => {
+  await t.close();
+});
+
+describe("removing a friend", () => {
+  it("signs them out on every device and refuses their password and their Ward account", async () => {
+    const usersBefore = userCount();
+    expect((await get("/api/me", phone)).statusCode).toBe(200);
+    expect((await get("/api/me", laptop)).statusCode).toBe(200);
+
+    expect(await removeAccount(t.db, "ana")).toEqual(REMOVED);
+
+    expect((await get("/api/me", phone)).statusCode).toBe(401);
+    expect((await get("/api/me", laptop)).statusCode).toBe(401);
+    const login = await logIn("ana");
+    expect(login.statusCode).toBe(401);
+    expect(login.json()).toEqual({ error: "invalid_credentials" });
+    const atWard = {
+      subject: FRIEND_AT_WARD,
+      username: "ana",
+      role: "member",
+      wardSid: "family_new",
+      idToken: "unused",
+    };
+    await expect(t.identities.userForSignIn(atWard)).rejects.toThrow(UserDisabledError);
+    expect(userCount()).toBe(usersBefore);
+  });
+
+  it("takes them out of the list of people and forgets their notifications", async () => {
+    expect(await people()).toEqual(["ana", "dan"]);
+    expect(t.store.listPushSubscriptions(FRIEND.subject)).toHaveLength(1);
+
+    expect(await removeAccount(t.db, "ana")).toEqual(REMOVED);
+
+    expect(await people()).toEqual(["dan"]);
+    expect(t.store.listPushSubscriptions(FRIEND.subject)).toEqual([]);
+  });
+
+  it("keeps the chat, with what they wrote under their name", async () => {
+    expect(await removeAccount(t.db, "ana")).toEqual(REMOVED);
+
+    const list = routes.listConversations.response.parse((await get("/api/conversations", owner)).json());
+    const names = list.conversations.find((c) => c.id === chat)?.members.map((m) => [m.id, m.displayName]);
+    expect(names).toContainEqual([FRIEND.subject, "ana"]);
+    const page = routes.listMessages.response.parse((await get(`/api/conversations/${chat}/messages`, owner)).json());
+    expect(page.messages.map((m) => [m.sender, m.text])).toEqual([
+      [FRIEND.subject, "See you on Saturday"],
+      [OWNER.subject, "Bring the map"],
+    ]);
+  });
+
+  it("takes the name in any case, and says it as the account has it", async () => {
+    expect(await removeAccount(t.db, " ANA ")).toEqual(REMOVED);
+    expect((await get("/api/me", phone)).statusCode).toBe(401);
+  });
+
+  it("says the same a second time, and changes nothing", async () => {
+    await removeAccount(t.db, "ana");
+    const before = everyRow();
+
+    expect(await removeAccount(t.db, "ana")).toEqual(REMOVED);
+
+    expect(everyRow()).toEqual(before);
+  });
+
+  it("ends the sessions before the person leaves the list: a request in between would put them back", async () => {
+    t.db.exec(
+      `CREATE TRIGGER still_signed_in ${FRIEND_IS_LEAVING}
+         AND EXISTS (SELECT 1 FROM auth_sessions WHERE user_id = OLD.subject)
+       BEGIN SELECT RAISE(ABORT, 'still signed in'); END`,
+    );
+
+    expect(await removeAccount(t.db, "ana")).toEqual(REMOVED);
+
+    expect(await people()).toEqual(["dan"]);
+  });
+
+  it("when it stops halfway, the devices are signed out without notifications, and a second run ends it", async () => {
+    t.db.exec(`CREATE TRIGGER stops ${FRIEND_IS_LEAVING} BEGIN SELECT RAISE(ABORT, 'database trouble'); END`);
+
+    await expect(removeAccount(t.db, "ana")).rejects.toThrow("database trouble");
+
+    expect((await get("/api/me", phone)).statusCode).toBe(401);
+    expect(t.store.listPushSubscriptions(FRIEND.subject)).toEqual([]);
+
+    t.db.exec("DROP TRIGGER stops");
+    expect(await removeAccount(t.db, "ana")).toEqual(REMOVED);
+    expect(await people()).toEqual(["dan"]);
+  });
+});
+
+describe("a name it does not remove", () => {
+  it.each([
+    { what: "the owner", name: "erin", line: `"erin" is the owner's account. This command only removes friends.` },
+    {
+      what: "the owner, typed in another case",
+      name: "Erin",
+      line: `"erin" is the owner's account. This command only removes friends.`,
+    },
+    { what: "nobody", name: "boris", line: `No account is called "boris".` },
+    { what: "Claude", name: "claude", line: `No account is called "claude".` },
+    { what: "no name", name: "", line: "Give the username of the account to remove." },
+    { what: "a blank name", name: "  ", line: "Give the username of the account to remove." },
+  ])("$what: says so and changes nothing", async ({ name, line }) => {
+    const before = everyRow();
+
+    expect(await removeAccount(t.db, name)).toEqual({ removed: false, line });
+
+    expect(everyRow()).toEqual(before);
+    expect((await get("/api/me", owner)).statusCode).toBe(200);
+    expect((await get("/api/me", phone)).statusCode).toBe(200);
+  });
+});
