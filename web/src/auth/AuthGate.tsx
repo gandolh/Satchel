@@ -6,7 +6,7 @@ import { Button } from "../components/ui/Button";
 import { Gate, GateMessage } from "../layout/Gate";
 import { errorLine } from "../layout/looks";
 import { live } from "../live";
-import { hasPush, push, rebindPushSubscription, restorePush } from "../push/account";
+import { hasPush, push, rebindPushSubscription, restorePush, onPush, sayPush } from "../push/account";
 import { LoginPage, type LoginPageProps } from "./LoginPage";
 import { checkSession, clearDevice, clearIfSessionEnded, hasEnded, MeContext, type GateState } from "./session";
 
@@ -140,6 +140,16 @@ export function GateScreen({ state, onRetry }: GateScreenProps) {
 export function SignOutButton() {
   const { logout, pending, error, reset } = useLogout();
   const [pushLost, setPushLost] = useState(false);
+  /** The request is only the middle of it: a press while the notifications go or come back would lose them. */
+  const [busy, setBusy] = useState(false);
+
+  useEffect(
+    () =>
+      onPush((signal) => {
+        if (signal === "on") setPushLost(false);
+      }),
+    [],
+  );
 
   /** The notifications go first, because the server's delete needs the session. When the sign-out fails they come back. */
   async function signOut(): Promise<void> {
@@ -150,17 +160,21 @@ export function SignOutButton() {
       return;
     }
     const ended = await clearIfSessionEnded();
-    if (hadPush && !ended) setPushLost(!(await restorePush()));
+    if (hadPush && !ended) {
+      setPushLost(!(await restorePush()));
+      sayPush("touched");
+    }
   }
 
   return (
     <div className="grid justify-items-start gap-2">
       <Button
         variant="danger"
-        disabled={pending}
+        disabled={pending || busy}
         onClick={() => {
           reset();
-          void signOut();
+          setBusy(true);
+          void signOut().finally(() => setBusy(false));
         }}
       >
         {pending ? "Signing out…" : "Sign out"}

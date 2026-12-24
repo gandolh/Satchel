@@ -3,6 +3,8 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { base64UrlToBytes } from "../../vendor/push/push.js";
+import { configureAuth } from "../../vendor/ward/ward-auth-react.js";
+import { SignOutButton } from "../auth/AuthGate";
 import { deniedHelp, Notifications } from "./Notifications";
 
 const PUBLIC_KEY = `B${"A".repeat(86)}`;
@@ -187,5 +189,113 @@ describe("the notifications switch", () => {
     render(createElement(Notifications));
     await screen.findByText("Notifications aren't set up on this Satchel server yet.");
     expect(screen.queryByRole("switch")).toBeNull();
+  });
+});
+
+describe("the switch and the Sign out button on one page", () => {
+  const LOST = "Notifications are off on this device now.";
+  const FAILED = "Couldn’t sign out. Check your connection and try again.";
+  /** The requests the server never answers, by the end of their path. */
+  let unanswered: string[];
+  /** Holds back the next answer to a save until `release`. */
+  let holding: boolean;
+  let release: (() => void) | null;
+
+  beforeEach(() => {
+    configureAuth({ basePath: "/auth" });
+    alreadyOn();
+    unanswered = ["/logout"];
+    holding = false;
+    release = null;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      if (unanswered.some((end) => url.endsWith(end))) throw new TypeError("Failed to fetch");
+      if (url.endsWith("/auth/session") || url.endsWith("/me")) throw new TypeError("Failed to fetch");
+      if (holding && init.method === "POST") {
+        holding = false;
+        await new Promise<void>((resolve) => (release = resolve));
+      }
+      return serve(url, init);
+    });
+  });
+
+  const nothingGetsThrough = () => (unanswered = ["/logout", "/key", "/subscriptions"]);
+  const signOutButton = () => screen.getByRole<HTMLButtonElement>("button", { name: "Sign out" });
+  const signOut = () => act(async () => void fireEvent.click(signOutButton()));
+
+  async function openBoth() {
+    render(createElement("div", null, createElement(Notifications), createElement(SignOutButton)));
+    await screen.findByRole("switch");
+    await vi.waitFor(() => expect([...known]).toEqual([ENDPOINT]));
+  }
+
+  it("reads off beside the line when the notifications can't be brought back, until it is turned on", async () => {
+    await openBoth();
+    expect(isOn()).toBe(true);
+    nothingGetsThrough();
+    await signOut();
+    await screen.findByText(LOST);
+    await vi.waitFor(() => expect(isOn()).toBe(false));
+    screen.getByText(FAILED);
+
+    unanswered = [];
+    await tap();
+    await vi.waitFor(() => expect(isOn()).toBe(true));
+    expect(screen.queryByText(LOST)).toBeNull();
+  });
+
+  it("stays on with no line when they are brought back", async () => {
+    await openBoth();
+    await signOut();
+    await screen.findByText(FAILED);
+    await vi.waitFor(() => expect(signOutButton().disabled).toBe(false));
+    expect(isOn()).toBe(true);
+    expect(screen.queryByText(LOST)).toBeNull();
+    expect(subscribed).toBe(true);
+  });
+
+  it("takes the line away when a later look finds them on", async () => {
+    await openBoth();
+    nothingGetsThrough();
+    await signOut();
+    await screen.findByText(LOST);
+
+    unanswered = [];
+    subscribed = true;
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+    await vi.waitFor(() => expect(screen.queryByText(LOST)).toBeNull());
+    expect(isOn()).toBe(true);
+  });
+
+  it("doesn't count the answer of a look from before the sign-out", async () => {
+    await openBoth();
+    holding = true;
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+    await vi.waitFor(() => expect(release).not.toBeNull());
+    nothingGetsThrough();
+    await signOut();
+    await screen.findByText(LOST);
+    await vi.waitFor(() => expect(isOn()).toBe(false));
+
+    await act(async () => {
+      release?.();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(isOn()).toBe(false);
+    screen.getByText(LOST);
+  });
+
+  it("keeps Sign out shut until the notifications are back, so a second press can't lose them", async () => {
+    await openBoth();
+    holding = true;
+    await signOut();
+    await vi.waitFor(() => expect(release).not.toBeNull());
+    expect(signOutButton().disabled).toBe(true);
+    await signOut();
+
+    await act(async () => void release?.());
+    await vi.waitFor(() => expect(signOutButton().disabled).toBe(false));
+    expect(subscribed).toBe(true);
+    expect([...known]).toEqual([ENDPOINT]);
+    expect(isOn()).toBe(true);
   });
 });

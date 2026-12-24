@@ -11,6 +11,7 @@ export interface LoginViewProps {
   reason?: string;
   pending?: boolean;
   error?: AuthError | null;
+  wardPending?: boolean;
   wardError?: AuthError | null;
   onLogin?: (username: string, password: string) => Promise<boolean>;
   onWard?: () => void;
@@ -22,6 +23,7 @@ export function LoginView({
   reason,
   pending = false,
   error = null,
+  wardPending = false,
   wardError = null,
   onLogin,
   onWard,
@@ -35,7 +37,7 @@ export function LoginView({
   const notice = sessionReasonMessage(reason);
 
   return (
-    <Gate title="Sign in to Satchel" busy={pending} className="w-full max-w-[340px]">
+    <Gate title="Sign in to Satchel" busy={pending || wardPending} className="w-full max-w-[340px]">
       {notice !== null && <GateMessage role="status">{notice}</GateMessage>}
       <form className="grid w-full gap-3 text-left" onSubmit={submit}>
         <div className={field}>
@@ -98,8 +100,8 @@ export function LoginView({
           <p className="text-compact text-muted" aria-hidden="true">
             or
           </p>
-          <Button variant="quiet" className="w-full" onClick={onWard}>
-            Sign in with Ward
+          <Button variant="quiet" className="w-full" disabled={wardPending} onClick={onWard}>
+            {wardPending ? "Opening Ward…" : "Sign in with Ward"}
           </Button>
           {wardError !== null && (
             <p className={errorLine} role="alert">
@@ -133,6 +135,7 @@ export function LoginPage({ wardEnabled, reason }: LoginPageProps) {
       {...(reason !== undefined ? { reason } : {})}
       pending={pending}
       error={error}
+      wardPending={ward.pending}
       wardError={ward.error}
       onLogin={login}
       onWard={() => void ward.signIn({ returnTo: returnToFor(window.location) })}

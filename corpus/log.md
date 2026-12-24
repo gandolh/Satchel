@@ -758,3 +758,9 @@ a message that is not stored stay text. Ready for deploy: `node cli.ts satchel d
 The messages route gives the newest messages when `after` is not sent, and the ones before a number with `before`; both
 say whether there are older ones. The page open today always sends `after` and sees no change. Ready for deploy:
 `node cli.ts satchel server` from vps-deploy, before brief 40's page.
+
+## [2026-12-24] done | 42, the Ward button says that it works, and the switch says what is true
+
+"Sign in with Ward" reads "Opening Ward…" and is disabled while it works. After a failed sign-out the Notifications
+switch looks again, the line under "Sign out" goes when the switch reads on, and the button stays disabled until the
+notifications are back. Ready for deploy: `node cli.ts satchel deploy` from vps-deploy.

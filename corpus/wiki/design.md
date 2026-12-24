@@ -1,6 +1,6 @@
 ---
 summary: How the web app looks and behaves. A conventional messenger (chat list, thread, composer, settings) with no metaphor; the Clay on graphite colour and type tokens for light and dark; the tick, "Seen" and failed-send states; the motion and its reduced-motion paths; phone-first layout and the PWA install. Read before any UI brief.
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Design
@@ -189,7 +189,7 @@ for the same account, and so does one the server refuses while Ward doesn't answ
 "Can't reach Satchel" tries again by itself: when the browser is back online, when the page is shown again, and every
 ten seconds while it is visible. The screen stays as it is while it tries. The sign-in page does the same while the
 server can't ask Ward, and keeps what is typed there. A sign-out that fails says so under its button and turns the
-device's notifications on again, or says that they are off now.
+device's notifications on again, or says that they are off now; the switch looks again, and "Sign out" waits for that.
 
 An unsent message is kept the same way (`web/src/thread/unsent.ts`), and deleted with the drafts. When a chat is
 opened, one from an earlier visit shows only once the last page is in or can't be had, since the server may have it.

@@ -66,3 +66,17 @@ export async function restorePush(): Promise<boolean> {
     return false;
   }
 }
+
+/** "touched": a sign-out changed this device's notifications. "on": the switch shows them on. */
+export type PushSignal = "touched" | "on";
+
+const listeners = new Set<(signal: PushSignal) => void>();
+
+export function sayPush(signal: PushSignal): void {
+  for (const listener of listeners) listener(signal);
+}
+
+export function onPush(listener: (signal: PushSignal) => void): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}

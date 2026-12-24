@@ -65,3 +65,20 @@ All settled. None is open.
 - In a browser at 390 px with the server held back by the test: a picture of the sign-in page with "Opening Ward…", in
   light and dark.
 - `npm run check` exits 0, and `npm run test:e2e -w @satchel/web` passes. Deploy step: `satchel deploy`, the owner's.
+
+## Outcome (2026-12-24)
+
+Built in the commit ending in "(brief 42)". The two parts talk through `sayPush` and `onPush` in
+`web/src/push/account.ts`. Tests with both parts on one page are in `Notifications.page.test.tsx`, the button's test in
+`LoginPage.test.tsx`; the older tests pass unchanged. Each new rule was broken once and a test failed. Seen at 390 px in
+light and dark: "Opening Ward…" on a disabled button.
+
+Two things beyond the decisions:
+
+- A look at the switch asks the server for the key first, so with a server that doesn't answer it failed and the switch
+  went on showing "on". A look that fails now asks the browser too, and reads off where the device has no subscription.
+- "Sign out" was live again while the notifications were being turned off and back on, because it was disabled only for
+  the request itself. A second press then could leave the device without notifications and without the line. The button
+  stays disabled until the whole sign-out is over.
+
+Ready for deploy: `node cli.ts satchel deploy` from vps-deploy.

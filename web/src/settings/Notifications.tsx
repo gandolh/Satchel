@@ -9,7 +9,7 @@ import {
 } from "../../vendor/push/push.js";
 import { Switch } from "../components/ui/Switch";
 import { ApiError, SignedOut } from "../api";
-import { push } from "../push/account";
+import { hasPush, onPush, push, sayPush } from "../push/account";
 import { Button } from "../components/ui/Button";
 import { Card } from "../layout/Card";
 
@@ -155,8 +155,13 @@ export function Notifications() {
           if (live && uses.current === before) setView(next);
         },
         (e: unknown) => {
-          if (live && !(e instanceof SignedOut))
-            setView((current) => (current.kind === "ready" ? current : { kind: "check-failed" }));
+          if (!live || e instanceof SignedOut) return;
+          setView((current) => (current.kind === "ready" ? current : { kind: "check-failed" }));
+          // With no server to ask, the browser still knows that this device has no subscription.
+          void hasPush().then((has) => {
+            if (!has && live && uses.current === before)
+              setView((current) => (current.kind === "ready" ? { ...current, on: false } : current));
+          });
         },
       );
     };
@@ -165,11 +170,21 @@ export function Notifications() {
       if (document.visibilityState === "visible") check();
     };
     document.addEventListener("visibilitychange", onVisible);
+    const stopListening = onPush((signal) => {
+      if (signal !== "touched") return;
+      uses.current += 1;
+      check();
+    });
     return () => {
       live = false;
+      stopListening();
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [attempt]);
+
+  useEffect(() => {
+    if (view.kind === "ready" && view.on) sayPush("on");
+  }, [view]);
 
   if (view.kind !== "ready") {
     return (
