@@ -10,6 +10,7 @@ import {
 import type { Db } from "../../db/open.js";
 import type { Store } from "../../db/store.js";
 import type { Clock } from "../../lib/clock.js";
+import type { LocalAccounts } from "../../plugins/auth/guard.js";
 import type { PushLog, SessionCheck } from "./notifier.js";
 
 export interface SessionCheckDeps {
@@ -60,7 +61,7 @@ export function createSessionCheck({ accounts, ward, clock, log }: SessionCheckD
  * the end stored with its subscription. What ends a session takes its subscription with it, except when the session ran
  * out, or when Ward ended it: that device still gets a last push.
  */
-export function createAccountsWithPush(db: Db, store: Store): Accounts {
+export function createAccountsWithPush(db: Db, store: Store): LocalAccounts {
   const auth = createSqliteStore(db);
   const authStore: SqliteAuthStore = {
     ...auth,
@@ -84,6 +85,7 @@ export function createAccountsWithPush(db: Db, store: Store): Accounts {
   const accounts = createAccounts({ store: authStore });
   return {
     ...accounts,
+    store: authStore,
     /** With the token in hand it is the person who signs out, so there is no last push either. */
     async endSession(token) {
       store.forgetPushesOfSession(hashSessionToken(token));

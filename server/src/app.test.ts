@@ -2,11 +2,11 @@ import { errorResponseSchema, routes, sendMessageRequestSchema } from "@satchel/
 import type { InjectOptions } from "fastify";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { createAccounts, createSqliteStore } from "../vendor/ward/ward-auth.js";
 import { BODY_LIMIT_BYTES, buildApp } from "./app.js";
 import { openDb } from "./db/open.js";
 import { ApiError } from "./lib/api-error.js";
 import { ClientIdConflict, NotAMember, createStore } from "./db/store.js";
+import { createAccountsWithPush } from "./features/push/index.js";
 import { startTestApp, type TestApp } from "./testing/testApp.js";
 
 let t: TestApp;
@@ -224,9 +224,10 @@ describe("what server.ts relies on", () => {
     expect(t.db.open).toBe(true);
 
     const db = openDb(":memory:");
+    const store = createStore(db, () => new Date());
     const app = await buildApp({
-      store: createStore(db, () => new Date()),
-      accounts: createAccounts({ store: createSqliteStore(db) }),
+      store,
+      accounts: createAccountsWithPush(db, store),
       db,
       publicOrigin: t.origin,
       apiPrefix: "/satchel-api",

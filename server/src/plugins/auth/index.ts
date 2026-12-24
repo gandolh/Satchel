@@ -1,14 +1,14 @@
 import { routes } from "@satchel/shared";
 import type { FastifyPluginAsync } from "fastify";
 import fp from "fastify-plugin";
-import { wardAuth, type Accounts, type WardClient } from "../../../vendor/ward/ward-auth.js";
+import { wardAuth, type WardClient } from "../../../vendor/ward/ward-auth.js";
 import type { Store } from "../../db/store.js";
-import { registerAccountGuard } from "./guard.js";
+import { registerAccountGuard, type LocalAccounts } from "./guard.js";
 import { registerUpgradeChecks } from "./origin.js";
 
 export interface AuthOptions {
   store: Store;
-  accounts: Accounts;
+  accounts: LocalAccounts;
   ward?: WardClient;
   publicOrigin: string;
   apiPrefix: string;

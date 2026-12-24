@@ -1,7 +1,7 @@
 import { serializerCompiler, validatorCompiler } from "@fastify/type-provider-zod";
 import fastifyWebsocket from "@fastify/websocket";
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from "fastify";
-import type { Accounts, WardClient } from "../vendor/ward/ward-auth.js";
+import type { WardClient } from "../vendor/ward/ward-auth.js";
 import type { VapidKeys } from "./config.js";
 import type { Db } from "./db/open.js";
 import type { Store } from "./db/store.js";
@@ -30,6 +30,7 @@ import {
 } from "./features/push/index.js";
 import { tokenRoutes } from "./features/tokens/index.js";
 import type { Clock } from "./lib/clock.js";
+import type { LocalAccounts } from "./plugins/auth/guard.js";
 import { authPlugin } from "./plugins/auth/index.js";
 import { errors } from "./plugins/errors.js";
 import { jsonBody } from "./plugins/json-body.js";
@@ -66,7 +67,7 @@ export type ServerOptions = Pick<
 
 export interface AppDeps {
   store: Store;
-  accounts: Accounts;
+  accounts: LocalAccounts;
   db?: Db;
   ward?: WardClient;
   publicOrigin: string;

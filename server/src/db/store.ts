@@ -58,6 +58,13 @@ export class InactiveAccount extends Error {
   }
 }
 
+/** A person who signs in, as far as an account needs one. `disabledAt` is null unless they are switched off. */
+export interface AccountUser {
+  id: string;
+  username: string;
+  disabledAt: number | null;
+}
+
 export interface LockedOut {
   revokedTokens: number;
   deletedPushSubscriptions: number;
@@ -550,6 +557,22 @@ export function createStore(db: Db, clock: Clock) {
   return {
     upsertAccount(subject: string, displayName: string): void {
       upsertAccountStmt.run({ subject, displayName, now: now() });
+    },
+
+    /**
+     * Reads the user and makes their account active under the name read, as one step: a write of another process comes
+     * before the read or after the upsert. For a user who is gone or switched off it writes nothing and answers
+     * undefined.
+     */
+    upsertAccountIfEnabled<User extends AccountUser>(readUser: () => User | undefined): User | undefined {
+      const readAndUpsert = db.transaction((): User | undefined => {
+        const user = readUser();
+        if (user === undefined || user.disabledAt !== null) return undefined;
+        upsertAccountStmt.run({ subject: user.id, displayName: user.username, now: now() });
+        return user;
+      });
+      // Immediate: the write lock is taken before the read, not at the upsert.
+      return readAndUpsert.immediate();
     },
 
     ensureInbox(subject: string): string {

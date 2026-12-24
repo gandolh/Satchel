@@ -681,6 +681,63 @@ describe("an account that lost its Satchel grant", () => {
     expect(store.listPeople(A).map((p) => p.subject)).toEqual([B, C]);
     expect(store.createDirect(A, B).created).toBe(true);
   });
+
+  describe("upsertAccountIfEnabled", () => {
+    const bob = { id: B, username: "Bobby", disabledAt: null };
+    const accountRows = () => db.prepare("SELECT * FROM accounts").all();
+
+    it("writes the name the read gives, makes the account active and answers what was read", () => {
+      store.lockOutAccount(B);
+      const later = advance();
+
+      expect(store.upsertAccountIfEnabled(() => bob)).toEqual(bob);
+
+      expect(accountRows()).toContainEqual({
+        subject: B,
+        display_name: "Bobby",
+        created_at: T0,
+        last_seen_at: later,
+        active: 1,
+      });
+    });
+
+    it.each([
+      { what: "gone", read: undefined },
+      { what: "switched off", read: { ...bob, disabledAt: 1 } },
+    ])("a user who is $what: answers nothing and changes no row", ({ read }) => {
+      store.lockOutAccount(B);
+      const before = accountRows();
+      advance();
+
+      expect(store.upsertAccountIfEnabled(() => read)).toBeUndefined();
+
+      expect(accountRows()).toEqual(before);
+    });
+
+    it("holds the database from before the read: a write of another connection comes after the upsert", () => {
+      const dir = mkdtempSync(join(tmpdir(), "satchel-store-"));
+      const here = openDb(databasePath(dir));
+      const there = openDb(databasePath(dir));
+      try {
+        there.pragma("busy_timeout = 0");
+        const other = createStore(there, () => current);
+
+        const kept = createStore(here, () => current).upsertAccountIfEnabled(() => {
+          expect(() => other.lockOutAccount(B)).toThrow(expect.objectContaining({ code: "SQLITE_BUSY" }));
+          return bob;
+        });
+
+        expect(kept).toEqual(bob);
+        expect(other.isAccountActive(B)).toBe(true);
+        other.lockOutAccount(B);
+        expect(other.isAccountActive(B)).toBe(false);
+      } finally {
+        here.close();
+        there.close();
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  });
 });
 
 describe("Claude tokens", () => {

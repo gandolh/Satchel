@@ -820,3 +820,9 @@ code before it became a brief. Nothing was built.
 [Brief 47](briefs/todo/47-with-no-server-the-notifications-card-shows-what-the-device-knows.md) is free to build. The
 pictures and their README are in `design/47-with-no-server-the-notifications-card-shows-what-the-device-knows/`. Moved
 from `blocked/` to `todo/`.
+
+## [2026-12-25] done | The guard reads and writes an account in one transaction
+
+`store.upsertAccountIfEnabled` holds the account guard's read of the user and its write of the account. People see no
+difference, and no stored data changes.
+[Why](wiki/decisions-accounts.md#the-guard-reads-the-user-and-writes-their-account-in-one-transaction).

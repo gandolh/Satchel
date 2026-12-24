@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { routes } from "@satchel/shared";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UserDisabledError } from "../../../vendor/ward/ward-auth.js";
+import { databasePath, openDb } from "../../db/open.js";
 import { TEST_PASSWORD, startTestApp, type TestApp } from "../../testing/testApp.js";
 import { removeAccount } from "./remove.js";
 
@@ -185,6 +189,38 @@ describe("a request of theirs that waits for Ward during the removal", () => {
     expect(everyRow()).toEqual(rowsAfterRemoval);
     expect(await people()).toEqual(["dan"]);
     expect((await get("/api/me", laptop)).json()).toEqual(waited.json());
+  });
+});
+
+describe("the account guard, with the command on a connection of its own", () => {
+  it("lets no write in between its read of the user and its write of the account", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "satchel-guard-"));
+    const onDisk = await startTestApp({ dbPath: databasePath(dir) });
+    const command = openDb(databasePath(dir));
+    try {
+      const cookie = await onDisk.signIn(FRIEND);
+      command.pragma("busy_timeout = 0");
+      const { findUserById } = onDisk.accounts.store;
+      const writesDuringARead: unknown[] = [];
+      vi.spyOn(onDisk.accounts.store, "findUserById").mockImplementation((id) => {
+        const user = findUserById(id);
+        try {
+          writesDuringARead.push(command.prepare("UPDATE accounts SET active = active").run());
+        } catch (error) {
+          writesDuringARead.push(error);
+        }
+        return user;
+      });
+
+      const res = await onDisk.app.inject({ method: "GET", url: "/api/me", headers: { cookie } });
+
+      expect(res.statusCode).toBe(200);
+      expect(writesDuringARead.at(-1)).toMatchObject({ code: "SQLITE_BUSY" });
+    } finally {
+      command.close();
+      await onDisk.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

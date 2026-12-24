@@ -3,7 +3,6 @@ import type { FastifyInstance } from "fastify";
 import {
   createWardClient,
   createWardIdentities,
-  type Accounts,
   type WardClient,
   type WardIdentities,
 } from "../../vendor/ward/ward-auth.js";
@@ -12,6 +11,7 @@ import type { Clock } from "../lib/clock.js";
 import { openDb, type Db } from "../db/open.js";
 import { createStore, type Store } from "../db/store.js";
 import { createAccountsWithPush } from "../features/push/index.js";
+import type { LocalAccounts } from "../plugins/auth/guard.js";
 import { FAKE_ISSUER, createFakeWard, newClientKey, type FakeWard } from "./fakeWard.js";
 
 export const TEST_ORIGIN = "http://127.0.0.1:5175";
@@ -30,7 +30,7 @@ export interface TestApp {
   origin: string;
   store: Store;
   db: Db;
-  accounts: Accounts;
+  accounts: LocalAccounts;
   identities: WardIdentities;
   fakeWard: FakeWard;
   ward: WardClient | undefined;
@@ -47,6 +47,8 @@ export interface TestAppOptions {
   ward?: boolean;
   liveRecheckMs?: number;
   push?: PushOptions;
+  /** A database file, for a test with a second connection. In memory otherwise. */
+  dbPath?: string;
 }
 
 export function sessionCookie(token: string): string {
@@ -55,7 +57,7 @@ export function sessionCookie(token: string): string {
 
 export async function startTestApp(options: TestAppOptions = {}): Promise<TestApp> {
   const clock = options.clock ?? (() => new Date());
-  const db = openDb(":memory:");
+  const db = openDb(options.dbPath ?? ":memory:");
   const store = createStore(db, clock);
   const accounts = createAccountsWithPush(db, store);
   const identities = createWardIdentities({ accounts });
