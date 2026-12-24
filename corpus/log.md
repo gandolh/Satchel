@@ -764,3 +764,8 @@ say whether there are older ones. The page open today always sends `after` and s
 "Sign in with Ward" reads "Opening Ward…" and is disabled while it works. After a failed sign-out the Notifications
 switch looks again, the line under "Sign out" goes when the switch reads on, and the button stays disabled until the
 notifications are back. Ready for deploy: `node cli.ts satchel deploy` from vps-deploy.
+
+## [2026-12-24] todo | What the link, message-page and Ward button briefs left
+
+Four things the builder of briefs 38, 39 and 42 saw and did not change, and what those briefs did not try.
+[Todo](todos/what-the-link-page-and-ward-button-briefs-left.md).
