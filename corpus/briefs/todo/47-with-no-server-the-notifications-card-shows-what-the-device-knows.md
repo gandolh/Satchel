@@ -1,6 +1,7 @@
 # Brief 47: With no server, the Notifications card shows what the device knows
 
-**Blocked by:** the owner's yes to its drawing on the design board
+**Drawing:** design/47-with-no-server-the-notifications-card-shows-what-the-device-knows/, approved 2026-12-25. Where
+a number here and the drawing differ, the drawing wins.
 
 **Depends on:** none.
 
@@ -71,6 +72,9 @@ All settled. None is open.
 
 ## Acceptance
 
+- The built page or window is captured beside the pictures in
+  `design/47-with-no-server-the-notifications-card-shows-what-the-device-knows/`, and the outcome names every
+  difference.
 - Tests: the four drawn states, each seen to fail first. A look that succeeds shows what it shows today.
 - The tests that are in `web/src/settings/Notifications.page.test.tsx` and `web/src/settings/Notifications.test.ts`
   today pass unchanged.

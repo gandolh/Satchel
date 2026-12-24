@@ -7,8 +7,7 @@ status: promoted
 # What the link, message-page and Ward button briefs left
 
 Promoted on 2026-12-24 to [brief
-47](../briefs/blocked/47-with-no-server-the-notifications-card-shows-what-the-device-knows.md) (waits for its
-drawing).
+47](../briefs/todo/47-with-no-server-the-notifications-card-shows-what-the-device-knows.md) (drawing approved).
 
 Seen by the builder of briefs 38, 39 and 42 on 2026-12-24. Nothing here was changed.
 
