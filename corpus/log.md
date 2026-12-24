@@ -790,3 +790,8 @@ The guard reads the user again right before it makes an account active. A reques
 `remove-account` ran is answered as one with an ended session is, and writes nothing: before, it was carried out and the
 friend was in the list of people again. `docs/owner-setup.md` no longer says to run the command a second time. Ready for
 deploy: `node cli.ts satchel server` from vps-deploy.
+
+## [2026-12-24] todo | What the account-removal briefs left
+
+Seven items from briefs 41 and 43: a request already past the guard is still carried out, and what neither brief ran.
+[Todo](todos/what-the-account-removal-briefs-left.md).
