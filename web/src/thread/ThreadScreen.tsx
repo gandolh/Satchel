@@ -15,6 +15,7 @@ import { isLiveConnected, useLiveCatchUp, useLiveEvents } from "../live";
 import { usePageVisible, usePolling } from "../polling";
 import { bubbleClass, bubbleMeta, bubbleText, joinedCorners, PendingBubble, SeenLine } from "./bubbles";
 import { Composer } from "./Composer";
+import { linkify } from "./linkify";
 import {
   bubbleCount,
   buildTimeline,
@@ -305,7 +306,7 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
                         {claude && <AiTag />}
                       </span>
                     )}
-                    <p className={bubbleText}>{message.text}</p>
+                    <p className={bubbleText}>{linkify(message.text)}</p>
                     <span className={cn(bubbleMeta, own && "text-on-sent-meta")}>
                       {clockTime(new Date(message.sentAt))}
                       {own && (

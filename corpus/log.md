@@ -747,3 +747,8 @@ The checked model has the question as a step of its own, and every run gave its 
 A web address in a message is a link (38). A long chat opens at its newest messages: first the server gives them (39),
 then the page asks for them (40). A command removes a friend's account (41). The Ward button says that it works (42).
 40 waits until 39 is live.
+
+## [2026-12-24] done | 38, a web address in a message is a link
+
+An `http` or `https` address in a stored message is underlined and opens in a new tab. A bare domain, a mail address and
+a message that is not stored stay text. Ready for deploy: `node cli.ts satchel deploy` from vps-deploy.

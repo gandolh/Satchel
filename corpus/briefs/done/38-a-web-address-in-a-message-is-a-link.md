@@ -66,3 +66,16 @@ All settled. None is open.
 - A tap on the address opens it in a new tab, and the chat is still where it was.
 - An address of 300 characters stays inside its bubble at 390 px.
 - `npm run check` exits 0, and `npm run test:e2e -w @satchel/web` passes. Deploy step: `satchel deploy`, the owner's.
+
+## Outcome (2026-12-24)
+
+Built in the commit ending in "(brief 38)". `web/src/thread/linkify.tsx` and its test are the ones from `almanac`, with
+the classes on the link; `ThreadScreen.tsx` draws a stored message's text through it. The test was seen failing before
+the function was there; a link without `noreferrer` fails two of its cases, and a rule that also takes `javascript:` or
+a bare domain fails one. The catch-up replay test passes unchanged, and every model run gave its recorded result before
+the `sync`.
+
+Seen at 390 px in light and dark: the address is underlined in the text's colour in both bubbles, Tab puts a 2 px ring
+of that colour round it, an address of 300 characters wraps inside its bubble, a tap opens a new tab with no opener and
+no referrer while the chat stays, and a message that was not stored has no link. The browser spec passed (136, 59
+skipped). Ready for deploy: `node cli.ts satchel deploy` from vps-deploy.
