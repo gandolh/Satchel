@@ -1,6 +1,6 @@
 ---
 summary: How Satchel is put together, as built on 2026-10-09 and re-based on local accounts on 2026-10-13 (Ward's move to local accounts). Workspaces, request paths, the session guard (the vendored ward-auth plugin plus Satchel's own half), "Sign in with Ward", the live socket's session re-check, the Claude bearer door, the server's layout (the estate's code structure since 2026-11-11), ports, data, local dev, the cross-repo changes and the deploy. Four npm workspaces; the PWA at the root of its own host, satchel.<domain>, and the API in a Docker container behind Caddy's handle_path at /satchel-api on that host (since 2026-10-22; /satchel in local dev); local accounts and sessions with Ward as a linked second way in; the Claude routes behind a bearer token.
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Architecture
@@ -75,7 +75,9 @@ Two doors, never mixed:
   public by an allowlist: `GET /api/health`, and `/claude/*` (judged by route
   pattern). [server/src/plugins/auth/guard.ts](../../server/src/plugins/auth/guard.ts) is
   Satchel's half, a hook that runs after the plugin on `/api/*`: it refuses a
-  cross-origin write, upserts the `accounts` row (display name = username),
+  cross-origin write, reads the user again and answers one who was switched
+  off since the session was read (the plugin may have waited for Ward) with that
+  same 401, upserts the `accounts` row (display name = username),
   reads the role from the user row, makes the owner's inbox and revokes the
   Claude tokens of a non-admin, and sets `request.account`. Errors leave
   through [server/src/plugins/errors.ts](../../server/src/plugins/errors.ts).

@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { ApiError } from "../../lib/api-error.js";
 import { sendError } from "../errors.js";
 import type { Store } from "../../db/store.js";
-import { sameOrigin } from "../../../vendor/ward/ward-auth.js";
+import { sameOrigin, type Accounts } from "../../../vendor/ward/ward-auth.js";
 
 export const OWNER_ROLE = "admin";
 
@@ -48,10 +48,11 @@ export function crossOriginWrite(request: FastifyRequest, publicOrigin: string):
 
 export interface AccountGuardDeps {
   store: Store;
+  accounts: Accounts;
   publicOrigin: string;
 }
 
-export function registerAccountGuard(app: FastifyInstance, { store, publicOrigin }: AccountGuardDeps): void {
+export function registerAccountGuard(app: FastifyInstance, { store, accounts, publicOrigin }: AccountGuardDeps): void {
   app.decorateRequest("account", null);
 
   app.addHook("onRequest", async (request, reply) => {
@@ -62,7 +63,11 @@ export function registerAccountGuard(app: FastifyInstance, { store, publicOrigin
       return sendError(reply, "forbidden", "Satchel only accepts changes from its own pages.");
     }
 
-    const { id, username, role } = request.auth.user;
+    // The session check may have waited for Ward since it read the user, and the account becomes active below.
+    const user = await accounts.findUserById(request.auth.user.id);
+    if (user === undefined || user.disabled) return reply.code(401).send({ error: "unauthorized" });
+
+    const { id, username, role } = user;
     store.upsertAccount(id, username);
     const owner = role === OWNER_ROLE;
     if (!owner) store.revokeAllClaudeTokens(id);

@@ -1,10 +1,12 @@
 ---
 title: A removed friend can come back to the list of people
 created: 2026-12-24
-status: open
+status: promoted
 ---
 
 # A removed friend can come back to the list of people
+
+> Promoted to [brief 43](../briefs/done/43-a-removed-friend-stays-removed.md) on 2026-12-24.
 
 Seen while building the command that removes a friend's account. Nothing was changed for it.
 

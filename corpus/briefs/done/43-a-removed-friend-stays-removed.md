@@ -65,3 +65,36 @@ All settled. None is open.
 - A friend who was locked out but not disabled still comes back to the list with their next request.
 - The owner's requests cost one more read and nothing else: say how long 1,000 guarded requests take before and after.
 - `npm run check` exits 0. Deploy step: `node cli.ts satchel server`, the owner's.
+
+## Outcome (2026-12-24)
+
+Built in the commit ending in "(brief 43)". The account guard gets the app's accounts from
+`server/src/plugins/auth/index.ts` and reads the user again right before `store.upsertAccount`. One who is switched off
+or gone gets `401 { error: "unauthorized" }`, what an ended session gets, and nothing is written. The name and the role
+the guard goes on with come from that second read.
+
+Three new test cases, each seen to fail first: a friend's message that waits for Ward while the removal runs was stored
+with 201, and a password session whose user was switched off or deleted after the session was read was let in. Each of
+these breaks made at least one of them fail: no second read, the read after `upsertAccount`, a refusal for Ward sessions
+only, a deleted user let through. The friend who was only locked out had a test already ("is active and listed again at
+its next request", `server/src/features/push/routes.test.ts`); it fails when `upsertAccount` stops setting `active`. The
+tests of brief 41 pass unchanged.
+
+Run on a throwaway copy with invented people and a stand-in for Ward that holds its answer back, on a page that polls,
+the command beside it as a process of its own:
+
+| | the waiting request | the account's row | people the owner sees | sign-in screen after Ward's answer |
+|---|---|---|---|---|
+| old guard | 200 | active again | the friend is back | 2.8 s, with the next poll |
+| new guard | 401 | as the removal left it | nobody | 0.03 s |
+
+1,000 guarded requests of the owner on the test app took 157 to 227 ms before (five runs, the median of each) and 112 to
+185 ms after, so the difference is lost in the noise of the machine. 1,000 of the new reads alone take 2 to 7 ms.
+
+- A request that is past the guard when the command runs is still carried out: a message whose body is still arriving is
+  stored. It doesn't bring the friend back to the list.
+- The fake Ward of the tests got one hook, `beforeStatusAnswer`, so a test can do something while a request waits.
+
+Not tried: the built image, a real Ward, a phone.
+
+Ready for deploy: `node cli.ts satchel server` from vps-deploy.

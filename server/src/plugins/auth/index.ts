@@ -39,7 +39,7 @@ const auth: FastifyPluginAsync<AuthOptions> = async (app, options) => {
       },
     }),
   });
-  registerAccountGuard(app, { store, publicOrigin });
+  registerAccountGuard(app, { store, accounts, publicOrigin });
 };
 
 export const authPlugin = fp(auth, { name: "satchel-auth" });

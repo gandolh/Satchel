@@ -14,6 +14,8 @@ export interface FakeWard {
   setSession(wardSid: string, active: boolean): void;
   down: boolean;
   refuseClient: boolean;
+  /** Runs while a question about a session waits for its answer. */
+  beforeStatusAnswer: (() => Promise<void>) | undefined;
   readonly statusCalls: number;
   readonly requests: string[];
 }
@@ -26,6 +28,7 @@ export function createFakeWard(): FakeWard {
   const fake: FakeWard = {
     down: false,
     refuseClient: false,
+    beforeStatusAnswer: undefined,
     get statusCalls() {
       return statusCalls;
     },
@@ -57,6 +60,7 @@ export function createFakeWard(): FakeWard {
       if (url.pathname === "/ward-api/session-status" && init?.method === "POST") {
         statusCalls += 1;
         if (fake.refuseClient) return Response.json({ error: "invalid_client" }, { status: 401 });
+        await fake.beforeStatusAnswer?.();
         const body = JSON.parse(String(init.body)) as { wardSid: string };
         return Response.json(live.has(body.wardSid) ? { active: true, role: "member" } : { active: false });
       }

@@ -165,6 +165,29 @@ describe("removing a friend", () => {
   });
 });
 
+describe("a request of theirs that waits for Ward during the removal", () => {
+  it("is refused as one with an ended session is, and brings nothing back", async () => {
+    let removal: unknown;
+    let rowsAfterRemoval: unknown;
+    t.fakeWard.beforeStatusAnswer = async () => {
+      removal = await removeAccount(t.db, "ana");
+      rowsAfterRemoval = everyRow();
+    };
+
+    const waited = await post(`/api/conversations/${chat}/messages`, laptop, {
+      clientId: randomUUID(),
+      text: "Am I still here?",
+    });
+
+    expect(removal).toEqual(REMOVED);
+    expect(waited.statusCode).toBe(401);
+    expect(waited.json()).toEqual({ error: "unauthorized" });
+    expect(everyRow()).toEqual(rowsAfterRemoval);
+    expect(await people()).toEqual(["dan"]);
+    expect((await get("/api/me", laptop)).json()).toEqual(waited.json());
+  });
+});
+
 describe("a name it does not remove", () => {
   it.each([
     { what: "the owner", name: "erin", line: `"erin" is the owner's account. This command only removes friends.` },

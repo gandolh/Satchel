@@ -1,5 +1,5 @@
 import { createClaudeTokenResponseSchema, errorResponseSchema, meResponseSchema } from "@satchel/shared";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createWardIdentities } from "../../../vendor/ward/ward-auth.js";
 import { SESSION_COOKIE } from "../../app.js";
 import { FAKE_ISSUER } from "../../testing/fakeWard.js";
@@ -238,6 +238,37 @@ describe("roles and the owner-only inbox", () => {
     const friend = await t.signIn(B);
     const res = await t.app.inject({ method: "GET", url: "/api/claude-tokens", headers: { cookie: friend } });
     expect(res.statusCode).toBe(403);
+  });
+});
+
+describe("a user who is switched off or gone once the session was read", () => {
+  /** The next request finds its session as it is now, and `change` has run by the time the guard is reached. */
+  function afterTheSessionIsRead(change: () => Promise<unknown>): void {
+    const { resolveSession } = t.accounts;
+    vi.spyOn(t.accounts, "resolveSession").mockImplementationOnce(async (token) => {
+      const session = await resolveSession(token);
+      await change();
+      return session;
+    });
+  }
+
+  it.each([
+    { what: "switched off", change: () => t.accounts.disableUser(A.subject) },
+    {
+      what: "gone",
+      change: () => Promise.resolve(t.db.exec("DELETE FROM auth_sessions; DELETE FROM auth_users;")),
+    },
+  ])("$what: a password session is refused as an ended one is, and no account or inbox is made", async ({ change }) => {
+    const cookie = await t.signIn(A);
+    afterTheSessionIsRead(change);
+
+    const refused = await me(cookie);
+
+    expect(refused.statusCode).toBe(401);
+    expect(refused.json()).toEqual({ error: "unauthorized" });
+    expect(displayName(A.subject)).toBeUndefined();
+    expect(inboxCount()).toBe(0);
+    expect((await me(cookie)).json()).toEqual(refused.json());
   });
 });
 

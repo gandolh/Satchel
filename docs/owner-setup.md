@@ -202,8 +202,7 @@ does no harm.
 **What the friend notices.** An open Satchel goes to the sign-in screen within
 ten seconds, on every device. Their password and "Sign in with Ward" are
 refused, and they get no more notifications. Nobody sees them in the list of
-people any more. If they are still in it, run the command again: a request of
-theirs that was waiting for Ward at that moment can put them back.
+people any more.
 
 **What stays:**
 

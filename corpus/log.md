@@ -781,5 +781,12 @@ deploy: `node cli.ts satchel server` from vps-deploy, and `npm run build` here f
 ## [2026-12-24] todo | Brief 43 filed: a removed friend stays removed
 
 From the hand-back of brief 41: a request that waits for Ward's answer while `remove-account` runs is still carried
-out, and the guard makes the account active again. [Brief 43](briefs/todo/43-a-removed-friend-stays-removed.md) lets
+out, and the guard makes the account active again. [Brief 43](briefs/done/43-a-removed-friend-stays-removed.md) lets
 the guard read the user again and refuse a disabled one.
+
+## [2026-12-24] done | 43, a removed friend stays removed
+
+The guard reads the user again right before it makes an account active. A request that waited for Ward's answer while
+`remove-account` ran is answered as one with an ended session is, and writes nothing: before, it was carried out and the
+friend was in the list of people again. `docs/owner-setup.md` no longer says to run the command a second time. Ready for
+deploy: `node cli.ts satchel server` from vps-deploy.
