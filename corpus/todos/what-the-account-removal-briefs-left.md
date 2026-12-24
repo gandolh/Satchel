@@ -1,8 +1,15 @@
 ---
 title: What the account-removal briefs left
 created: 2026-12-24
-status: open
+status: promoted
 ---
+
+Promoted on 2026-12-24 to [brief
+44](../briefs/todo/44-a-test-holds-that-the-guard-takes-name-and-role-from-its-second-read.md), [brief
+45](../briefs/todo/45-the-live-tests-measure-with-a-clock-that-never-steps-back.md) and [brief
+46](../briefs/todo/46-the-readmes-name-removing-a-friend-and-the-design-page-has-room.md).
+
+Items 1 and 2 are tracked outside this repo.
 
 Left by briefs 41 (a command on the server removes a friend's account) and 43 (a removed friend stays removed). None
 of it blocks them.

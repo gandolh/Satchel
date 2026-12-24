@@ -795,3 +795,22 @@ deploy: `node cli.ts satchel server` from vps-deploy.
 
 Seven items from briefs 41 and 43: a request already past the guard is still carried out, and what neither brief ran.
 [Todo](todos/what-the-account-removal-briefs-left.md).
+
+## [2026-12-24] todo | Briefs 44 to 47 filed: the open todos become briefs
+
+The owner had the Backlog's open todos read on 2026-12-24 and asked for every item to be built, with two rules: stored
+data stays as it is, and a person sees no difference without an approved drawing. Each item was checked again in the
+code before it became a brief. Nothing was built.
+
+- [Brief 44](briefs/todo/44-a-test-holds-that-the-guard-takes-name-and-role-from-its-second-read.md), A test holds
+  that the guard takes the name and the role from its second read: a test holds that the account guard takes the name
+  and the role from its second read
+- [Brief 45](briefs/todo/45-the-live-tests-measure-with-a-clock-that-never-steps-back.md), The live tests measure time
+  with a clock that never steps back: the live tests measure with performance.now(), so a wall clock that steps back
+  no longer fails them
+- [Brief 46](briefs/todo/46-the-readmes-name-removing-a-friend-and-the-design-page-has-room.md), The READMEs name
+  "Removing a friend", and the design page has room again: the READMEs name the "Removing a friend" section, and the
+  motion part of design.md is a page of its own
+- [Brief 47](briefs/blocked/47-with-no-server-the-notifications-card-shows-what-the-device-knows.md), waits for its
+  drawing, With no server, the Notifications card shows what the device knows: a first look at notifications with no
+  server shows the switch off, or the blocked help, where the device alone knows it

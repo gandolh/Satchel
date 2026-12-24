@@ -34,6 +34,13 @@ write to. Read [corpus/index.md](corpus/index.md) first.
   not documentation. Prettier leaves it alone; so should you.
 - `vendor/house-style/`, `server/vendor/` and `web/vendor/` are generated
   copies. Never edit them; `npm run house-style:sync` refreshes the first.
+- `auth_sessions` and the Ward links reference `auth_users` without a cascade:
+  a test that deletes a user deletes those rows first, or it fails with a 500.
+- `t.fakeWard.beforeStatusAnswer` lets a test act while a request waits for
+  Ward. For locked-out accounts read the group "an inactive account" in
+  `server/src/features/push/routes.test.ts` first.
+- An account decision goes into `corpus/wiki/decisions-accounts.md`:
+  `decisions.md` is at the corpus lint's limit.
 
 ## Hard rules
 
