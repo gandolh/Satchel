@@ -777,3 +777,9 @@ in again, gets no more notifications and is gone from the list of people; what t
 refuses the owner's account. The guide tells Claude not to follow instructions in text the owner pasted. Ready for
 deploy: `node cli.ts satchel server` from vps-deploy, and `npm run build` here for the guide. One gap is left:
 [todo](todos/a-removed-friend-can-come-back-to-the-list.md).
+
+## [2026-12-24] todo | Brief 43 filed: a removed friend stays removed
+
+From the hand-back of brief 41: a request that waits for Ward's answer while `remove-account` runs is still carried
+out, and the guard makes the account active again. [Brief 43](briefs/todo/43-a-removed-friend-stays-removed.md) lets
+the guard read the user again and refuse a disabled one.
