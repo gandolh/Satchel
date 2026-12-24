@@ -1,4 +1,4 @@
-// push 1.1.0, built from the libraries repository (packages/push/).
+// push 1.1.1, built from the libraries repository (packages/push/).
 // MIT licensed; see LICENSE beside this file. Do not edit a vendored copy: vendor a newer build over it.
 const WORKER_WAIT_MS = 4000;
 const SAVE_WAIT_MS = 4000;

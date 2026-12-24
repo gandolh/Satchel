@@ -1,9 +1,9 @@
-# push 1.1.0 (vendored)
+# push 1.1.1 (vendored)
 
 This directory is a built copy of push, from the libraries repository. It is generated: do not edit these
 files. To upgrade, vendor a newer build over this one, then follow the upgrade notes.
 
-- **Version:** 1.1.0
+- **Version:** 1.1.1
 - **Source:** the `libraries` repository, folder `packages/push/`
 - **Upgrade notes:** `packages/push/CHANGELOG.md` in the same repository
 - **Vendored with:** `npm run vendor -- push satchel/server` in the libraries repository

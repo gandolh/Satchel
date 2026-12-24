@@ -1,4 +1,4 @@
-// push 1.1.0, built from the libraries repository (packages/push/).
+// push 1.1.1, built from the libraries repository (packages/push/).
 // MIT licensed; see LICENSE beside this file. Do not edit a vendored copy: vendor a newer build over it.
 /** Where one device's pushes go: the push service's endpoint and the subscription's keys. */
 interface PushTarget {
@@ -35,7 +35,7 @@ interface WebPushSenderOptions {
     /** How long a push service keeps a push for a device that is off, unless a send says otherwise. */
     ttlSeconds: number;
     urgency: PushUrgency;
-    /** How long one request to the push service may take. `PUSH_TIMEOUT_MS` by default. */
+    /** How long a whole send may take, the push service's answer included. `PUSH_TIMEOUT_MS` by default. */
     timeoutMs?: number;
 }
 /** How one delivery ended: sent, gone (the device is no longer subscribed), or failed for another reason. */
@@ -49,9 +49,12 @@ type PushOutcome = {
     statusCode: number | undefined;
     reason: string;
 };
-/** How long one request to the push service may take, in milliseconds. */
+/** How long a whole send may take, the push service's answer included, in milliseconds. */
 declare const PUSH_TIMEOUT_MS = 10000;
-/** A `SendPush` that calls `sendNotification` with the VAPID keys, the TTL, the urgency and the timeout. */
+/**
+ * A `SendPush` that calls `sendNotification` with the VAPID keys, the TTL, the urgency and the timeout. A send that has
+ * not ended after the timeout rejects.
+ */
 declare function webPushSender(vapid: VapidKeys, options: WebPushSenderOptions): SendPush;
 /**
  * Sends one push and says how it ended. Never throws: a 404 or 410 from the push service is `gone`, any other error

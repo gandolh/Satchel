@@ -1,4 +1,4 @@
-// push 1.1.0, built from the libraries repository (packages/push/).
+// push 1.1.1, built from the libraries repository (packages/push/).
 // MIT licensed; see LICENSE beside this file. Do not edit a vendored copy: vendor a newer build over it.
 /** Whether this browser can take a push, and if not, what the user can do about it. */
 type PushSupport = "ok"

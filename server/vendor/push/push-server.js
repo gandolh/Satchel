@@ -1,23 +1,36 @@
-// push 1.1.0, built from the libraries repository (packages/push/).
+// push 1.1.1, built from the libraries repository (packages/push/).
 // MIT licensed; see LICENSE beside this file. Do not edit a vendored copy: vendor a newer build over it.
-/** How long one request to the push service may take, in milliseconds. */
+/** How long a whole send may take, the push service's answer included, in milliseconds. */
 const PUSH_TIMEOUT_MS = 10_000;
 const GONE = new Set([404, 410]);
 function statusOf(error) {
     const status = error?.statusCode;
     return typeof status === "number" ? status : undefined;
 }
-/** A `SendPush` that calls `sendNotification` with the VAPID keys, the TTL, the urgency and the timeout. */
+/**
+ * A `SendPush` that calls `sendNotification` with the VAPID keys, the TTL, the urgency and the timeout. A send that has
+ * not ended after the timeout rejects.
+ */
 function webPushSender(vapid, options) {
     const vapidDetails = { subject: vapid.subject, publicKey: vapid.publicKey, privateKey: vapid.privateKey };
     const timeout = options.timeoutMs ?? PUSH_TIMEOUT_MS;
     return async (target, payload, ttlSeconds) => {
-        await options.sendNotification(target, payload, {
-            vapidDetails,
-            TTL: ttlSeconds ?? options.ttlSeconds,
-            urgency: options.urgency,
-            timeout,
+        let timer;
+        const limit = new Promise((_resolve, reject) => {
+            timer = setTimeout(() => reject(new Error(`the push service gave no whole answer in ${timeout} ms`)), timeout);
         });
+        try {
+            const request = options.sendNotification(target, payload, {
+                vapidDetails,
+                TTL: ttlSeconds ?? options.ttlSeconds,
+                urgency: options.urgency,
+                timeout,
+            });
+            await Promise.race([request, limit]);
+        }
+        finally {
+            clearTimeout(timer);
+        }
     };
 }
 async function deliverPush(send, target, payload, ttlSeconds) {
