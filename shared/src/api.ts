@@ -6,7 +6,8 @@ const timestamp = z.iso.datetime();
 const id = z.string().min(1);
 const seq = z.number().int().positive();
 const seqOrZero = z.number().int().nonnegative();
-const after = z.coerce.number<number>().int().nonnegative().default(0);
+const after = z.coerce.number<number>().int().nonnegative().optional();
+const before = z.coerce.number<number>().int().min(1).optional();
 const limit = z.coerce.number<number>().int().min(1).max(PAGE_LIMIT_MAX).default(PAGE_LIMIT_DEFAULT);
 
 const since = z
@@ -114,13 +115,16 @@ export type CreateConversationResponse = z.infer<typeof createConversationRespon
 export const conversationParamsSchema = z.object({ id });
 export type ConversationParams = z.infer<typeof conversationParamsSchema>;
 
-export const messagesQuerySchema = z.object({ after, limit });
+/** No `after` asks for the newest messages. `before` asks for the last ones below that `seq`, and counts when both are sent. */
+export const messagesQuerySchema = z.object({ after, before, limit });
 export type MessagesQuery = z.infer<typeof messagesQuerySchema>;
 
 export const messagesResponseSchema = z.object({
   conversation: conversationSummarySchema,
   messages: z.array(messageSchema),
   latestSeq: seqOrZero,
+  /** Sent when the newest messages or the ones before one were asked for: there are some before these. */
+  older: z.boolean().optional(),
 });
 export type MessagesResponse = z.infer<typeof messagesResponseSchema>;
 

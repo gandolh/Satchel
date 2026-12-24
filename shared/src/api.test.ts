@@ -303,8 +303,8 @@ describe("push subscriptions", () => {
 });
 
 describe("paging queries", () => {
-  it("default after to 0 and limit to the page default", () => {
-    expect(messagesQuerySchema.parse({})).toEqual({ after: 0, limit: PAGE_LIMIT_DEFAULT });
+  it("leave after out when it isn't sent, and default limit to the page default", () => {
+    expect(messagesQuerySchema.parse({})).toEqual({ limit: PAGE_LIMIT_DEFAULT });
   });
 
   it("coerce query-string numbers", () => {
@@ -415,11 +415,13 @@ describe("errors", () => {
 describe("inferred types", () => {
   it("keep each route's own schemas", () => {
     expectTypeOf<z.infer<typeof routes.listMessages.query>>().toEqualTypeOf<{
-      after: number;
+      after?: number | undefined;
+      before?: number | undefined;
       limit: number;
     }>();
     expectTypeOf<z.input<typeof routes.listMessages.query>>().toEqualTypeOf<{
       after?: number | undefined;
+      before?: number | undefined;
       limit?: number | undefined;
     }>();
     expectTypeOf<z.infer<typeof routes.claudeMessages.query>["since"]>().toEqualTypeOf<string | undefined>();

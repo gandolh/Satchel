@@ -352,6 +352,17 @@ describe("newestMessages", () => {
     expect(texts(2)).toEqual({ texts: ["two", "three"], older: true });
     expect(texts(3)).toEqual({ texts: ["one", "two", "three"], older: false });
   });
+
+  it("gives the last ones below a seq, never that message itself", () => {
+    const inbox = store.ensureInbox(A);
+    const [first = 0, , third = 0] = ["one", "two", "three"].map((text) => send(inbox, A, text).message.seq);
+    const below = (before: number) => {
+      const { messages, older } = store.newestMessages(inbox, 1, before);
+      return { texts: messages.map((m) => m.text), older };
+    };
+    expect(below(third)).toEqual({ texts: ["two"], older: true });
+    expect(below(first)).toEqual({ texts: [], older: false });
+  });
 });
 
 describe("listMessages and latestSeq", () => {

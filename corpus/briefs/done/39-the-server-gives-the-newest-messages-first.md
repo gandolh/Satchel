@@ -64,3 +64,11 @@ All settled. None is open.
   unchanged, and so does "reads messages back in seq order with after paging" in `routes.test.ts:118`.
 - `web/src/thread/catch-up.replay.test.ts` and the tests of `cli/` pass unchanged.
 - `npm run check` exits 0. Deploy step: `satchel server`, the owner's. It goes before the page of brief 40.
+
+## Outcome (2026-12-24)
+
+Built in the commit ending in "(brief 39)", as decided. The route test for the five-message chat was seen failing first.
+A route that ignores `before` when `after` is sent fails it, and `seq <= ?` in place of `seq < ?` fails it and the new
+store test. `shared/src/api.test.ts` held the old contract (`after` defaulting to 0) and its two assertions changed with
+it. The replay test and the tests of `cli/` pass unchanged; the model was run, then synced. Ready for deploy:
+`node cli.ts satchel server` from vps-deploy. It goes before the page of brief 40.

@@ -1,6 +1,6 @@
 ---
 summary: How messages are numbered, stored and marked seen. The server seq and why gaps are normal, client IDs and safe retries, the forward-only seen marker, how unread counts, ticks, "Seen" lines and group "Seen by" are derived from it, the race the two-call read protects against, and what the checked model of an open chat says: the faults fixed, and one open question about the marker (2026-12-22).
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # Messages and seen
@@ -20,6 +20,13 @@ sent_at    TEXT                                -- server receive time, ISO 8601 
 
 Nothing ever changes a stored message. Triggers raise on `UPDATE` and
 `DELETE`.
+
+## Reading a chat
+
+`GET /api/conversations/:id/messages` gives messages oldest first. With `after=N` it counts up from N, which is what the
+page does today. With no `after` it gives the newest ones, and with `before=N` the last ones below N (`before` counts
+when both are sent); those two answers carry `older`, whether there are more before them. The field is optional, so a
+page can tell an older server from a chat with nothing older.
 
 ## Sending, and safe retries
 

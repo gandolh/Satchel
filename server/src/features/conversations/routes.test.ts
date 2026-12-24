@@ -128,6 +128,35 @@ describe("messages", () => {
     expect(rest.messages.map((m) => m.text)).toEqual(["three"]);
   });
 
+  it("gives the newest messages and the ones before them, and counts up only when after is sent", async () => {
+    const seqs: number[] = [];
+    for (const text of ["one", "two", "three", "four", "five"]) {
+      const res = await send(cookieA, inboxA, { clientId: randomUUID(), text });
+      seqs.push(routes.sendMessage.response.parse(res.json()).message.seq);
+    }
+    const ask = async (query: string) => {
+      const res = await read(cookieA, inboxA, query);
+      expect(res.statusCode, query).toBe(200);
+      const body = routes.listMessages.response.parse(res.json());
+      return { texts: body.messages.map((m) => m.text), older: body.older, sentOlder: "older" in res.json<object>() };
+    };
+
+    expect(await ask("?limit=2")).toEqual({ texts: ["four", "five"], older: true, sentOlder: true });
+    expect(await ask(`?before=${seqs[3]}&limit=2`)).toEqual({ texts: ["two", "three"], older: true, sentOlder: true });
+    expect(await ask(`?before=${seqs[1]}&limit=2`)).toEqual({ texts: ["one"], older: false, sentOlder: true });
+    expect(await ask(`?after=0&before=${seqs[3]}&limit=2`)).toEqual({
+      texts: ["two", "three"],
+      older: true,
+      sentOlder: true,
+    });
+    // The page that is open today always sends `after`, also when it is 0.
+    expect(await ask("?after=0&limit=2")).toEqual({ texts: ["one", "two"], older: undefined, sentOlder: false });
+  });
+
+  it("refuses a before below 1", async () => {
+    expectError(await read(cookieA, inboxA, "?before=0"), 400, "invalid_request");
+  });
+
   it("rejects a limit above 500", async () => {
     expectError(await read(cookieA, inboxA, "?limit=501"), 400, "invalid_request");
   });

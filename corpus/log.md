@@ -752,3 +752,9 @@ then the page asks for them (40). A command removes a friend's account (41). The
 
 An `http` or `https` address in a stored message is underlined and opens in a new tab. A bare domain, a mail address and
 a message that is not stored stay text. Ready for deploy: `node cli.ts satchel deploy` from vps-deploy.
+
+## [2026-12-24] done | 39, the server gives the newest messages first
+
+The messages route gives the newest messages when `after` is not sent, and the ones before a number with `before`; both
+say whether there are older ones. The page open today always sends `after` and sees no change. Ready for deploy:
+`node cli.ts satchel server` from vps-deploy, before brief 40's page.

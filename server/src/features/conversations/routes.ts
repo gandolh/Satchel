@@ -88,10 +88,14 @@ export const conversationRoutes: FastifyPluginAsyncZod<ConversationRoutesOptions
     (request) => {
       const { subject } = signedIn(request);
       const { id } = request.params;
-      const { after, limit } = request.query;
+      const { after, before, limit } = request.query;
       const conversation = store.getConversation(id, subject);
       if (!conversation) throw notFound();
-      return { conversation, messages: store.listMessages(id, { after, limit }), latestSeq: store.latestSeq(id) };
+      const page =
+        after === undefined || before !== undefined
+          ? store.newestMessages(id, limit, before)
+          : { messages: store.listMessages(id, { after, limit }) };
+      return { conversation, ...page, latestSeq: store.latestSeq(id) };
     },
   );
 
