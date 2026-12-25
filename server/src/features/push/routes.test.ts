@@ -20,14 +20,18 @@ interface Sent {
 
 interface PushApp extends TestApp {
   sent: Sent[];
+  /** The seconds a push service was told to keep each push in `sent`, or undefined for the sender's own. */
+  keptFor: (number | undefined)[];
   respond: (target: PushTarget) => Promise<void>;
   settle(): Promise<void>;
 }
 
 async function startPushApp(): Promise<PushApp> {
   const sent: Sent[] = [];
-  const send: SendPush = (target, payload) => {
+  const keptFor: PushApp["keptFor"] = [];
+  const send: SendPush = (target, payload, ttlSeconds) => {
     sent.push({ endpoint: target.endpoint, payload: JSON.parse(payload) as Sent["payload"] });
+    keptFor.push(ttlSeconds);
     return t.respond(target);
   };
   const base = await startTestApp({
@@ -37,6 +41,7 @@ async function startPushApp(): Promise<PushApp> {
   let closed = false;
   const t: PushApp = Object.assign(base, {
     sent,
+    keptFor,
     respond: () => Promise.resolve(),
     async settle() {
       if (closed) return;
@@ -544,6 +549,17 @@ describe("a device's pushes follow its session", () => {
     expect(endpoints(B.subject)).toEqual([endpointOf("laptop")]);
   });
 
+  it("the last push waits 14 days for a device that is off, and a text as long as the sender says", async () => {
+    const { cookie, wardSid } = await t.signInWithWard(B);
+    await device("phone", cookie);
+    await send(cookieA, chat, "are you there?");
+    await vi.waitFor(() => expect(t.sent).toHaveLength(1));
+    endAtWard(wardSid);
+
+    expect(await payloadsAfterMessage()).toEqual({ phone: [expect.objectContaining(TEXT), SIGN_IN_AGAIN] });
+    expect(t.keptFor).toEqual([undefined, 1_209_600]);
+  });
+
   it("two messages at once make one last push", async () => {
     const { cookie, wardSid } = await t.signInWithWard(B);
     await device("phone", cookie);
@@ -697,6 +713,35 @@ describe("a device's pushes follow its session", () => {
 
       expect(await payloadsAfterMessage()).toEqual({ phone: [expect.objectContaining(TEXT)] });
       expect(endpoints(B.subject)).toEqual([endpointOf("phone")]);
+    });
+
+    it.each([
+      { what: "a sign-out", ends: (phone: string) => auth("/auth/logout", phone) },
+      { what: "a new password", ends: (_phone: string, laptop: string) => changePassword(laptop) },
+      { what: "somebody else's sign-in on it", ends: () => device("phone", cookieC) },
+      {
+        what: "the person's own new sign-in on it",
+        ends: (_phone: string, laptop: string) => device("phone", laptop),
+        stays: true,
+      },
+    ])("after $what while Ward is asked, the old session brings no text", async ({ ends, stays }) => {
+      const { cookie: phone } = await t.signInWithWard(B);
+      await device("phone", phone);
+      daysLater(15);
+      cookieA = await t.signIn(A);
+      cookieC = await t.signIn(C);
+      const laptop = await somebodySignsIn();
+      t.advanceWard(31_000);
+      const ended = new Promise((resolve) => {
+        t.fakeWard.beforeStatusAnswer = async () => resolve(await ends(phone, laptop));
+      });
+
+      await send(cookieA, chat, "are you there?");
+      await ended;
+      await t.settle();
+
+      expect(t.sent).toEqual([]);
+      expect(endpoints(B.subject)).toEqual(stays ? [endpointOf("phone")] : []);
     });
 
     it("Ward's end brings the one last push", async () => {

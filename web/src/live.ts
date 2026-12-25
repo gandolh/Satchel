@@ -7,8 +7,9 @@ import {
   type LiveEvent,
 } from "@satchel/shared";
 import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
-import { API_BASE, onAuthEvent } from "./api";
+import { API_BASE, holdRequests, onAuthEvent, SignedOut } from "./api";
 import { stillThisAccount } from "./auth/session";
+import { REQUEST_TIMEOUT_MS } from "./base";
 import { sessionEnded } from "./ward";
 
 export type { LiveEvent } from "@satchel/shared";
@@ -35,6 +36,8 @@ export interface LiveClientDeps {
   /** Whether the cookie is still that of the account the page shows. Rejects when nobody can tell. */
   sameAccount(): Promise<boolean>;
   onWake(callback: (awayMs?: number) => void): () => void;
+  /** How long the page has been hidden or offline by now, 0 while it is neither. */
+  awayMs(): number;
   isHidden(): boolean;
   random(): number;
   now(): number;
@@ -48,6 +51,12 @@ export interface LiveClient {
    * backoff, and catching up anew. When the session is over, the auth gate stops it.
    */
   refused(): void;
+  /**
+   * What a request waits for: nothing while the cookie is known to be that of the account the page shows, else the
+   * server's word on it, asked for once for everybody who waits. Rejects when that word doesn't come, and with
+   * `SignedOut` when it is another account's.
+   */
+  accountKnown(): Promise<void> | undefined;
   status(): LiveStatus;
   connected(): boolean;
   subscribe(listener: () => void): () => void;
@@ -95,6 +104,12 @@ export function createLiveClient(deps: LiveClientDeps): LiveClient {
   let silence: ReturnType<typeof setTimeout> | undefined;
   let buffered: LiveEvent[] = [];
   let stopWaking: (() => void) | undefined;
+  /** The server has said since the last break that the cookie is still that of the account the page shows. */
+  let known = false;
+  /** The question under way. After a break it is no longer this one, and its answer doesn't count. */
+  let question: Promise<boolean> | null = null;
+  /** Counts the stops: whoever waits over one waited for an account that has left the page. */
+  let stops = 0;
 
   const statusListeners = new Set<() => void>();
   const eventListeners = new Set<(event: LiveEvent) => void>();
@@ -121,10 +136,51 @@ export function createLiveClient(deps: LiveClientDeps): LiveClient {
     await task();
   }
 
+  /** Another tab may sign somebody else in while this page can't tell. */
+  function forgetAccount(): void {
+    known = false;
+    question = null;
+  }
+
+  function isKnown(): boolean {
+    return status === "off" || (known && deps.awayMs() <= STALE_AFTER_AWAY_MS);
+  }
+
+  /** Whether the answer counts. It doesn't after a break, or when the browser had stopped the page meanwhile. */
+  function ask(): Promise<boolean> {
+    const askedAt = deps.now();
+    const asked: Promise<boolean> = deps.sameAccount().then(
+      (same) => {
+        if (question !== asked) return false;
+        question = null;
+        if (deps.now() - askedAt > REQUEST_TIMEOUT_MS) return false;
+        if (!same) throw new SignedOut();
+        known = true;
+        return true;
+      },
+      (error: unknown) => {
+        if (question === asked) question = null;
+        throw error;
+      },
+    );
+    return asked;
+  }
+
+  async function untilKnown(): Promise<void> {
+    const before = stops;
+    let answered = false;
+    while (!answered) {
+      question ??= ask();
+      answered = await question;
+      if (stops !== before) throw new SignedOut();
+    }
+  }
+
   function drop(ws: LiveSocketLike, reason: string): void {
     if (socket !== ws) return;
     socket = null;
     buffered = [];
+    forgetAccount();
     ws.close(1000, reason);
     scheduleReconnect();
   }
@@ -134,6 +190,7 @@ export function createLiveClient(deps: LiveClientDeps): LiveClient {
     const ws = socket;
     socket = null;
     buffered = [];
+    forgetAccount();
     clearTimeout(timer);
     timer = undefined;
     setStatus("waiting");
@@ -149,9 +206,12 @@ export function createLiveClient(deps: LiveClientDeps): LiveClient {
     timer = setTimeout(() => connect(), delay);
   }
 
-  async function sameAccount(): Promise<boolean> {
+  /** Always a new question: the socket may be younger than the last answer. */
+  async function askAnew(): Promise<boolean> {
+    forgetAccount();
+    question = ask();
     try {
-      return await deps.sameAccount();
+      return await question;
     } catch {
       return false;
     }
@@ -159,8 +219,8 @@ export function createLiveClient(deps: LiveClientDeps): LiveClient {
 
   /** `again`: time has passed since the auth gate looked, and another tab may have signed somebody else in. */
   async function sync(ws: LiveSocketLike, again: boolean): Promise<void> {
-    if (again) {
-      const same = await sameAccount();
+    if (again || !isKnown()) {
+      const same = await askAnew();
       if (socket !== ws) return;
       if (!same) {
         drop(ws, "not known to be the same account");
@@ -228,6 +288,7 @@ export function createLiveClient(deps: LiveClientDeps): LiveClient {
       socket = null;
       buffered = [];
       if (status === "off") return;
+      if (openedAt !== null) forgetAccount();
       if (openedAt !== null && code === LIVE_CLOSE_SESSION_EXPIRED) {
         deps.sessionEnded();
         scheduleReconnect();
@@ -250,6 +311,8 @@ export function createLiveClient(deps: LiveClientDeps): LiveClient {
     stopWaking?.();
     stopWaking = undefined;
     buffered = [];
+    forgetAccount();
+    stops += 1;
     setStatus("off");
     const ws = socket;
     socket = null;
@@ -259,8 +322,11 @@ export function createLiveClient(deps: LiveClientDeps): LiveClient {
   return {
     start() {
       if (status !== "off") return;
+      // The auth gate has just looked. A page that starts hidden may be shown much later.
+      known = !deps.isHidden();
       setStatus("waiting");
       stopWaking = deps.onWake((awayMs = 0) => {
+        if (awayMs > STALE_AFTER_AWAY_MS) forgetAccount();
         if (status === "waiting") {
           connect();
         } else if (shouldResync(status, awayMs)) {
@@ -271,8 +337,10 @@ export function createLiveClient(deps: LiveClientDeps): LiveClient {
     },
     stop,
     refused() {
+      forgetAccount();
       if (socket !== null) drop(socket, "a request was refused");
     },
+    accountKnown: () => (isKnown() ? undefined : untilKnown()),
     status: () => status,
     connected: () => status === "live",
     subscribe(listener) {
@@ -308,18 +376,22 @@ export function liveUrl(location: Pick<Location, "href"> = window.location): str
   return url.toString();
 }
 
+/** When the page was hidden or went offline, until it is back. */
+let awaySince: number | null = null;
+const awayMs = () => (awaySince === null ? 0 : Date.now() - awaySince);
+
 export const live: LiveClient = createLiveClient({
   url: () => liveUrl(),
   openSocket: (url) => new WebSocket(url),
   sessionEnded,
   sameAccount: stillThisAccount,
   onWake(callback) {
-    let awaySince: number | null = null;
+    awaySince = null;
     const leave = () => {
       awaySince ??= Date.now();
     };
     const wake = () => {
-      const away = awaySince === null ? 0 : Date.now() - awaySince;
+      const away = awayMs();
       if (document.visibilityState === "visible") awaySince = null;
       callback(away);
     };
@@ -336,12 +408,14 @@ export const live: LiveClient = createLiveClient({
       window.removeEventListener("online", wake);
     };
   },
+  awayMs,
   isHidden: () => document.visibilityState === "hidden",
   random: Math.random,
   now: Date.now,
 });
 
 onAuthEvent(() => live.refused());
+holdRequests(() => live.accountKnown());
 
 export function isLiveConnected(): boolean {
   return live.connected();

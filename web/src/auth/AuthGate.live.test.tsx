@@ -1,10 +1,14 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { configureAuth, getAuthClient } from "../../vendor/ward/ward-auth-react.js";
+import { ChatList } from "../chats/ChatList";
 import { refreshConversations, useConversations, useLiveChats } from "../chats/conversations";
 import { live } from "../live";
+import { drafts } from "../thread/drafts";
+import { ThreadScreen } from "../thread/ThreadScreen";
+import { unsent } from "../thread/unsent";
 import { AuthGate } from "./AuthGate";
 import { useMe } from "./session";
 
@@ -17,7 +21,7 @@ class FakeSocket {
   readonly account = account;
   constructor() {
     sockets.push(this);
-    setTimeout(() => this.onopen?.(), 0);
+    setTimeout(() => (socketsOpen ? this.onopen?.() : this.onclose?.({ code: 1006 })), 0);
   }
   close(): void {
     this.closed = true;
@@ -29,11 +33,19 @@ class FakeSocket {
 
 let account: string | null;
 let sockets: FakeSocket[];
-/** How many more requests to a path the server refuses with a 401. */
+/** False: every new connection fails, as behind a proxy that lets only plain requests through. */
+let socketsOpen: boolean;
+/** How many more requests to a path the server refuses, with the status in `refusedBy`. */
 let refusals: Record<string, number>;
+let refusedBy: number;
 /** The requests to these paths get no answer. */
 let lost: string[];
 let requests: string[];
+/** The requests to these paths wait until `release()`. */
+let held: string[];
+let release: () => void;
+/** What the server stored, with the account whose cookie the request had. */
+let writes: string[];
 /** Every chat list the page has shown, with the account it took itself for. */
 let shown: string[];
 
@@ -41,23 +53,66 @@ function group(title: string) {
   return { id: title, kind: "group", title, members: [], lastMessage: null, unreadCount: 0 };
 }
 
+/** The chat that both accounts are in, with one message of a friend. */
+const CHAT = "shared";
+
+function thread() {
+  const members = [String(account), "friend"].map((id) => ({ id, displayName: id, seenUpTo: 0, seenAt: null }));
+  const sentAt = "2026-12-25T08:00:00.000Z";
+  const clientId = "00000000-0000-4000-8000-000000000001";
+  const text = `${account}'s message`;
+  const message = { seq: 1, conversationId: CHAT, sender: "friend", clientId, text, sentAt };
+  return { conversation: { ...group(`${account}'s chat`), id: CHAT, members }, messages: [message], latestSeq: 1 };
+}
+
+function chatRoute(url: string, init: RequestInit): Response | undefined {
+  const [, route] = /\/conversations\/shared\/(messages|seen)/.exec(url) ?? [];
+  if (route === undefined) return undefined;
+  if (init.method === "GET") return Response.json(thread());
+  const body = JSON.parse(String(init.body)) as { text?: string; upTo?: number; clientId?: string };
+  writes.push(`${account}: ${body.text ?? `seen up to ${body.upTo}`}`);
+  if (route === "seen") return Response.json({ seenUpTo: body.upTo });
+  const { sentAt } = thread().messages[0] ?? {};
+  const message = { seq: 2, conversationId: CHAT, sender: account, clientId: body.clientId, text: body.text, sentAt };
+  return Response.json({ message }, { status: 201 });
+}
+
 beforeEach(() => {
   account = "ana";
   sockets = [];
+  socketsOpen = true;
+  held = [];
+  const opened = Promise.withResolvers<void>();
+  release = opened.resolve;
+  writes = [];
   refusals = {};
+  refusedBy = 401;
   lost = [];
   requests = [];
   shown = [];
   vi.useFakeTimers();
   vi.stubGlobal("WebSocket", FakeSocket);
-  vi.stubGlobal("fetch", async (url: string) => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe(): void {}
+      disconnect(): void {}
+    },
+  );
+  // jsdom has no animations.
+  Object.defineProperty(Element.prototype, "getAnimations", { configurable: true, value: () => [] });
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
     requests.push(url);
+    if (held.some((end) => url.endsWith(end))) await opened.promise;
     if (lost.some((end) => url.endsWith(end))) throw new TypeError("Failed to fetch");
     const path = Object.keys(refusals).find((end) => url.endsWith(end) && (refusals[end] ?? 0) > 0);
     if (path !== undefined) {
       refusals[path] = (refusals[path] ?? 0) - 1;
-      return Response.json({ error: "unauthorized", reason: "ward_unavailable" }, { status: 401 });
+      return Response.json({ error: "unauthorized", reason: "ward_unavailable" }, { status: refusedBy });
     }
+    const chat = chatRoute(url, init);
+    if (chat !== undefined) return chat;
     if (url.endsWith("/conversations")) return Response.json({ conversations: [group(`${account}'s chat`)] });
     if (url.endsWith("/me")) return Response.json({ subject: account, displayName: account, inboxId: null });
     const user = account && { id: account, username: account, hasPassword: true };
@@ -69,7 +124,10 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   live.stop();
+  drafts.signOut();
+  Reflect.deleteProperty(Element.prototype, "getAnimations");
   vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -197,6 +255,150 @@ describe("a tab whose live connection opens again", () => {
     await pass(30_000);
     screen.getByText("Chats: ana's chat");
     expect(live.connected()).toBe(true);
+  });
+});
+
+describe("a tab that wakes up", () => {
+  const paths = () => [...new Set(requests.map((url) => new URL(url, "http://localhost").pathname))];
+  const questions = () => requests.filter((url) => url.endsWith("/me"));
+  const ACCOUNT = "/satchel-api/api/me";
+  const CHATS = "/satchel-api/api/conversations";
+  const MESSAGES = `${CHATS}/${CHAT}/messages`;
+
+  /** The list and an open chat, as on a wide screen. */
+  async function openTheChat(): Promise<void> {
+    render(
+      createElement(AuthGate, null, createElement(ChatList), createElement(ThreadScreen, { conversationId: CHAT })),
+    );
+    await pass();
+    await pass();
+    screen.getByText("ana's message");
+    expect(live.connected()).toBe(true);
+    expect(writes).toEqual(["ana: seen up to 1"]);
+    writes = [];
+  }
+
+  async function thePageIs(state: "hidden" | "visible"): Promise<void> {
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue(state);
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+  }
+
+  /** The browser stops the page for an hour: its clock goes on, and nothing in it runs. */
+  async function sleepsForAnHour(): Promise<void> {
+    await thePageIs("hidden");
+    vi.setSystemTime(Date.now() + 3_600_000);
+    requests = [];
+  }
+
+  const focus = () => act(async () => void window.dispatchEvent(new Event("focus")));
+
+  async function wakes(): Promise<void> {
+    await thePageIs("visible");
+    await focus();
+  }
+
+  async function send(text: string): Promise<void> {
+    fireEvent.change(screen.getByRole("textbox", { name: "Message" }), { target: { value: text } });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Send" })));
+  }
+
+  it.each([
+    { first: "is shown", wake: wakes },
+    { first: "has the focus", wake: () => focus().then(wakes) },
+  ])("asks only for the account, and then goes over to the other person, when it first $first", async ({ wake }) => {
+    await openTheChat();
+    await sleepsForAnHour();
+    account = "bo";
+    held = ["/me"];
+    await wake();
+    await send("for a friend of Ana");
+    await pass(9_000);
+
+    expect(paths()).toEqual([ACCOUNT]);
+    screen.getByText("ana's message");
+    screen.getByText("Sending…");
+
+    release();
+    await pass();
+    await pass();
+    await pass();
+    screen.getByText("bo's message");
+    expect(screen.queryByText("ana's message")).toBeNull();
+    await pass(60_000);
+    expect(writes).toEqual(["bo: seen up to 1"]);
+    const kept: unknown[] = [];
+    unsent.follow("ana", CHAT, (action) => kept.push(action))();
+    expect(kept).toEqual([
+      { type: "unsentKept", pending: [expect.objectContaining({ text: "for a friend of Ana", status: "failed" })] },
+    ]);
+  });
+
+  it("goes on where it was when it is still the same person, and the text goes out once", async () => {
+    await openTheChat();
+    await sleepsForAnHour();
+    held = ["/me"];
+    await wakes();
+    await send("back again");
+    await pass(3_000);
+    expect(paths()).toEqual([ACCOUNT]);
+    expect(writes).toEqual([]);
+
+    release();
+    await pass();
+    await pass();
+    expect(writes.filter((write) => write.includes("back again"))).toEqual(["ana: back again"]);
+    expect(live.connected()).toBe(true);
+  });
+
+  it("polls after one question when no live connection can be had", async () => {
+    await openTheChat();
+    await sleepsForAnHour();
+    socketsOpen = false;
+    await wakes();
+    await pass(60_000);
+
+    expect(live.connected()).toBe(false);
+    expect(questions()).toHaveLength(1);
+    expect(requests[0]).toBe(ACCOUNT);
+    expect(requests.filter((url) => url.endsWith(CHATS)).length).toBeGreaterThanOrEqual(6);
+    expect(requests.filter((url) => url.includes(MESSAGES)).length).toBeGreaterThanOrEqual(20);
+    expect(screen.queryByText("Can’t reach Satchel. Trying again.")).toBeNull();
+  });
+
+  it("asks again after a question that got no answer, and says so meanwhile", async () => {
+    await openTheChat();
+    await sleepsForAnHour();
+    socketsOpen = false;
+    lost = ["/me"];
+    await wakes();
+    await send("a moment later");
+    await pass(7_000);
+
+    expect(paths()).toEqual([ACCOUNT]);
+    expect(questions().length).toBeGreaterThan(1);
+    screen.getByText("Can’t reach Satchel. Trying again.");
+    screen.getByText("Not sent. Tap to retry");
+
+    lost = [];
+    requests = [];
+    await pass(10_000);
+    expect(questions()).toHaveLength(1);
+    expect(paths()).toEqual([ACCOUNT, MESSAGES, CHATS]);
+    expect(screen.queryByText("Can’t reach Satchel. Trying again.")).toBeNull();
+  });
+
+  it("doesn't take a refused question for a refused text", async () => {
+    await openTheChat();
+    await sleepsForAnHour();
+    socketsOpen = false;
+    refusedBy = 403;
+    refusals["/me"] = Infinity;
+    await wakes();
+    await send("try me again");
+    await pass();
+
+    screen.getByText("Not sent. Tap to retry");
+    expect(writes).toEqual([]);
   });
 });
 

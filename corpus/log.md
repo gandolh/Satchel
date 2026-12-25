@@ -860,3 +860,11 @@ subscription says "Couldn't check notifications. Try again." as before. Built, r
 ## [2026-12-25] todo | Two small things about the error line of the Notifications card
 
 Noticed while brief 47 was built. See [the todo](todos/two-small-things-about-the-notifications-error-line.md).
+
+## [2026-12-25] done | A tab that comes back asks whose account it is first, and the last push waits 14 days
+
+After a break of its live connection, or more than five seconds out of sight, the web app asks for nothing and sends
+nothing until the server has said that the account is still the same ([architecture](wiki/architecture.md#data)). The
+checked model has the step. Before a text is pushed, the server reads the device's subscription again, and the push
+service keeps the last push for 14 days ([push](wiki/push.md)). No word and no control changes. Built, ready for
+deploy, server and web.

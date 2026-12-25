@@ -1,6 +1,6 @@
 ---
 summary: How a stored message becomes a notification - the VAPID keys, who gets it, which devices (a subscription belongs to the session it was saved in, and what happens when that session ends, runs out or can't be checked), what a Ward user sees after 30 days, and where the vendored push library sits.
-updated: 2026-12-23
+updated: 2026-12-25
 ---
 
 # Push
@@ -38,11 +38,14 @@ ends a session deals with its subscription at once, and before a push the server
 **What you see when you signed in with Ward.** Ward ends a session 30 days after the sign-in, however much you use it.
 An open Satchel then shows its sign-in page. When a message comes before you sign in again, the device shows one
 notification, "Sign in again to get notifications", which opens Satchel. It names no person, chat or message, because
-the server can't tell those 30 days from access that was taken away. After it the device stays quiet. Signing in turns
-its notifications on again, with nothing to press.
+the server can't tell those 30 days from access that was taken away. The push service keeps it for 14 days for a device
+that is off, and a text for 24 hours. After it the device stays quiet. Signing in turns its notifications on again,
+with nothing to press.
 
-The server asks Ward before a push, at most every 30 seconds for each session. Ward's "it is over" is written into the
-row whoever hears it, also the check of a request or of the live connection, so it still counts when Ward can't be
-reached later. A new password deletes every subscription of the account but the one of the session it was changed in.
+The server asks Ward before a push, at most every 30 seconds for each session. Right before a text goes out it reads the
+subscription again: a device that the account no longer has in that session gets nothing.
+
+Ward's "it is over" is written into the row whoever hears it, also the check of a request or of the live connection, so
+it still counts when Ward can't be reached later. A new password deletes every subscription of the account but the one of the session it was changed in.
 A row without a session, which a device has until its next start, gets its pushes. `createAccountsWithPush` wraps the
 auth store, so a renewed session moves the end stored here.

@@ -1,6 +1,6 @@
 ---
 name: verify-thread-catch-up
-description: Model-checks how an open chat catches up, so that every stored message reaches the screen once and "seen" is sent only for messages that are there. Use before and after a change to threadReducer, fetchNew, the markSeen effect, unsent.ts, live.ts, polling.ts, the message routes, publish.ts, hub.ts, socket.ts or appendMessage, and when check-models.mjs says verify-thread-catch-up failed.
+description: Model-checks how an open chat catches up, so that every stored message reaches the screen once and "seen" is sent only for messages that are there. Use before and after a change to threadReducer, fetchNew, the markSeen effect, unsent.ts, live.ts, call in api.ts, polling.ts, the message routes, publish.ts, hub.ts, socket.ts or appendMessage, and when check-models.mjs says verify-thread-catch-up failed.
 ---
 
 # Verify catching up on a chat
@@ -15,6 +15,7 @@ on the real chat screen.
 | `CatchUp.tla` | `SeenIsOnTheScreen`: the page sends "seen" only for messages that are there | Your friend reads "Seen", and your list shows no unread message |
 | `CatchUp.tla` | `TryingAgainIsTrue`: "Can't reach Satchel. Trying again." is up only while something is tried again | You think you are cut off |
 | `CatchUp.tla` | `TheMarkerIsOnTheScreen`: your marker on the server covers only messages that are there | The same as for "seen" |
+| `CatchUp.tla` | `OnlyYourAccountIsAsked`: a request for messages, a "seen" or a text goes out only while the page knows whose account the cookie belongs to | The page and the cookie disagree about who you are |
 | `Sending.tla` | `AMessageIsStoredOnce`: a message sent again with its client ID is stored once | Your friend gets it twice, and it can't be taken back |
 | `Sending.tla` | `YourMessageIsThereOnce`: your message is there once, unsent or stored | It looks sent twice, or lost |
 
@@ -61,9 +62,11 @@ to 33 in, it keeps every rule but `TheMarkerIsOnTheScreen`.
   ([messages-and-seen.md](../../../corpus/wiki/messages-and-seen.md)), so this one waits for the owner and has no task.
   `CatchUp.fixed-your-message.cfg` holds with a server that leaves the marker alone, as it does for Claude's replies.
 
-`CatchUp.fixed.cfg` holds the four rules of the screen at once. Three rules no fault broke each have a config that does:
+`CatchUp.fixed.cfg` holds the four rules of the screen at once. Four rules have configs of variants that break them:
 messages added without a look at `seq` (`CatchUp.at-the-end.cfg`), a retry with a new client ID
-(`Sending.new-client-id.cfg`), and an unsent bubble that only the answer takes away (`Sending.answer-only.cfg`).
+(`Sending.new-client-id.cfg`), an unsent bubble that only the answer takes away (`Sending.answer-only.cfg`), and for
+`OnlyYourAccountIsAsked` a question that only the connection waits for (`CatchUp.only-the-connection-asks.cfg`) or
+whose answer still counts after another break (`CatchUp.any-answer.cfg`). `CatchUp.today-account.cfg` holds.
 
 ## Run it
 
@@ -108,9 +111,11 @@ A change to `server/src/db/store.ts` outside `appendMessage`, `listMessages` and
   of times. A request the page gave up on can still arrive, before or after the next one. The chat loads in one page.
   Between two pages, and before the first, `ThreadScreen.tsx` hides a message kept from an earlier visit, because the
   server may have it.
-- A connection that opens again first asks whether the page still has the same account (`stillThisAccount`). In the model
-  the answer lets the catch-up start, and any other answer or none is a dropped connection. Whose messages would come is
-  left out.
+- After a break the page asks whether it still has the same account (`stillThisAccount`), and so does a connection that
+  opens again. Every request waits for that answer (`accountKnown` in `live.ts`, `call` in `api.ts`), and the catch-up
+  starts after it. In the model somebody else signs in while the page is away, and the page asks when it is back. Left
+  out: an answer that lay there while the browser had stopped the page. `live.ts` tells it by its age (`live.test.ts`,
+  "a request").
 - "On the screen" means in the list. A message you have to scroll to counts as there, and so does one under the
   "New messages" button.
 - A connection can die at any moment after its first beat, which the server sends right behind the opening. One that dies

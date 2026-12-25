@@ -47,6 +47,13 @@ function emit(event: AuthEvent): void {
   for (const listener of authListeners) listener(event);
 }
 
+let accountKnown: () => Promise<void> | undefined = () => undefined;
+
+/** `until` is what every request waits for, all but `getMe`, which is the question whose cookie the browser sends. */
+export function holdRequests(until: () => Promise<void> | undefined): void {
+  accountKnown = until;
+}
+
 export function getMe(options?: CallOptions): Promise<MeResponse> {
   return call(routes.me, {}, options);
 }
@@ -152,12 +159,21 @@ async function call<T>(route: CallRoute<T>, parts: CallParts, options: CallOptio
     init.body = JSON.stringify(parts.body);
   }
 
+  if (route.path !== routes.me.path) {
+    const wait = accountKnown();
+    if (wait !== undefined) await wait.catch(rethrowUnasked);
+  }
   const response = await send(url, init, options.signal);
   if (response.status !== 401) return read(route.response, response, signal);
 
   emit("signed-out");
   sessionEnded();
   throw new SignedOut();
+}
+
+/** The request itself never went out, so a refused question must not read as the server's no to it. */
+function rethrowUnasked(error: unknown): never {
+  throw error instanceof ApiError && error.status >= 400 && error.status < 500 ? new NetworkError(error) : error;
 }
 
 async function send(url: string, init: RequestInit, signal: AbortSignal | undefined): Promise<Response> {

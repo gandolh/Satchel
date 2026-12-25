@@ -29,10 +29,14 @@ CONSTANTS
                  \* "stays" or "is hidden" (the code today)
   WritingMarks,  \* TRUE: your marker moves to a message you write (the code today)
   Deaths,        \* TRUE: the live connection can die without a close, and nobody tells the page
-  Beat           \* the server's sign of life: "none", "with each ping", 25 seconds after the opening at the
+  Beat,          \* the server's sign of life: "none", "with each ping", 25 seconds after the opening at the
                  \* earliest, or "also at the opening" (the code today)
+  Others,        \* TRUE: while the page is away, somebody else can sign in in another tab, or you again
+  Asks,          \* what waits after a break until the server says that this is still the same account:
+                 \* "the connection" or "every request" (the code today)
+  Answers        \* which answer counts: "any", or the one to a question "since the break" (the code today)
 
-Idle == [by |-> "nobody", answered |-> FALSE, after |-> 0, last |-> 0, page |-> 0, wasLoaded |-> FALSE]
+Idle == [by |-> "nobody", sent |-> FALSE, answered |-> FALSE, after |-> 0, last |-> 0, page |-> 0, wasLoaded |-> FALSE]
 
 VARIABLES
   stored,    \* how many messages the server has
@@ -46,19 +50,29 @@ VARIABLES
   heard,     \* the last message that came to the page over this connection
   buffered,  \* what live.ts holds back while it asks and syncs
   dead,      \* nothing comes over this connection any more, and no close event says so
-  counting   \* live.ts heard a beat on this connection, so it notices a minute of silence
+  counting,  \* live.ts heard a beat on this connection, so it notices a minute of silence
+  cookie,    \* whose session the browser sends along: "yours" or "another's"
+  known,     \* live.ts: the server has said since the last break that the cookie is yours
+  question   \* the question whose cookie it is, on its way: "none", or the cookie it went out with
 
 chat == <<stored, mine, answers, marker, seenSent>>
 line == <<dead, counting>>
-vars == <<chat, page, request, link, heard, buffered, line>>
+account == <<cookie, known, question>>
+vars == <<chat, page, request, link, heard, buffered, line, account>>
 
 Max(a, b) == IF a > b THEN a ELSE b
 Min(a, b) == IF a < b THEN a ELSE b
 Range(q) == {q[i] : i \in 1..Len(q)}
 Shown == Range(page.shown)
 
+(* web/src/api.ts, call: a request waits here until the account is known. *)
+MayAsk == Asks = "every request" => known
+Forget ==
+  /\ known' = FALSE
+  /\ question' = IF Answers = "since the break" THEN "none" ELSE question
+
 Ask(by, after, n, wasLoaded) ==
-  [by |-> by, answered |-> FALSE, after |-> after, last |-> 0, page |-> n, wasLoaded |-> wasLoaded]
+  [by |-> by, sent |-> MayAsk, answered |-> FALSE, after |-> after, last |-> 0, page |-> n, wasLoaded |-> wasLoaded]
 Running(r) == request[r].by # "nobody"
 Free == {r \in Requests : ~Running(r)}
 FirstFree == CHOOSE r \in Free : \A other \in Free : r <= other
@@ -99,6 +113,9 @@ Init ==
   /\ page = [loaded |-> FALSE, settled |-> FALSE, cursor |-> 0, shown |-> <<>>, offline |-> FALSE, loadError |-> FALSE]
   /\ buffered = <<>>
   /\ dead = FALSE
+  /\ cookie = "yours"
+  /\ known = TRUE
+  /\ question = "none"
   /\ \/ /\ link = "live"
         /\ heard = stored
         /\ counting = (Beat = "also at the opening")
@@ -113,7 +130,7 @@ Init ==
 AppendMessage ==
   /\ stored < MaxStored
   /\ stored' = stored + 1
-  /\ UNCHANGED <<mine, answers, marker, seenSent, page, request, link, heard, buffered, line>>
+  /\ UNCHANGED <<mine, answers, marker, seenSent, page, request, link, heard, buffered, line, account>>
 
 (* The same route when you write. Your marker moves to your own message (store.ts, appendMessage). *)
 AppendYourMessage ==
@@ -123,13 +140,13 @@ AppendYourMessage ==
   /\ mine' = mine \cup {stored + 1}
   /\ answers' = answers \cup {stored + 1}
   /\ marker' = IF WritingMarks THEN stored + 1 ELSE marker
-  /\ UNCHANGED <<seenSent, page, request, link, heard, buffered, line>>
+  /\ UNCHANGED <<seenSent, page, request, link, heard, buffered, line, account>>
 
 (* web/src/thread/model.ts, threadReducer "sendSucceeded": it shows the message and leaves the cursor. *)
 SendSucceeded == \E s \in answers :
   /\ answers' = answers \ {s}
   /\ page' = [page EXCEPT !.shown = IF s \in Shown THEN @ ELSE MergeMessages(@, <<s>>)]
-  /\ UNCHANGED <<stored, mine, marker, seenSent, request, link, heard, buffered, line>>
+  /\ UNCHANGED <<stored, mine, marker, seenSent, request, link, heard, buffered, line, account>>
 
 (* web/src/live.ts, ws.onmessage: shown at once when live, held back while it asks and syncs. *)
 OnMessage ==
@@ -140,14 +157,39 @@ OnMessage ==
   /\ IF link = "live"
      THEN page' = Received(page, heard + 1) /\ UNCHANGED buffered
      ELSE buffered' = Append(buffered, heard + 1) /\ UNCHANGED page
-  /\ UNCHANGED <<chat, request, link, line>>
+  /\ UNCHANGED <<chat, request, link, line, account>>
+
+(* web/src/live.ts, ask: once for everybody who waits. The cookie goes along as it is now. *)
+AskAccount ==
+  /\ ~known
+  /\ question = "none"
+  /\ question' = cookie
+  /\ UNCHANGED <<chat, page, request, link, heard, buffered, line, cookie, known>>
+
+(* The answer. For another's cookie the runs that wait for it end, and the page goes over to them, or asks again. *)
+AccountAnswered ==
+  /\ question # "none"
+  /\ known' = (question = "yours")
+  /\ question' = "none"
+  /\ request' = IF question = "yours" THEN request
+                ELSE [r \in Requests |-> IF Running(r) /\ ~request[r].sent THEN Idle ELSE request[r]]
+  /\ UNCHANGED <<chat, page, link, heard, buffered, line, cookie>>
+
+(* web/src/api.ts, call after its wait: the request goes out. *)
+GoesOut == \E r \in Requests :
+  /\ Running(r)
+  /\ ~request[r].sent
+  /\ MayAsk
+  /\ request' = [request EXCEPT ![r].sent = TRUE]
+  /\ UNCHANGED <<chat, page, link, heard, buffered, line, account>>
 
 (* The server answers GET messages: getConversation and listMessages, with no await between them. *)
 ListMessages == \E r \in Requests :
   /\ Running(r)
+  /\ request[r].sent
   /\ ~request[r].answered
   /\ request' = [request EXCEPT ![r].answered = TRUE, ![r].last = Min(request[r].after + PageSize, stored)]
-  /\ UNCHANGED <<chat, page, link, heard, buffered, line>>
+  /\ UNCHANGED <<chat, page, link, heard, buffered, line, account>>
 
 (* web/src/thread/ThreadScreen.tsx, fetchNew after its await: "loaded" is dispatched, and the next page is asked *)
 (* for from the last message of this one. After the last page the sign comes down.                               *)
@@ -164,7 +206,7 @@ Loaded == \E r \in Requests :
                  offline |-> page.offline /\ more,
                  loadError |-> page.loadError /\ more]
      /\ request' = [request EXCEPT ![r] = IF more THEN Ask(q.by, q.last, q.page + 1, q.wasLoaded) ELSE Idle]
-  /\ UNCHANGED <<chat, link, heard, buffered, line>>
+  /\ UNCHANGED <<chat, link, heard, buffered, line, account>>
 
 (* ThreadScreen.tsx, showLoadFailure. It reads state.loaded from the render in which fetchNew started. When no page *)
 (* was there yet it sets loadError, which is drawn only until the first page is there.                              *)
@@ -181,7 +223,8 @@ GiveUp(r, drops) ==
   /\ buffered' = IF drops THEN <<>> ELSE buffered
   /\ dead' = (dead /\ ~drops)
   /\ counting' = (counting /\ ~drops)
-  /\ UNCHANGED chat
+  /\ IF drops THEN Forget ELSE UNCHANGED <<known, question>>
+  /\ UNCHANGED <<chat, cookie>>
 
 (* A request for messages fails with an error the page retries. *)
 PageFails == \E r \in Requests :
@@ -192,15 +235,17 @@ PageFails == \E r \in Requests :
 PageRefused == \E r \in Requests :
   Refusals /\ Running(r) /\ GiveUp(r, request[r].by = "catch up" /\ Refused = "drops the connection")
 
-LinkIsGone ==
-  /\ link # "down"
+ABreak ==
   /\ link' = "down"
   /\ heard' = 0
   /\ buffered' = <<>>
   /\ dead' = FALSE
   /\ counting' = FALSE
   /\ request' = LeftOver(request, "catch up")
+  /\ Forget
   /\ UNCHANGED <<chat, page>>
+
+LinkIsGone == link # "down" /\ ABreak /\ UNCHANGED cookie
 
 (* web/src/live.ts, ws.onclose: what was on its way over this connection is gone. *)
 OnClose == LinkIsGone
@@ -211,7 +256,7 @@ Dies ==
   /\ link # "down"
   /\ ~dead
   /\ dead' = TRUE
-  /\ UNCHANGED <<chat, page, request, link, heard, buffered, counting>>
+  /\ UNCHANGED <<chat, page, request, link, heard, buffered, counting, account>>
 
 (* server/src/features/live/socket.ts, the beat with a ping, and live.ts, ws.onmessage. *)
 FirstBeat ==
@@ -221,11 +266,18 @@ FirstBeat ==
   /\ ~dead
   /\ ~counting
   /\ counting' = TRUE
-  /\ UNCHANGED <<chat, page, request, link, heard, buffered, dead>>
+  /\ UNCHANGED <<chat, page, request, link, heard, buffered, dead, account>>
 
 (* live.ts, a minute of silence after a beat: the page closes the connection and opens a new one (Opens). While the *)
 (* connection works a beat always comes sooner.                                                                   *)
 Silent == dead /\ counting /\ LinkIsGone
+
+(* web/src/live.ts, onWake after more than five seconds: the page was away, hidden or stopped by the browser, and did *)
+(* nothing meanwhile. Whoever is signed in now is who the cookie belongs to.                                         *)
+WakesUp ==
+  /\ Others
+  /\ cookie' \in {"yours", "another's"}
+  /\ ABreak
 
 (* web/src/polling.ts, usePolling: at once when the connection is lost, then every 3 seconds, one at a time. *)
 Poll ==
@@ -233,26 +285,29 @@ Poll ==
   /\ \A r \in Requests : request[r].by # "poll"
   /\ Free # {}
   /\ request' = FetchNew("poll")
-  /\ UNCHANGED <<chat, page, link, heard, buffered, line>>
+  /\ UNCHANGED <<chat, page, link, heard, buffered, line, account>>
 
-(* web/src/live.ts, ws.onopen: sync up to its first await, the question whether this is still the same account. The *)
-(* server had added the socket to the hub by then, and sent its first beat right behind the opening. The first      *)
-(* connection of all doesn't ask, which is Opens with Sync right behind it.                                         *)
+(* web/src/live.ts, ws.onopen: sync up to its first await, the question whether this is still the same account. It   *)
+(* asks anew, since the socket may be younger than the last answer. The server had added the socket to the hub by   *)
+(* then, and sent its first beat right behind the opening. The first connection of all doesn't ask, which is Opens  *)
+(* with the answer and Sync right behind it.                                                                        *)
 Opens ==
   /\ link = "down"
   /\ link' = "asking"
   /\ heard' = stored
   /\ dead' = FALSE
   /\ counting' = (Beat = "also at the opening")
-  /\ UNCHANGED <<chat, page, request, buffered>>
+  /\ Forget
+  /\ UNCHANGED <<chat, page, request, buffered, cookie>>
 
 (* The same account: the catch-up starts. Any other answer, or none, drops the connection, as OnClose does. *)
 Sync ==
   /\ link = "asking"
+  /\ known
   /\ Free # {}
   /\ link' = "syncing"
   /\ request' = FetchNew("catch up")
-  /\ UNCHANGED <<chat, page, heard, buffered, line>>
+  /\ UNCHANGED <<chat, page, heard, buffered, line, account>>
 
 (* web/src/live.ts, sync after the catch-up: the held-back messages are shown, and the polling stops. *)
 SyncEnds ==
@@ -262,23 +317,27 @@ SyncEnds ==
   /\ page' = ReceivedAll(page, buffered)
   /\ buffered' = <<>>
   /\ request' = LeftOver(request, "poll")
-  /\ UNCHANGED <<chat, heard, line>>
+  /\ UNCHANGED <<chat, heard, line, account>>
 
 (* web/src/thread/ThreadScreen.tsx, the effect that calls markSeen with the newest message from others. *)
 MarkSeen ==
+  /\ MayAsk
   /\ IF Seen = "after a page" THEN page.loaded ELSE page.settled
   /\ \E upTo \in Shown \ mine :
      /\ \A s \in Shown \ mine : s <= upTo
      /\ upTo > marker
      /\ seenSent' = upTo
      /\ marker' = upTo
-  /\ UNCHANGED <<stored, mine, answers, page, request, link, heard, buffered, line>>
+  /\ UNCHANGED <<stored, mine, answers, page, request, link, heard, buffered, line, account>>
 
 Next ==
   \/ AppendMessage
   \/ AppendYourMessage
   \/ SendSucceeded
   \/ OnMessage
+  \/ AskAccount
+  \/ AccountAnswered
+  \/ GoesOut
   \/ ListMessages
   \/ Loaded
   \/ PageFails
@@ -287,6 +346,7 @@ Next ==
   \/ Dies
   \/ FirstBeat
   \/ Silent
+  \/ WakesUp
   \/ Poll
   \/ Opens
   \/ Sync
@@ -317,4 +377,7 @@ TheMarkerIsOnTheScreen == \A s \in (SeenAtOpen + 1)..marker : s \in Shown \cup m
 
 (* "Can't reach Satchel. Trying again." is up only while something is tried again. *)
 TryingAgainIsTrue == SignIsUp => ~Quiet
+
+(* Whenever a request for messages, a "seen" or a text of yours can go out, the cookie that goes along is yours. *)
+OnlyYourAccountIsAsked == MayAsk => cookie = "yours"
 =============================================================================

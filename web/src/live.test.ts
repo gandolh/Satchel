@@ -92,6 +92,8 @@ const settle = () => vi.advanceTimersByTimeAsync(0);
 let sockets: FakeSocket[];
 let sessionEnded: ReturnType<typeof vi.fn<() => void>>;
 let hidden: boolean;
+/** How long the page has been away by now. */
+let away: number;
 /** Answers whether the page still has the account it shows. */
 let sameAccount: ReturnType<typeof vi.fn<() => Promise<boolean>>>;
 let wake: ((awayMs?: number) => void) | undefined;
@@ -107,6 +109,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   sockets = [];
   hidden = false;
+  away = 0;
   wake = undefined;
   sessionEnded = vi.fn<() => void>();
   sameAccount = vi.fn<() => Promise<boolean>>(async () => true);
@@ -125,6 +128,7 @@ beforeEach(() => {
         wake = undefined;
       };
     },
+    awayMs: () => away,
     isHidden: () => hidden,
     random: () => 0.5,
     now: Date.now,
@@ -492,6 +496,210 @@ describe("a connection that opens again", () => {
     await settle();
     expect(caughtUp).toBe(1);
     expect(client.status()).toBe("off");
+  });
+});
+
+describe("a request", () => {
+  /** What became of a request that asks now: "goes out", "waits", or the error it ends with. */
+  function request(): { state: () => string } {
+    let state = "goes out";
+    const wait = client.accountKnown();
+    if (wait !== undefined) {
+      state = "waits";
+      wait.then(
+        () => (state = "goes out"),
+        (error: Error) => (state = error.name),
+      );
+    }
+    return { state: () => state };
+  }
+
+  function questions(): { resolve: (same: boolean) => void; reject: (error: unknown) => void }[] {
+    const asked: ReturnType<typeof questions> = [];
+    sameAccount.mockImplementation(() => {
+      const answer = deferred<boolean>();
+      asked.push(answer);
+      return answer.promise;
+    });
+    return asked;
+  }
+
+  async function openFirst(): Promise<void> {
+    client.start();
+    latest().open();
+    await settle();
+  }
+
+  it("goes out at once at the start and while the connection holds", async () => {
+    client.start();
+    expect(request().state()).toBe("goes out");
+    latest().open();
+    await settle();
+    expect(request().state()).toBe("goes out");
+    expect(sameAccount).not.toHaveBeenCalled();
+  });
+
+  const breaks: { what: string; happens: () => Promise<void> | void }[] = [
+    { what: "the connection broke", happens: () => latest().drop() },
+    { what: "the page was away", happens: () => wake?.(STALE_AFTER_AWAY_MS + 1) },
+    { what: "catching up failed", happens: () => void client.onConnect(() => Promise.reject(new Error("offline"))) },
+    {
+      what: "the connection went silent",
+      happens: () => {
+        latest().send(LIVE_BEAT);
+        vi.advanceTimersByTime(LIVE_SILENCE_MS);
+      },
+    },
+    {
+      what: "the server refused a request while no connection was up",
+      happens: async () => {
+        latest().drop();
+        sameAccount.mockResolvedValueOnce(true);
+        await client.accountKnown();
+        client.refused();
+      },
+    },
+  ];
+
+  it.each(breaks)("waits once $what, and one question lets all of them go", async ({ happens }) => {
+    await openFirst();
+    const asked = questions();
+    await happens();
+    await settle();
+    const waiting = [request(), request()];
+    await settle();
+    expect(waiting.map(({ state }) => state())).toEqual(["waits", "waits"]);
+    expect(asked).toHaveLength(1);
+
+    asked[0]?.resolve(true);
+    await settle();
+    expect(waiting.map(({ state }) => state())).toEqual(["goes out", "goes out"]);
+    expect(request().state()).toBe("goes out");
+  });
+
+  it("needs no second question while no new connection can be had", async () => {
+    await openFirst();
+    latest().drop();
+    request();
+    await settle();
+    for (let n = 0; n < 5; n += 1) {
+      await vi.advanceTimersByTimeAsync(RECONNECT_MAX_MS);
+      latest().drop();
+      expect(request().state()).toBe("goes out");
+    }
+    expect(sameAccount).toHaveBeenCalledOnce();
+  });
+
+  it("doesn't go out for an account that isn't the page's, and the next one asks again", async () => {
+    await openFirst();
+    latest().drop();
+    sameAccount.mockResolvedValueOnce(false);
+    const other = request();
+    await settle();
+    expect(other.state()).toBe("SignedOut");
+
+    const next = request();
+    await settle();
+    expect(next.state()).toBe("goes out");
+    expect(sameAccount).toHaveBeenCalledTimes(2);
+  });
+
+  it("ends like its question when that fails, and the next one asks again", async () => {
+    await openFirst();
+    latest().drop();
+    sameAccount.mockRejectedValueOnce(new RangeError("no network"));
+    const lost = request();
+    await settle();
+    expect(lost.state()).toBe("RangeError");
+
+    const next = request();
+    await settle();
+    expect(next.state()).toBe("goes out");
+  });
+
+  it("isn't let go by an answer from before a break", async () => {
+    await openFirst();
+    const asked = questions();
+    latest().drop();
+    const waiting = request();
+    wake?.(STALE_AFTER_AWAY_MS + 1);
+    asked[0]?.resolve(true);
+    await settle();
+    expect(waiting.state()).toBe("waits");
+    expect(asked).toHaveLength(2);
+
+    asked[1]?.resolve(true);
+    await settle();
+    expect(waiting.state()).toBe("goes out");
+  });
+
+  it("isn't let go by an answer that lay there while the browser had stopped the page", async () => {
+    await openFirst();
+    const asked = questions();
+    latest().drop();
+    const waiting = request();
+    vi.setSystemTime(Date.now() + 10_001);
+    asked[0]?.resolve(true);
+    await settle();
+    expect(waiting.state()).toBe("waits");
+    expect(asked).toHaveLength(2);
+  });
+
+  it("waits when the page was away, also before the page hears that it is back", async () => {
+    await openFirst();
+    const asked = questions();
+    away = STALE_AFTER_AWAY_MS;
+    expect(request().state()).toBe("goes out");
+    away = STALE_AFTER_AWAY_MS + 1;
+    expect(request().state()).toBe("waits");
+    expect(asked).toHaveLength(1);
+  });
+
+  it("waits when the page started hidden and is shown later", async () => {
+    hidden = true;
+    client.start();
+    hidden = false;
+    wake?.();
+    expect(request().state()).toBe("waits");
+  });
+
+  it("ends when its account leaves the page while it waits, whoever comes next", async () => {
+    await openFirst();
+    const asked = questions();
+    latest().drop();
+    const waiting = request();
+    client.stop();
+    client.start();
+    asked[0]?.resolve(true);
+    await settle();
+    expect(waiting.state()).toBe("SignedOut");
+  });
+
+  it("waits for a new question once a connection opens again, and that answer lets the connection go on too", async () => {
+    await openFirst();
+    const asked = questions();
+    latest().drop();
+    const waiting = request();
+    await vi.advanceTimersByTimeAsync(RECONNECT_MIN_MS);
+    latest().open();
+    asked[0]?.resolve(true);
+    await settle();
+    expect(waiting.state()).toBe("waits");
+    expect(asked).toHaveLength(2);
+
+    asked[1]?.resolve(true);
+    await settle();
+    expect(waiting.state()).toBe("goes out");
+    expect(client.status()).toBe("live");
+  });
+
+  it("goes out while the page is away and its own question is answered", async () => {
+    await openFirst();
+    away = STALE_AFTER_AWAY_MS + 1;
+    const refresh = request();
+    await settle();
+    expect(refresh.state()).toBe("goes out");
+    expect(client.status()).toBe("live");
   });
 });
 

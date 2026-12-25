@@ -35,6 +35,9 @@ export interface PushNotifierDeps {
   log: PushLog;
 }
 
+/** The last push comes once, so it waits longer than a text for a device that is off. */
+const LAST_PUSH_TTL_SECONDS = 14 * 24 * 60 * 60;
+
 const lastPush = JSON.stringify({ kind: "sign-in-again" } satisfies SignInAgainPush);
 
 function reasonOf(error: unknown): string {
@@ -44,6 +47,14 @@ function reasonOf(error: unknown): string {
 export function createPushNotifier({ store, checkSession, publicKey, send, log }: PushNotifierDeps): PushNotifier {
   const pending = new Set<Promise<void>>();
 
+  /** Whether the device is still the account's, in the session it was checked in. */
+  function stillSubscribed(subject: string, checked: StoredPushSubscription): boolean {
+    return store
+      .listPushSubscriptions(subject)
+      .some((sub) => sub.endpoint === checked.endpoint && sub.session?.idHash === checked.session?.idHash);
+  }
+
+  /** The last push goes out for a subscription that is deleted, a text only for one that is still there. */
   async function deliver(subject: string, sub: StoredPushSubscription, payload: string): Promise<void> {
     const details = { subject, pushService: pushServiceOf(sub.endpoint) };
     const target = { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } };
@@ -53,8 +64,13 @@ export function createPushNotifier({ store, checkSession, publicKey, send, log }
       if (!store.forgetPushOfSession(sub.endpoint, sub.session?.idHash ?? null)) return;
       log.info(details, "the session of a push subscription has ended; deleted");
       if (session === "over") return;
+    } else if (!stillSubscribed(subject, sub)) {
+      return;
     }
-    const outcome = await deliverPush(send, target, session === "goes-on" ? payload : lastPush);
+    const outcome =
+      session === "goes-on"
+        ? await deliverPush(send, target, payload)
+        : await deliverPush(send, target, lastPush, LAST_PUSH_TTL_SECONDS);
     if (outcome.kind === "gone") {
       store.forgetPushEndpoint(sub.endpoint);
       log.info({ ...details, statusCode: outcome.statusCode }, "push subscription expired; deleted");
