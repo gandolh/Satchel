@@ -875,3 +875,10 @@ A page that loaded in the background, or that shows Settings or New chat before 
 it is after it was away, as an open chat does. A new name, a password and the link to Ward wait for the answer too; a
 sign-out goes at once ([architecture](wiki/architecture.md#data)). No word and no control changes. Built, ready for
 deploy, web only.
+
+## [2026-12-25] maintenance | ward-auth 1.4.0
+
+`server/vendor/ward/` and `web/vendor/ward/` hold ward-auth 1.4.0, byte for byte the libraries repository's copy. No
+code of Satchel changed: `isPublic` already reads the matched route alone, so an address under `/claude/` that no route
+matches answers 401. A session answer that isn't JSON, such as a proxy's own page, counts as Satchel being out of reach:
+the page says so and tries again by itself. It deploys with the next change.
