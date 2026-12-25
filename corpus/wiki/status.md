@@ -1,5 +1,5 @@
 ---
-summary: What is live and what waits, per area. The web page that is live was built on 2026-12-25 from `2122555`, checked byte for byte the same day; the server answers, its commit was not checked. Waiting for a deploy: the Notifications card with no server (brief 47), the account question after a break, ward-auth 1.4.0, and the server halves that still say so below. The Android and reply checks wait on a phone. What waits on the owner and what is still open.
+summary: What is live and what waits, per area. The web page that is live was built on 2026-12-25 from `2122555`, checked byte for byte the same day; the server answers, its commit was not checked. Waiting for a deploy: a long chat at its newest messages (brief 40), the Notifications card with no server (brief 47), the account question after a break, ward-auth 1.4.0, and the server halves that still say so below. The Android and reply checks wait on a phone. What waits on the owner and what is still open.
 updated: 2026-12-25
 ---
 
@@ -11,7 +11,7 @@ up to 2026-12-24 below is live. The server answered its health check the same da
 Which commit it runs was not checked, so an entry with a server half (`satchel all` or
 `satchel server`) keeps its deploy line until someone looks.
 
-**Waiting for a deploy** (2026-12-25): brief 47, the account question after a break or
+**Waiting for a deploy** (2026-12-25): brief 40, brief 47, the account question after a break or
 a page load, the 14 days of the last push, and ward-auth 1.4.0 (see
 [log.md](../log.md)).
 
@@ -23,7 +23,8 @@ a page load, the 14 days of the last push, and ward-auth 1.4.0 (see
 - **Removing a friend** (2026-12-24). A command on the server switches a friend's account off; their messages stay. A request of theirs that is waiting for Ward at that moment is refused too ([brief 43](../briefs/done/43-a-removed-friend-stays-removed.md)). Claude's guide has a ninth rule, about pasted text ([decisions-accounts.md](decisions-accounts.md), [docs/owner-setup.md](../../docs/owner-setup.md), [the brief](../briefs/done/41-a-command-removes-a-friends-account.md)). Ready for deploy: `node cli.ts satchel server` from vps-deploy, and `npm run build` here for the guide.
 - **Notifications with no server** (2026-12-25). When the server doesn't answer, the Notifications card shows what the device knows: blocked, or off and usable ([design.md](design.md), [the brief](../briefs/done/47-with-no-server-the-notifications-card-shows-what-the-device-knows.md)). Ready for deploy: `node cli.ts satchel deploy` from vps-deploy (web only).
 - **Links in messages** (2026-12-24). An `http` or `https` address in a stored message is a link that opens in a new tab ([the brief](../briefs/done/38-a-web-address-in-a-message-is-a-link.md)). Live.
-- **Newest messages, server half** (2026-12-24). The messages route gives a chat's newest messages and the ones before a number; no page asks for them yet (brief 40) ([messages-and-seen.md](messages-and-seen.md), [the brief](../briefs/done/39-the-server-gives-the-newest-messages-first.md)). Ready for deploy: `node cli.ts satchel server` from vps-deploy, before the page of brief 40.
+- **A long chat opens at its newest messages** (2026-12-25). One request brings the newest 200 messages, the older ones come when you scroll up, and the text you read stays in its place. "Seen" goes out once everything you hadn't seen is on the screen ([messages-and-seen.md](messages-and-seen.md), [the brief](../briefs/done/40-a-long-chat-opens-at-its-newest-messages.md)). Ready for deploy: `node cli.ts satchel deploy` from vps-deploy (web only; its server half is below).
+- **Newest messages, server half** (2026-12-24). The messages route gives a chat's newest messages and the ones before a number, which the page of brief 40 asks for ([messages-and-seen.md](messages-and-seen.md), [the brief](../briefs/done/39-the-server-gives-the-newest-messages-first.md)). Live since the rollout of 2026-12-25.
 - **Ward button and the switch** (2026-12-24). The button says that Ward is being opened, and after a failed sign-out the Notifications switch shows what is true ([design.md](design.md), [the brief](../briefs/done/42-the-ward-button-says-that-it-works.md)). Live.
 - **Push 1.1.0** (2026-12-22). The Notifications switch and the sign-out use the vendored library's flow; nothing changes on screen ([architecture.md](architecture.md), Push, [the brief](../briefs/done/26-push-1-1-0-replaces-satchels-own-on-and-off.md)). Live.
 - **`satchel history`** (2026-12-22). With no flag it shows the newest 200 messages, so Claude sees whether a reply arrived ([claude-access.md](claude-access.md), [the brief](../briefs/done/25-satchel-history-starts-with-the-newest-messages.md)). Ready for deploy: `node cli.ts satchel server` from vps-deploy, then `npm run build` here for the linked CLI.

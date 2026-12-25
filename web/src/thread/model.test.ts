@@ -186,6 +186,146 @@ describe("composer rules", () => {
   });
 });
 
+describe("a chat opens at its newest messages", () => {
+  const NONE: Message[] = [];
+  const seqs = (state: ThreadState) => state.messages.map(({ seq }) => seq);
+  const from = (first: number, last: number) =>
+    Array.from({ length: last - first + 1 }, (_, i) => message(first + i, `c${first + i}`, undefined, "friend"));
+  const newest = (messages: Message[], older: boolean, seenUpTo: number) =>
+    ({ type: "loaded", conversation: CONVERSATION, messages, older, seenUpTo }) as const;
+  const below = (before: number, messages: Message[], older: boolean, seenUpTo = 0) =>
+    ({ type: "loaded", conversation: CONVERSATION, messages, before, older, seenUpTo }) as const;
+
+  it("one page is enough when what you saw last is in it", () => {
+    const state = run(initialThreadState, newest(from(5, 7), true, 5));
+    expect(state).toMatchObject({ loaded: true, settled: true, oldest: 5, cursor: 7, older: true });
+  });
+
+  it("one page is enough for a short chat, and for an empty one", () => {
+    expect(run(initialThreadState, newest(from(1, 2), false, 0))).toMatchObject({ settled: true, older: false });
+    const empty = run(initialThreadState, newest(NONE, false, 0));
+    expect(empty).toMatchObject({ loaded: true, settled: true, cursor: 0, older: false });
+    expect(run(empty, { type: "received", message: message(9, "c9") }).cursor).toBe(9);
+  });
+
+  it("settles once the older pages reach what you saw last", () => {
+    const one = run(initialThreadState, newest(from(7, 8), true, 4));
+    expect(one.settled).toBe(false);
+    const two = run(one, below(7, from(5, 6), true, 4));
+    expect(two).toMatchObject({ settled: false, oldest: 5, cursor: 8, older: true });
+    const three = run(two, below(5, from(3, 4), true, 4));
+    expect(three).toMatchObject({ settled: true, oldest: 3, cursor: 8, older: true });
+    expect(seqs(three)).toEqual([3, 4, 5, 6, 7, 8]);
+  });
+
+  it("a page upwards after a failed opening doesn't settle it: what you haven't seen is still below", () => {
+    const opened = run(initialThreadState, newest(from(7, 8), true, 4));
+    const later = run(opened, { type: "loaded", conversation: CONVERSATION, messages: from(9, 9), seenUpTo: 4 });
+    expect(later).toMatchObject({ settled: false, oldest: 7, cursor: 9, older: true });
+  });
+
+  it("a message you write before the older pages are in doesn't count as having seen them", () => {
+    const writtenBetween = run(
+      initialThreadState,
+      newest(from(7, 8), true, 4),
+      { type: "sendStarted", clientId: A, text: "hello" },
+      { type: "sendSucceeded", message: message(9, A) },
+      below(7, from(5, 6), true, 9),
+    );
+    expect(writtenBetween.settled).toBe(false);
+    expect(run(writtenBetween, below(5, from(3, 4), true, 9)).settled, "what you had seen is there").toBe(true);
+
+    const writtenFirst = run(
+      initialThreadState,
+      { type: "sendStarted", clientId: A, text: "hello" },
+      { type: "sendSucceeded", message: message(9, A) },
+      newest([message(8, "c8", undefined, "friend"), message(9, A)], true, 9),
+    );
+    expect(writtenFirst.settled).toBe(false);
+    expect(run(writtenFirst, below(8, from(6, 7), true, 9)).settled).toBe(false);
+    expect(run(writtenFirst, below(8, from(6, 7), false, 9)).settled).toBe(true);
+  });
+
+  it("a kept message that the server had stored doesn't count as having seen the ones before it either", () => {
+    const kept = run(
+      initialThreadState,
+      { type: "unsentKept", pending: [{ clientId: A, text: "hello", status: "failed" }] },
+      newest([message(8, "c8", undefined, "friend"), message(9, A)], true, 9),
+    );
+    expect(kept.pending).toEqual([]);
+    expect(kept.settled).toBe(false);
+  });
+
+  it("starts again at a newest page that doesn't touch what is there", () => {
+    const first = run(initialThreadState, newest(from(5, 6), true, 2));
+    const again = run(first, newest(from(9, 10), true, 2));
+    expect(seqs(again)).toEqual([9, 10]);
+    expect(again).toMatchObject({ settled: false, oldest: 9, cursor: 10, older: true });
+    const late = run(again, below(5, from(3, 4), true, 2));
+    expect(seqs(late), "a page below a gap").toEqual([9, 10]);
+    expect(late).toMatchObject({ settled: false, oldest: 9, older: true });
+  });
+
+  it("joins a newest page that touches, from either side, and leaves out one from before the list", () => {
+    const opened = run(initialThreadState, newest(from(5, 7), true, 2));
+    const up = run(opened, newest(from(7, 9), true, 2));
+    expect(seqs(up)).toEqual([5, 6, 7, 8, 9]);
+    expect(up).toMatchObject({ oldest: 5, cursor: 9 });
+    const down = run(opened, newest(from(4, 6), false, 2));
+    expect(seqs(down)).toEqual([4, 5, 6, 7]);
+    expect(down).toMatchObject({ oldest: 4, cursor: 7, older: false, settled: true });
+    const before = run(opened, newest(from(2, 3), true, 2));
+    expect(seqs(before)).toEqual([5, 6, 7]);
+    expect(before).toMatchObject({ oldest: 5, cursor: 7, older: true, settled: false });
+  });
+
+  it("never takes away what you have been told is seen: a settled chat asks upwards instead of starting again", () => {
+    const settled = run(initialThreadState, newest(from(1, 2), false, 0));
+    const late = run(settled, newest(from(5, 6), true, 2));
+    expect(seqs(late)).toEqual([1, 2]);
+    expect(late).toMatchObject({ settled: true, oldest: 1, cursor: 2, older: false });
+  });
+
+  it("drops the live messages below the first page, and keeps the ones above it", () => {
+    const state = run(
+      initialThreadState,
+      { type: "received", message: message(3, "c3") },
+      { type: "received", message: message(9, "c9") },
+      newest(from(5, 8), true, 0),
+    );
+    expect(seqs(state)).toEqual([5, 6, 7, 8, 9]);
+  });
+
+  it("leaves a message below the list to its page, and takes its unsent bubble away", () => {
+    const opened = run(
+      initialThreadState,
+      { type: "unsentKept", pending: [{ clientId: A, text: "hello", status: "failed" }] },
+      newest(from(5, 6), true, 5),
+    );
+    const answers: Parameters<typeof threadReducer>[1][] = [
+      { type: "sendSucceeded", message: message(2, A) },
+      { type: "received", message: message(2, A) },
+    ];
+    for (const answer of answers) {
+      const state = run(opened, answer);
+      expect(seqs(state), answer.type).toEqual([5, 6]);
+      expect(state.pending, answer.type).toEqual([]);
+      expect(state.cursor, answer.type).toBe(6);
+    }
+    const late = run(opened, { type: "loaded", conversation: CONVERSATION, messages: from(3, 7), seenUpTo: 5 });
+    expect(seqs(late), "a page upwards from before the list").toEqual([5, 6, 7]);
+  });
+
+  it("an older page plays no entrance and doesn't count as added", () => {
+    const opened = run(initialThreadState, newest(from(5, 6), true, 6));
+    const older = run(opened, below(5, from(3, 4), true, 6));
+    expect(entranceOf(older, "c3")).toBe("none");
+    expect(bubbleCount(older)).toBe(bubbleCount(opened));
+    const arrived = run(older, { type: "received", message: message(7, "c7", undefined, "friend") });
+    expect(followAdded(bubbleCount(older), bubbleCount(arrived), { forced: false, atBottom: false })).toBe("pill");
+  });
+});
+
 describe("live events", () => {
   const T1 = "2026-10-09T08:01:00.000Z";
   const T2 = "2026-10-09T08:02:00.000Z";

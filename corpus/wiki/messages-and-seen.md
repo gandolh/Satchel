@@ -1,6 +1,6 @@
 ---
-summary: How messages are numbered, stored and marked seen. The server seq and why gaps are normal, client IDs and safe retries, the forward-only seen marker, how unread counts, ticks, "Seen" lines and group "Seen by" are derived from it, the race the two-call read protects against, and what the checked model of an open chat says: the faults fixed, and one open question about the marker (2026-12-22).
-updated: 2026-12-24
+summary: How messages are numbered, stored and marked seen. The server seq and why gaps are normal, client IDs and safe retries, the forward-only seen marker, how unread counts, ticks, "Seen" lines and group "Seen by" are derived from it, the race the two-call read protects against, how a chat opens at its newest messages and when it counts as seen (2026-12-25), and what the checked model of an open chat says: the faults fixed, and one open question about the marker.
+updated: 2026-12-25
 ---
 
 # Messages and seen
@@ -23,9 +23,8 @@ Nothing ever changes a stored message. Triggers raise on `UPDATE` and
 
 ## Reading a chat
 
-`GET /api/conversations/:id/messages` gives messages oldest first. With `after=N` it counts up from N, which is what the
-page does today. With no `after` it gives the newest ones, and with `before=N` the last ones below N (`before` counts
-when both are sent); those two answers carry `older`, whether there are more before them. The field is optional, so a
+`GET /api/conversations/:id/messages` gives messages oldest first. With `after=N` it counts up from N. With no
+`after` it gives the newest ones, and with `before=N` the last ones below N (`before` counts when both are sent); those two answers carry `older`, whether there are more before them. The field is optional, so a
 page can tell an older server from a chat with nothing older.
 
 ## Sending, and safe retries
@@ -110,28 +109,37 @@ normal, so Claude doesn't report missing messages.
 
 ## How an open chat catches up, and what the model says
 
-An open chat gets its messages in pages of 200 (`fetchNew` in
-[ThreadScreen.tsx](../../web/src/thread/ThreadScreen.tsx)), one by one over the
-live connection, and by polling every 3 seconds while that is down. `cursor` in
-[model.ts](../../web/src/thread/model.ts) is the `seq` the next request starts
-after. Everything up to `cursor` must be on the screen, or it is never fetched.
-So a live message moves `cursor`, and the page sends "seen", only once the last
-page is in (`settled` in the thread state).
+A chat opens at its newest 200 messages, with one request ([brief 40](../briefs/done/40-a-long-chat-opens-at-its-newest-messages.md)).
+After that it gets pages upwards when it reconnects (`fetchNew` in
+[ThreadScreen.tsx](../../web/src/thread/ThreadScreen.tsx)), messages one by one over the live connection, and it polls
+every 3 seconds while that is down. The older ones come a page at a time, when less than one screen is left above or
+with "Load older messages" (`loadOlder`), and the text you read stays in its place.
 
-`.claude/skills/verify-thread-catch-up/` runs these steps in every order
-(2026-12-22). Two rules hold: each message is on the screen once, in the order
-of `seq`, and a message sent again with its client ID is stored once. A chat
-loads in pages of 200 until one isn't full; it stopped at 2000 messages until
-[brief 28](../briefs/done/28-a-chat-shows-all-its-messages-however-long-it-is.md).
-"Seen" is sent only for messages that are there; a live message between two
-pages broke that until
-[brief 29](../briefs/done/29-a-chat-counts-as-loaded-when-its-last-page-is-in.md).
-A page refused with any
-error but a signed-out session or a missing chat drops the live connection, so it is asked for again
-([brief 30](../briefs/done/30-a-refused-page-of-messages-is-asked-for-again.md)). A 401 on any request starts the live
-connection over with backoff (`refused` in [live.ts](../../web/src/live.ts)), and the auth gate stops it when the
-session is over. "Can't reach Satchel. Trying
-again." is drawn only while the live connection isn't up
+In [model.ts](../../web/src/thread/model.ts) nothing is missing from `oldest` to `cursor`. `cursor` is the `seq` the
+next request starts after, and `older` says that the server has messages before `oldest`. "Seen" covers everything up to
+the newest message, so what you haven't seen has to be on the screen first: the opening goes on asking for older pages
+until it reaches what you had seen, and only then is the thread `settled`. A live message moves `cursor`, the page sends
+"seen" and an unsent message from an earlier visit is drawn only from then on. 500 unread messages take three requests.
+An opening that fails between two pages goes on where it was, upwards from `cursor` and then down from `oldest`.
+
+- What you had seen is the lowest marker any answer had since the chat opened. A message you write while older pages are
+  still coming moves the marker on the server, and says nothing about what you have read. If the only marker the page
+  knows is that of a message written here, it loads to the start of the chat.
+- A newest page that doesn't touch the list starts it again, since something may be missing between them. Once the thread
+  is settled it doesn't: the list was told as seen, so the page asks upwards from `cursor` instead.
+- A message below `oldest` never comes in by itself. An unsent one that the server had all along loses its bubble, and
+  the message comes with its page.
+- An answer without `older` is from a server before 2026-12-24. The page then counts up from the first message.
+
+`.claude/skills/verify-thread-catch-up/` runs these steps in every order. Each message is on the screen once, in the
+order of `seq`; a message sent again with its client ID is stored once; "seen" is sent only for messages that are there;
+and once nothing is loading, every message from `oldest` on is there. The faults it found are fixed:
+[brief 28](../briefs/done/28-a-chat-shows-all-its-messages-however-long-it-is.md) (a chat stopped at 2000 messages),
+[brief 29](../briefs/done/29-a-chat-counts-as-loaded-when-its-last-page-is-in.md) (a live message between two pages),
+[brief 30](../briefs/done/30-a-refused-page-of-messages-is-asked-for-again.md): a page refused with any
+error but a signed-out session or a missing chat drops the live connection, so it is asked for again. A 401 on any
+request starts the live connection over with backoff (`refused` in [live.ts](../../web/src/live.ts)), and the auth gate
+stops it when the session is over. "Can't reach Satchel. Trying again." is drawn only while the live connection isn't up
 ([brief 31](../briefs/done/31-the-sign-goes-away-when-the-connection-is-back.md)). A live connection that died without
 a close is replaced after 60 seconds of silence
 ([brief 33](../briefs/done/33-a-dead-live-connection-is-noticed.md)). Each of these paths is replayed in

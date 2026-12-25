@@ -1,5 +1,14 @@
 import { CLAUDE_MEMBER, seenLine, tickState, type Message } from "@satchel/shared";
-import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type AnimationEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type AnimationEvent,
+  type Ref,
+} from "react";
 import { listMessages, markSeen, SignedOut, ApiError } from "../api";
 import { useMe } from "../auth/session";
 import { conversationSubtitle, conversationTitle, hasClaude, withNewerMarkers } from "../chats/conversation";
@@ -28,6 +37,7 @@ import {
   sentHere,
   threadReducer,
   type Entrance,
+  type ThreadAction,
 } from "./model";
 import { SEND_TIMEOUT_MS, unsent } from "./unsent";
 import { cn } from "../lib/cn";
@@ -41,11 +51,22 @@ export interface ThreadScreenProps {
 export const THREAD_POLL_MS = 3000;
 const PAGE = 200;
 
+/** `latest` is the thread after the last action, for code that can't wait for the next render. */
+function useThread() {
+  const [state, setState] = useState(initialThreadState);
+  const latest = useRef(state);
+  const dispatch = useCallback((action: ThreadAction) => {
+    latest.current = threadReducer(latest.current, action);
+    setState(latest.current);
+  }, []);
+  return { state, latest, dispatch };
+}
+
 export function ThreadScreen({ conversationId }: ThreadScreenProps) {
   const me = useMe();
   const visible = usePageVisible();
   const connected = useLiveChats();
-  const [state, dispatch] = useReducer(threadReducer, initialThreadState);
+  const { state, latest, dispatch } = useThread();
   const summary = useConversationSummary(conversationId);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
@@ -67,25 +88,64 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
   const list = useRef<HTMLOListElement>(null);
   const atBottom = useRef(true);
 
-  const fetchNew = async () => {
-    let cursor = state.cursor;
-    let more = true;
-    while (more) {
-      const response = await listMessages(
-        conversationId,
-        { after: cursor, limit: PAGE },
-        { signal: AbortSignal.timeout(SEND_TIMEOUT_MS) },
-      );
-      more = response.messages.length === PAGE;
-      dispatch({
-        type: "loaded",
-        conversation: response.conversation,
-        messages: response.messages,
-        more,
-        quiet: !atBottom.current,
-      });
-      cursor = response.messages.at(-1)?.seq ?? cursor;
+  const olderRow = useRef<HTMLLIElement>(null);
+  const olderButton = useRef<HTMLButtonElement>(null);
+  const [olderState, setOlderState] = useState<OlderState>("button");
+  const olderUnderWay = useRef(0);
+  const focusWasInRow = useRef(false);
+  const noteFocus = () => {
+    focusWasInRow.current = olderRow.current?.contains(document.activeElement) === true;
+  };
+
+  const ask = async (query: { after?: number; before?: number }) => {
+    const { conversation, messages, older } = await listMessages(
+      conversationId,
+      { ...query, limit: PAGE },
+      { signal: AbortSignal.timeout(SEND_TIMEOUT_MS) },
+    );
+    if (query.before !== undefined && older === undefined)
+      throw new Error("This server has no pages of older messages.");
+    if (query.before !== undefined) noteFocus();
+    const more = older === undefined && messages.length === PAGE;
+    dispatch({
+      type: "loaded",
+      conversation,
+      messages,
+      before: query.before,
+      older,
+      seenUpTo: conversation.members.find((member) => member.id === me.subject)?.seenUpTo,
+      more,
+      quiet: !atBottom.current,
+    });
+    return more || latest.current.cursor < (messages.at(-1)?.seq ?? 0);
+  };
+  const askOlder = async () => {
+    const show = (next: OlderState) => {
+      noteFocus();
+      setOlderState(olderUnderWay.current > 0 ? "loading" : next);
+    };
+    olderUnderWay.current += 1;
+    show("loading");
+    let outcome: OlderState = "failed";
+    try {
+      await ask({ before: latest.current.oldest });
+      outcome = "button";
+    } finally {
+      olderUnderWay.current -= 1;
+      show(outcome);
     }
+  };
+  const loadOlder = () => {
+    if (!latest.current.older || olderUnderWay.current > 0) return;
+    askOlder().catch(() => {
+      // The row above the first message says so.
+    });
+  };
+
+  const fetchNew = async () => {
+    let more = true;
+    while (more) more = await ask(latest.current.loaded ? { after: latest.current.cursor } : {});
+    while (!latest.current.settled) await askOlder();
     setOffline(false);
     setLoadError(null);
   };
@@ -141,7 +201,7 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
     );
   }, [visible, state.settled, newestFromOthers, seenBase, conversationId, seenRetry]);
 
-  useEffect(() => unsent.follow(me.subject, conversationId, dispatch), [me.subject, conversationId]);
+  useEffect(() => unsent.follow(me.subject, conversationId, dispatch), [me.subject, conversationId, dispatch]);
   useEffect(
     () => unsent.stored(me.subject, conversationId, state.messages),
     [me.subject, conversationId, state.messages],
@@ -153,10 +213,10 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
     unsent.send(me.subject, conversationId, text);
   };
 
-  // The server may have a message kept from an earlier visit. The last page tells, or no page can be had.
+  // The server may have a message kept from an earlier visit. A settled thread tells, or no page can be had.
   const unsentIsSure = state.settled || offline || loadError !== null;
   const pending = state.pending.filter((bubble) => unsentIsSure || sentHere(state, bubble.clientId));
-  const count = bubbleCount({ messages: state.messages, pending });
+  const count = bubbleCount({ ...state, pending });
   const listed = state.loaded || count > 0;
 
   const lastCount = useRef<number | null>(null);
@@ -165,6 +225,25 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
 
   const now = new Date();
   const timeline = buildTimeline(state.messages, pending, now);
+
+  const firstRow = useRef<HTMLLIElement>(null);
+  const firstPlace = useRef<{ row: HTMLLIElement; bottom: number } | null>(null);
+  const noteFirstPlace = () => {
+    const row = firstRow.current;
+    firstPlace.current = row && { row, bottom: bottomInList(row) };
+  };
+  // What comes in or changes its height above the first message moves the scroller by as much, and the text stays.
+  useLayoutEffect(() => {
+    const was = firstPlace.current;
+    if (scroller.current && was?.row.isConnected) scroller.current.scrollTop += bottomInList(was.row) - was.bottom;
+  }, [state.oldest, state.older, olderState]);
+  useLayoutEffect(noteFirstPlace);
+
+  useLayoutEffect(() => {
+    if (!focusWasInRow.current) return;
+    focusWasInRow.current = false;
+    (olderButton.current ?? olderRow.current ?? list.current)?.focus({ preventScroll: true });
+  }, [state.older, olderState]);
 
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -194,6 +273,7 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
       if (grew || shrank) el.scrollTop = el.scrollHeight;
       height = next;
       viewport = shown;
+      noteFirstPlace();
     });
     observer.observe(ol);
     observer.observe(el);
@@ -205,6 +285,7 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
     if (!el) return;
     atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
     if (atBottom.current) setNewBelow(false);
+    if (el.scrollTop < el.clientHeight && olderState !== "failed") loadOlder();
   };
   const onNewMessages = () => {
     if (scroller.current) jumpToBottom(scroller.current);
@@ -212,8 +293,8 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
 
   const line = seenLine(state.messages, members, me.subject);
   const lineSeq = line?.seq ?? null;
-  const [lineAtLoad, setLineAtLoad] = useState<{ seq: number | null } | null>(null);
-  if (state.settled && lineAtLoad === null) setLineAtLoad({ seq: lineSeq });
+  const [lineAtLoad, setLineAtLoad] = useState<{ seq: number | null; oldest: number } | null>(null);
+  if (state.settled && lineAtLoad?.oldest !== state.oldest) setLineAtLoad({ seq: lineSeq, oldest: state.oldest });
   const lineMoved = lineAtLoad !== null && lineSeq !== lineAtLoad.seq;
   const senderName = (message: Message) => members.find((member) => member.id === message.sender)?.displayName ?? "";
   const otherMember = members.find((member) => member.id !== me.subject);
@@ -232,16 +313,18 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
         tag={conversation && hasClaude(conversation) && <AiTag />}
         leading={conversation && <Avatar name={title} claude={isInbox} size="sm" />}
       />
-      <div className={screenBody} ref={scroller} onScroll={onScroll}>
+      <div className={cn(screenBody, "[overflow-anchor:none]")} ref={scroller} onScroll={onScroll}>
         {!listed ? (
           loading
         ) : (
           <ol
             ref={list}
-            className={cn("flex min-h-full flex-col justify-end gap-0.5 py-3 wide:px-6 wide:py-4", safeX)}
+            className={cn("flex min-h-full flex-col justify-end gap-0.5 py-3 outline-none wide:px-6 wide:py-4", safeX)}
             aria-label="Messages"
+            tabIndex={-1}
           >
-            {conversation && conversation.kind !== "inbox" && (
+            {state.older && <OlderRow state={olderState} row={olderRow} button={olderButton} onLoad={loadOlder} />}
+            {!state.older && conversation && conversation.kind !== "inbox" && (
               <li className="my-2 flex justify-center">
                 <span className={pill}>Claude has no access to this chat</span>
               </li>
@@ -290,6 +373,7 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
               return (
                 <li
                   key={item.key}
+                  ref={message === state.messages[0] ? firstRow : undefined}
                   className={cn(messageRow, own ? "items-end" : "items-start", gap && "mt-2", ENTRANCE[entrance])}
                   onAnimationEnd={onAnimationEnd}
                 >
@@ -354,6 +438,42 @@ export function ThreadScreen({ conversationId }: ThreadScreenProps) {
       <Composer account={me.subject} conversationId={conversationId} onSend={send} sharedText={draft} />
     </section>
   );
+}
+
+type OlderState = "button" | "loading" | "failed";
+
+interface OlderRowProps {
+  state: OlderState;
+  row: Ref<HTMLLIElement>;
+  button: Ref<HTMLButtonElement>;
+  onLoad: () => void;
+}
+
+/**
+ * Above the first message while the server has older ones. One height in every state, but for a failure on a phone,
+ * whose words need a line of their own.
+ */
+function OlderRow({ state, row, button, onLoad }: OlderRowProps) {
+  return (
+    <li
+      ref={row}
+      tabIndex={-1}
+      className="my-2 flex min-h-12 flex-wrap items-center justify-center gap-x-3 gap-y-2 text-center text-compact text-ink-2"
+    >
+      {state === "loading" && <p role="status">Loading older messages…</p>}
+      {state === "failed" && <p role="alert">Couldn’t load older messages.</p>}
+      {state !== "loading" && (
+        <Button ref={button} variant="quiet" onClick={onLoad}>
+          Load older messages
+        </Button>
+      )}
+    </li>
+  );
+}
+
+/** How far the bottom of a row is from the top of its list. */
+function bottomInList(row: HTMLLIElement): number {
+  return row.getBoundingClientRect().bottom - (row.parentElement?.getBoundingClientRect().top ?? 0);
 }
 
 const pill = "rounded-pill bg-control px-3 py-1 text-small font-semibold text-muted";

@@ -1,6 +1,7 @@
 ------------------------------ MODULE CatchUp ------------------------------
 (***************************************************************************)
-(* One open chat catches up: in pages when it opens or reconnects, one by  *)
+(* One open chat catches up: the newest page when it opens, older pages     *)
+(* down to what you have seen, pages upwards when it reconnects, one by    *)
 (* one over the live connection, and by polling while that is down. The    *)
 (* page and the server each run one thing at a time, so only an await lets *)
 (* something else in. The messages of the chat are 1, 2, 3, ... here; the  *)
@@ -14,14 +15,18 @@ CONSTANTS
   MaxStored,     \* messages at the end
   YouWrite,      \* TRUE: you write some of the new ones
   PageSize,      \* messages in a page (200 in the code)
-  MaxPages,      \* pages one fetchNew asks for. 0: it goes on until a page isn't full (the code today)
-  Requests,      \* the fetchNew runs that can be under way at once
+  Requests,      \* the fetchNew and loadOlder runs that can be under way at once
   Failures,      \* TRUE: a request for messages can fail: no network, a timeout, a 5xx
   Refusals,      \* TRUE: it can also fail with an error the page doesn't retry: a 4xx, an answer it can't read
-  Cursor,        \* when a live message moves the cursor, which is where the next request starts:
-                 \*   "after a page"     as soon as one page is loaded
-                 \*   "after all pages"  once the last page was loaded (the code today)
-  Seen,          \* when "seen" is sent: "after a page" or "after all pages" (the code today)
+  Seen,          \* when "seen" is sent: "after a page" or "after all pages" (the code today), which is once everything
+                 \* you hadn't seen is there
+  SeenBefore,    \* what you had seen, down to which the page loads:
+                 \*   "your marker"       as the last answer has it, also when a message of yours moved it
+                 \*   "at the opening"    as the first answer had it, and never a message written here (the code today)
+  Gap,           \* a newest page above everything that is there, so that something between them can be missing:
+                 \*   "is merged"         as if it touched
+                 \*   "starts again"      the list begins at this page, whatever was there
+                 \*   "starts again until settled"  after that the page asks upwards instead (the code today)
   Merge,         \* "by seq" (the code today) or "at the end"
   Refused,       \* a catch-up that failed with such an error "is over" or "drops the connection" (the code
                  \* today), as after any other failure
@@ -36,7 +41,8 @@ CONSTANTS
                  \* "the connection" or "every request" (the code today)
   Answers        \* which answer counts: "any", or the one to a question "since the break" (the code today)
 
-Idle == [by |-> "nobody", sent |-> FALSE, answered |-> FALSE, after |-> 0, last |-> 0, page |-> 0, wasLoaded |-> FALSE]
+Idle == [by |-> "nobody", sent |-> FALSE, answered |-> FALSE, asks |-> "newest", from |-> 0,
+         first |-> 0, last |-> 0, older |-> FALSE, marker |-> 0, wasLoaded |-> FALSE]
 
 VARIABLES
   stored,    \* how many messages the server has
@@ -44,8 +50,9 @@ VARIABLES
   answers,   \* those whose answer to the send is on its way to the page
   marker,    \* your seen marker on the server
   seenSent,  \* the highest number the page sent as "seen"
-  page,      \* ThreadState: [loaded, settled, cursor, shown], and ThreadScreen's offline and loadError
-  request,   \* [Requests -> one run of fetchNew]
+  page,      \* ThreadState: [loaded, settled, oldest, cursor, older, seenBefore, shown], and ThreadScreen's offline and
+             \* loadError. Nothing is missing from oldest to cursor, and older says that the server has some before.
+  request,   \* [Requests -> one run of fetchNew, or of loadOlder, which is by "the reader"]
   link,      \* the live connection: "down", "asking" (is this still the same account?), "syncing" or "live"
   heard,     \* the last message that came to the page over this connection
   buffered,  \* what live.ts holds back while it asks and syncs
@@ -71,12 +78,15 @@ Forget ==
   /\ known' = FALSE
   /\ question' = IF Answers = "since the break" THEN "none" ELSE question
 
-Ask(by, after, n, wasLoaded) ==
-  [by |-> by, sent |-> MayAsk, answered |-> FALSE, after |-> after, last |-> 0, page |-> n, wasLoaded |-> wasLoaded]
+(* asks: the "newest" page, the one "after" a number, or the one "before" it. *)
+Ask(by, asks, from, wasLoaded) ==
+  [Idle EXCEPT !.by = by, !.sent = MayAsk, !.asks = asks, !.from = from, !.wasLoaded = wasLoaded]
 Running(r) == request[r].by # "nobody"
 Free == {r \in Requests : ~Running(r)}
 FirstFree == CHOOSE r \in Free : \A other \in Free : r <= other
-FetchNew(by) == [request EXCEPT ![FirstFree] = Ask(by, page.cursor, 1, page.loaded)]
+FetchNew(by) ==
+  [request EXCEPT ![FirstFree] =
+    IF page.loaded THEN Ask(by, "after", page.cursor, TRUE) ELSE Ask(by, "newest", 0, FALSE)]
 
 (* A run that nobody waits for any more goes on: nothing aborts it, and what it brings is still shown. *)
 LeftOver(requests, by) ==
@@ -93,12 +103,14 @@ MergeMessages(q, incoming) ==
   ELSE IF incoming = <<>> THEN q
   ELSE MergeMessages(Insert(q, Head(incoming)), Tail(incoming))
 
+(* A message below oldest doesn't come in by itself: it comes with its page. *)
+From(n, q) == SelectSeq(q, LAMBDA s : s >= n)
+OneMore(p, s) == IF s \in Range(p.shown) \/ s < p.oldest THEN p.shown ELSE MergeMessages(p.shown, <<s>>)
+
 (* web/src/thread/model.ts, threadReducer "received". *)
 Received(p, s) ==
   IF s \in Range(p.shown) THEN p
-  ELSE [p EXCEPT !.shown = MergeMessages(p.shown, <<s>>),
-                 !.cursor = IF IF Cursor = "after a page" THEN p.loaded ELSE p.settled
-                            THEN Max(p.cursor, s) ELSE p.cursor]
+  ELSE [p EXCEPT !.shown = OneMore(p, s), !.cursor = IF p.settled THEN Max(p.cursor, s) ELSE p.cursor]
 
 RECURSIVE ReceivedAll(_, _)
 ReceivedAll(p, q) == IF q = <<>> THEN p ELSE ReceivedAll(Received(p, Head(q)), Tail(q))
@@ -110,7 +122,8 @@ Init ==
   /\ answers = {}
   /\ marker = SeenAtOpen
   /\ seenSent = 0
-  /\ page = [loaded |-> FALSE, settled |-> FALSE, cursor |-> 0, shown |-> <<>>, offline |-> FALSE, loadError |-> FALSE]
+  /\ page = [loaded |-> FALSE, settled |-> FALSE, oldest |-> 0, cursor |-> 0, older |-> FALSE,
+             seenBefore |-> MaxStored + 1, shown |-> <<>>, offline |-> FALSE, loadError |-> FALSE]
   /\ buffered = <<>>
   /\ dead = FALSE
   /\ cookie = "yours"
@@ -119,11 +132,11 @@ Init ==
   /\ \/ /\ link = "live"
         /\ heard = stored
         /\ counting = (Beat = "also at the opening")
-        /\ request = [r \in Requests |-> IF r = 1 THEN Ask("catch up", 0, 1, FALSE) ELSE Idle]
+        /\ request = [r \in Requests |-> IF r = 1 THEN Ask("catch up", "newest", 0, FALSE) ELSE Idle]
      \/ /\ link = "down"
         /\ heard = 0
         /\ counting = FALSE
-        /\ request = [r \in Requests |-> IF r = 1 THEN Ask("poll", 0, 1, FALSE) ELSE Idle]
+        /\ request = [r \in Requests |-> IF r = 1 THEN Ask("poll", "newest", 0, FALSE) ELSE Idle]
 
 (* server/src/features/conversations/routes.ts, POST messages: appendMessage, then live.messageStored, *)
 (* with no await between them. Someone else writes.                                                      *)
@@ -145,7 +158,7 @@ AppendYourMessage ==
 (* web/src/thread/model.ts, threadReducer "sendSucceeded": it shows the message and leaves the cursor. *)
 SendSucceeded == \E s \in answers :
   /\ answers' = answers \ {s}
-  /\ page' = [page EXCEPT !.shown = IF s \in Shown THEN @ ELSE MergeMessages(@, <<s>>)]
+  /\ page' = [page EXCEPT !.shown = OneMore(page, s)]
   /\ UNCHANGED <<stored, mine, marker, seenSent, request, link, heard, buffered, line, account>>
 
 (* web/src/live.ts, ws.onmessage: shown at once when live, held back while it asks and syncs. *)
@@ -183,35 +196,93 @@ GoesOut == \E r \in Requests :
   /\ request' = [request EXCEPT ![r].sent = TRUE]
   /\ UNCHANGED <<chat, page, link, heard, buffered, line, account>>
 
-(* The server answers GET messages: getConversation and listMessages, with no await between them. *)
+(* The server answers GET messages: getConversation, then newestMessages or listMessages, with no await between    *)
+(* them. Your marker counts from an answer with the newest page, because no later one has a lower marker.          *)
+Answer(q) ==
+  LET last == CASE q.asks = "newest" -> stored
+                [] q.asks = "after"  -> Min(q.from + PageSize, stored)
+                [] q.asks = "before" -> q.from - 1
+      first == IF q.asks = "after" THEN q.from + 1 ELSE IF last > PageSize THEN last + 1 - PageSize ELSE 1
+  IN [q EXCEPT !.answered = TRUE, !.first = first, !.last = last,
+               !.older = (q.asks # "after" /\ first > 1),
+               !.marker = IF q.asks = "newest" \/ SeenBefore = "your marker" THEN marker ELSE MaxStored + 1]
+
 ListMessages == \E r \in Requests :
   /\ Running(r)
   /\ request[r].sent
   /\ ~request[r].answered
-  /\ request' = [request EXCEPT ![r].answered = TRUE, ![r].last = Min(request[r].after + PageSize, stored)]
+  /\ request' = [request EXCEPT ![r] = Answer(request[r])]
   /\ UNCHANGED <<chat, page, link, heard, buffered, line, account>>
 
-(* web/src/thread/ThreadScreen.tsx, fetchNew after its await: "loaded" is dispatched, and the next page is asked *)
-(* for from the last message of this one. After the last page the sign comes down.                               *)
+(* web/src/thread/model.ts, threadReducer "loaded": where the messages of an answer go. *)
+Messages(q) == [i \in 1..(q.last + 1 - q.first) |-> q.first + i - 1]
+IsFull(q) == Len(Messages(q)) = PageSize
+
+StartsAt(p, q) ==
+  [p EXCEPT !.loaded = TRUE, !.settled = FALSE, !.oldest = IF q.last = 0 THEN 0 ELSE q.first, !.cursor = q.last,
+            !.older = q.older, !.shown = MergeMessages(From(q.first, p.shown), Messages(q))]
+Joins(p, q) ==
+  [p EXCEPT !.oldest = Min(p.oldest, q.first), !.cursor = Max(p.cursor, q.last),
+            !.older = IF q.first <= p.oldest THEN q.older ELSE p.older,
+            !.shown = MergeMessages(p.shown, Messages(q))]
+WithNewest(p, q) ==
+  IF ~p.loaded THEN StartsAt(p, q)
+  ELSE IF q.last < Max(p.oldest, 1) THEN p
+  ELSE IF q.first <= p.cursor \/ Gap = "is merged" THEN Joins(p, q)
+  ELSE IF p.settled /\ Gap = "starts again until settled" THEN p
+  ELSE StartsAt(p, q)
+WithLater(p, q) ==
+  [p EXCEPT !.cursor = Max(p.cursor, q.last), !.shown = MergeMessages(p.shown, From(p.oldest, Messages(q)))]
+WithOlder(p, q) == IF q.from < p.oldest THEN p ELSE Joins(p, q)
+
+(* What you hadn't seen is there. A message you wrote here moved the marker, past what may not be there. *)
+ReachesSeen(p) ==
+  \/ ~p.older
+  \/ p.oldest <= p.seenBefore /\ (SeenBefore = "at the opening" => p.seenBefore \notin mine)
+
+AfterPage(p, q) ==
+  LET with == CASE q.asks = "newest" -> WithNewest(p, q)
+                [] q.asks = "after"  -> WithLater(p, q)
+                [] q.asks = "before" -> WithOlder(p, q)
+      seen == [with EXCEPT !.seenBefore = IF SeenBefore = "your marker" THEN q.marker ELSE Min(@, q.marker)]
+      more == q.asks = "after" /\ IsFull(q)
+  IN [seen EXCEPT !.settled = @ \/ (~more /\ ReachesSeen(seen))]
+
+(* web/src/thread/ThreadScreen.tsx, fetchNew after its await: "loaded" is dispatched, and the thread as it is then   *)
+(* says what to ask next. It goes upwards while the pages are full or the newest page wasn't taken, then down until  *)
+(* the thread is settled. After its last page the sign comes down. loadOlder asks for one page.                      *)
+GoesOn(p, q) ==
+  IF q.by = "the reader" THEN Idle
+  ELSE IF (q.asks = "after" /\ IsFull(q)) \/ p.cursor < q.last THEN Ask(q.by, "after", p.cursor, q.wasLoaded)
+  ELSE IF ~p.settled THEN Ask(q.by, "before", p.oldest, q.wasLoaded)
+  ELSE Idle
+
 Loaded == \E r \in Requests :
   /\ request[r].answered
   /\ LET q == request[r]
-         messages == [i \in 1..(q.last - q.after) |-> q.after + i]
-         more == Len(messages) = PageSize /\ (MaxPages = 0 \/ q.page < MaxPages)
+         after == AfterPage(page, q)
+         next == GoesOn(after, q)
+         isOver == next = Idle /\ q.by # "the reader"
      IN
-     /\ page' = [loaded |-> TRUE,
-                 settled |-> page.settled \/ ~more,
-                 cursor |-> IF messages = <<>> THEN page.cursor ELSE Max(page.cursor, q.last),
-                 shown |-> MergeMessages(page.shown, messages),
-                 offline |-> page.offline /\ more,
-                 loadError |-> page.loadError /\ more]
-     /\ request' = [request EXCEPT ![r] = IF more THEN Ask(q.by, q.last, q.page + 1, q.wasLoaded) ELSE Idle]
+     /\ page' = [after EXCEPT !.offline = @ /\ ~isOver, !.loadError = @ /\ ~isOver]
+     /\ request' = [request EXCEPT ![r] = next]
   /\ UNCHANGED <<chat, link, heard, buffered, line, account>>
 
+(* ThreadScreen.tsx, loadOlder: you scroll up, or press "Load older messages". One page at a time. *)
+LoadOlder ==
+  /\ page.loaded
+  /\ page.older
+  /\ \A r \in Requests : ~(Running(r) /\ request[r].asks = "before")
+  /\ Free # {}
+  /\ request' = [request EXCEPT ![FirstFree] = Ask("the reader", "before", page.oldest, TRUE)]
+  /\ UNCHANGED <<chat, page, link, heard, buffered, line, account>>
+
 (* ThreadScreen.tsx, showLoadFailure. It reads state.loaded from the render in which fetchNew started. When no page *)
-(* was there yet it sets loadError, which is drawn only until the first page is there.                              *)
+(* was there yet it sets loadError, which is drawn only until the first page is there. A failed loadOlder says so in *)
+(* the row above the first message.                                                                                 *)
 ShowLoadFailure(q) ==
-  IF q.wasLoaded THEN [page EXCEPT !.offline = TRUE] ELSE [page EXCEPT !.loadError = TRUE]
+  IF q.by = "the reader" THEN page
+  ELSE IF q.wasLoaded THEN [page EXCEPT !.offline = TRUE] ELSE [page EXCEPT !.loadError = TRUE]
 
 (* What a request that failed leaves behind. A catch-up drops its connection (live.ts, drop), and the page polls *)
 (* again; a poll comes again in 3 seconds.                                                                       *)
@@ -340,6 +411,7 @@ Next ==
   \/ GoesOut
   \/ ListMessages
   \/ Loaded
+  \/ LoadOlder
   \/ PageFails
   \/ PageRefused
   \/ OnClose
@@ -363,8 +435,11 @@ Quiet ==
   /\ \A r \in Requests : ~Running(r)
 SignIsUp == page.offline /\ (Sign = "is hidden" => link # "live")
 
-(* 1. Once nothing is loading and no sign is up, every stored message is on the screen. *)
-EveryMessageIsOnTheScreen == Quiet /\ page.loaded /\ ~SignIsUp => 1..stored \subseteq Shown
+(* 1. Once nothing is loading and no sign is up, every stored message from oldest on is on the screen, and older is *)
+(* true when there is one before it.                                                                                *)
+EveryMessageIsOnTheScreen ==
+  Quiet /\ page.loaded /\ ~SignIsUp =>
+    \A s \in 1..stored : IF s >= page.oldest THEN s \in Shown ELSE page.older
 
 (* 2. Each message is there once, in the order of seq. *)
 EachMessageOnceInOrder == \A i, j \in 1..Len(page.shown) : i < j => page.shown[i] < page.shown[j]

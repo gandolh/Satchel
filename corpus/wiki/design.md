@@ -22,6 +22,11 @@ any messenger. The mockups are in the design artifact linked from
   Composer at the bottom: a text field that grows to five lines and a Send
   button, 48 px tall, the thread's one filled primary (empty, it is a pale clay
   wash with muted text). Enter sends on desktop; Shift+Enter is a new line.
+  A long chat opens at its newest messages. While older ones aren't loaded, one row stands above the first message:
+  "Loading older messages…", or the quiet button "Load older messages", after a failure with "Couldn’t load older
+  messages." before it. At the start of the chat the pill "Claude has no access to this chat" stands there. The text
+  stays in its place when messages come in above or the row changes its height, and the focus goes from the button to
+  the row and back, or to the list when nothing older is left (2026-12-25).
 - **Settings.** Signed-in name and Sign out, then Notifications (everyone),
   then Connect Claude (the owner only).
 

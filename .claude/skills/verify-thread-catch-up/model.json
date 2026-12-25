@@ -16,11 +16,13 @@
   "runs": {
     "CatchUp.today.cfg": "holds",
     "CatchUp.today-long-chat.cfg": "holds",
-    "CatchUp.ten-pages.cfg": "EveryMessageIsOnTheScreen",
     "CatchUp.today-missing.cfg": "holds",
-    "CatchUp.early-cursor.cfg": "EveryMessageIsOnTheScreen",
+    "CatchUp.merged-gap.cfg": "EveryMessageIsOnTheScreen",
     "CatchUp.today-seen.cfg": "holds",
-    "CatchUp.early-seen.cfg": "SeenIsOnTheScreen",
+    "CatchUp.first-page-seen.cfg": "SeenIsOnTheScreen",
+    "CatchUp.always-starts-again.cfg": "SeenIsOnTheScreen",
+    "CatchUp.today-seen-your-message.cfg": "holds",
+    "CatchUp.marker-you-moved.cfg": "SeenIsOnTheScreen",
     "CatchUp.today-refused.cfg": "holds",
     "CatchUp.refused-is-over.cfg": "EveryMessageIsOnTheScreen",
     "CatchUp.today-sign.cfg": "holds",
@@ -33,8 +35,6 @@
     "CatchUp.any-answer.cfg": "OnlyYourAccountIsAsked",
     "CatchUp.today-your-message.cfg": "TheMarkerIsOnTheScreen",
     "CatchUp.at-the-end.cfg": "EachMessageOnceInOrder",
-    "CatchUp.only-seen.cfg": "SeenIsOnTheScreen",
-    "CatchUp.only-refused.cfg": "EveryMessageIsOnTheScreen",
     "CatchUp.only-sign.cfg": "EveryMessageIsOnTheScreen",
     "CatchUp.fixed.cfg": "holds",
     "CatchUp.fixed-your-message.cfg": "holds",
@@ -45,8 +45,8 @@
   },
   "confirmed": {
     "code": {
-      "web/src/thread/model.ts": "9d8d8309150ce4d0f896fe9e9dbc2195c70e9e76",
-      "web/src/thread/ThreadScreen.tsx": "fb22b6cf325cdc7653c6efdaadf3f9cbc914f6ad",
+      "web/src/thread/model.ts": "aff50ed2b9ff5904dc92b83fa0708ee51f15697b",
+      "web/src/thread/ThreadScreen.tsx": "f49176bb44e9c21b148f2d658b6abeee9d371a30",
       "web/src/thread/unsent.ts": "3f895169348cb2d751f72caf98e895eff23fe449",
       "web/src/live.ts": "7d6f0fee8e0d37b8dd9be4940dab79bef468babf",
       "web/src/api.ts": "9aee42ea4af0b587e2472bc5570340d53763b0fd",
@@ -58,6 +58,6 @@
       "server/src/features/live/socket.ts": "0444fb32f23417030e6371114f5b8ad8a0694968",
       "server/src/db/store.ts": "4a15370a5fa8d279280aaccdcb73af7afffb48e6"
     },
-    "model": "8d8ac07381f77d5298614ba418ad9f1092c4d199fda719dc9c70dbc222b611b7"
+    "model": "13c5620e2a18376629e8b33d01000db4761cc95b234095c74c2aad601d734e4f"
   }
 }

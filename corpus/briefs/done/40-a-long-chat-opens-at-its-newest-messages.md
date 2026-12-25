@@ -120,3 +120,49 @@ The row above the first message, in the style of "Loading messages…":
 - The tests in `web/src/live.test.ts` and `web/src/thread/unsent.test.ts` pass unchanged.
 - `npm run check` exits 0, and `npm run test:e2e -w @satchel/web` passes. Deploy step, the owner's: `satchel server`
   with brief 39 in it, then `satchel deploy`.
+
+## Outcome (2026-12-26)
+
+Built in the commit ending in "(brief 40)". A chat opens with one request for its newest 200 messages. Older pages follow
+down to what you had seen, then "seen" goes out once; the rest comes when less than one screen is left above, or with the
+button.
+
+**The model.** It has the new order, and every config gives its recorded result. The two new ones: `CatchUp.first-page-seen.cfg`
+breaks `SeenIsOnTheScreen`, and `CatchUp.merged-gap.cfg` breaks `EveryMessageIsOnTheScreen`. Two more hold what this brief
+didn't foresee, see below: `CatchUp.always-starts-again.cfg` and `CatchUp.marker-you-moved.cfg`, both breaking
+`SeenIsOnTheScreen`. Five configs went, since their path can't happen any more: `ten-pages`, `early-cursor`, `early-seen`,
+`only-seen` and `only-refused`, and with them the constants `MaxPages` and `Cursor`. `refused-is-over` and `only-sign` now
+begin with one message and get one more, because a refused page upwards is what still breaks them.
+
+**In the browser**, against a throwaway server with invented people and a chat of 1,000 messages at 390 px, in Chromium
+and in Firefox. Opening made one request, and the way up to the first message four more. The message at the top of the
+screen was at the same place in every frame: before and after the first older page at 127 and 127 px in Chromium, 176 and
+176 px in Firefox; at a failure and at the start of the chat 176 and 176 px in both. With 450 unread messages the opening
+made three requests and sent "seen" once. A message from a friend raised "New messages", an older page didn't. The focus
+went from the button to the row, back to the button after a page and after a failure, and to the list at the start.
+
+**Beside the drawing** no difference in the nine pictures: the row is 24, 48, 48 and 68 px high, on a computer 24 and
+48 px. Not drawn, and there now: the app's focus ring around the row, for a keyboard, while a page loads.
+
+What differs from the text above, each because a rule or a person would have lost by it:
+
+- **A thread that is settled doesn't start again** at a newest page that doesn't touch it. "Seen" was sent for the list by
+  then, and dropping it breaks `SeenIsOnTheScreen`. The page leaves the answer out and asks upwards from `cursor`.
+- **"Your own seen marker" is the lowest one any answer had since the opening.** A message you write before the older pages
+  are in moves the marker past what you haven't seen. When the only marker known is that of a message written here, the
+  page loads to the start of the chat. So the state has three more values: `seenBefore`, `written`, and `startedAt` for
+  the count that `followAdded` gets.
+- **After a failure only the button asks again.** Every move of the finger would send the next request otherwise.
+- **An answer to a request for older messages that comes without `older`** is a failure: that server doesn't know the
+  question, and its answer is the start of the chat.
+- **The text is held by the first message's lower edge**, not by the distance from the bottom, so a message that comes in
+  below at the same moment moves nothing.
+
+One case where the text moves: on a phone, after a failure, with the list scrolled to its very top. A press on the button
+makes the row 20 px shorter there, and the list has no 20 px left to scroll. After the failure itself the list is 20 px down,
+so it takes a scroll to the top first.
+
+Not tried: WebKit, a real phone.
+
+Ready for deploy: `node cli.ts satchel deploy` from vps-deploy (web only). The server of brief 39 is live since
+2026-12-25.

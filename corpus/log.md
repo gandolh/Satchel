@@ -893,5 +893,13 @@ their deploy line.
 ## [2026-12-25] approved | Brief 40: the owner's yes to the drawing
 
 The row above the first message of a long chat is drawn and approved: `design/40-a-long-chat-opens-at-its-newest-messages/`.
-[Brief 40](briefs/todo/40-a-long-chat-opens-at-its-newest-messages.md) says two things more since then: the text stays in its place when the row changes its
+[Brief 40](briefs/done/40-a-long-chat-opens-at-its-newest-messages.md) says two things more since then: the text stays in its place when the row changes its
 height, and where the keyboard's focus goes. It is free to build.
+
+## [2026-12-26] done | A long chat opens at its newest messages
+
+One request brings the newest 200 messages, whatever the length of the chat, and the older ones come in above when you
+scroll up, without the text moving. "Seen" waits until everything you hadn't seen is on the screen, also when you write
+before that ([messages and seen](wiki/messages-and-seen.md#how-an-open-chat-catches-up-and-what-the-model-says)). The
+checked model has the new order, with four variants that break a rule. Built, ready for deploy, web only.
+[The brief](briefs/done/40-a-long-chat-opens-at-its-newest-messages.md).

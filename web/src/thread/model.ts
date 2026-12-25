@@ -35,11 +35,21 @@ export type Entrance = "none" | "sent" | "received";
 
 export interface ThreadState {
   loaded: boolean;
+  /** Every message is there from the last one you had seen to the newest one. "Seen" covers them all, so it waits. */
   settled: boolean;
   conversation: ConversationSummary | null;
   messages: Message[];
+  /** Nothing is missing from `oldest` to `cursor`, and `older` says that the server has some before. */
+  oldest: number;
   cursor: number;
+  older: boolean;
+  /** Where the list began. The messages below came in above what was there. */
+  startedAt: number;
+  /** Your marker when the chat opened. */
+  seenBefore: number;
   pending: PendingMessage[];
+  /** The client IDs of all that was ever in `pending`. Such a message moves your marker, whatever you have seen. */
+  written: ReadonlySet<string>;
   entrances: ReadonlyMap<string, Entrance>;
   played: ReadonlySet<string>;
 }
@@ -49,8 +59,13 @@ export const initialThreadState: ThreadState = {
   settled: false,
   conversation: null,
   messages: [],
+  oldest: 0,
   cursor: 0,
+  older: false,
+  startedAt: 0,
+  seenBefore: Number.POSITIVE_INFINITY,
   pending: [],
+  written: new Set(),
   entrances: new Map(),
   played: new Set(),
 };
@@ -64,9 +79,27 @@ export type SendAction =
   | { type: "retryStarted"; clientId: string }
   | { type: "discarded"; clientId: string };
 
+/**
+ * An answer to one of three questions: the newest messages, the last ones below `before`, or the ones after the cursor.
+ * Only the first two come with `older`. A server from before that has no newest page, and counts up from the first
+ * message instead.
+ */
+interface PageAction {
+  type: "loaded";
+  conversation: ConversationSummary;
+  messages: Message[];
+  before?: number;
+  older?: boolean;
+  /** Your marker in this answer. */
+  seenUpTo?: number;
+  /** There may be messages after these. */
+  more?: boolean;
+  quiet?: boolean;
+}
+
 export type ThreadAction =
   | SendAction
-  | { type: "loaded"; conversation: ConversationSummary; messages: Message[]; more?: boolean; quiet?: boolean }
+  | PageAction
   | { type: "received"; message: Message; quiet?: boolean }
   | { type: "seenMoved"; member: string; seenUpTo: number; seenAt: string }
   | { type: "entered"; key: string };
@@ -141,38 +174,86 @@ export function sentHere(state: ThreadState, key: string): boolean {
   return state.entrances.get(key) === "sent";
 }
 
+type Held = Pick<ThreadState, "messages" | "oldest" | "cursor" | "older" | "startedAt">;
+
+const fromSeq = (first: number, messages: readonly Message[]) => messages.filter(({ seq }) => seq >= first);
+
+/**
+ * Where the messages of an answer go. A newest page above everything that is there starts the list again, since some may
+ * be missing between them. Once the thread is settled the list stays, "seen" was sent for it, and the page asks upwards.
+ */
+function withPage(state: ThreadState, page: PageAction): Held {
+  const { messages, oldest, cursor, older, startedAt } = state;
+  const first = page.messages[0]?.seq ?? 0;
+  const last = page.messages.at(-1)?.seq ?? 0;
+  if (page.older === undefined) {
+    const later = fromSeq(oldest, page.messages);
+    return { messages: mergeMessages(messages, later), oldest, cursor: Math.max(cursor, last), older, startedAt };
+  }
+  const isNewest = page.before === undefined;
+  if (!state.loaded || (isNewest && first > cursor && !state.settled)) {
+    const rest = fromSeq(first, messages);
+    return {
+      messages: mergeMessages(rest, page.messages),
+      oldest: first,
+      cursor: last,
+      older: page.older,
+      startedAt: first,
+    };
+  }
+  const touches = isNewest ? first <= cursor && last >= oldest : (page.before ?? 0) >= oldest;
+  if (!touches) return state;
+  return {
+    messages: mergeMessages(messages, page.messages),
+    oldest: Math.min(oldest, first),
+    cursor: Math.max(cursor, last),
+    older: first <= oldest ? page.older : older,
+    startedAt,
+  };
+}
+
+function reachesSeen({ messages, oldest, older }: Held, seenBefore: number, written: ReadonlySet<string>): boolean {
+  if (!older) return true;
+  const last = messages.find(({ seq }) => seq === seenBefore);
+  return oldest <= seenBefore && !(last && written.has(last.clientId));
+}
+
+/** A message below the list comes in with its page, never by itself. */
+function withMessage(state: ThreadState, message: Message): Message[] {
+  return message.seq < state.oldest ? state.messages : mergeMessages(state.messages, [message]);
+}
+
 export function threadReducer(state: ThreadState, action: ThreadAction): ThreadState {
   switch (action.type) {
     case "loaded": {
-      const messages = mergeMessages(state.messages, action.messages);
-      const last = action.messages.at(-1);
+      const held = withPage(state, action);
+      const seenBefore = Math.min(state.seenBefore, action.seenUpTo ?? 0);
       return {
         ...state,
+        ...held,
         loaded: true,
-        settled: state.settled || action.more !== true,
+        settled: state.settled || (action.more !== true && reachesSeen(held, seenBefore, state.written)),
+        seenBefore,
         entrances: played(
           state.entrances,
           action.messages.map((message) => message.clientId),
-          arrival(state, action.quiet),
+          arrival(state, action.quiet === true || action.before !== undefined),
         ),
         conversation: state.conversation
           ? withNewerMarkers(action.conversation, state.conversation)
           : action.conversation,
-        messages,
-        cursor: last ? Math.max(state.cursor, last.seq) : state.cursor,
-        pending: reconcilePending(state.pending, messages),
+        pending: reconcilePending(state.pending, action.messages),
       };
     }
     case "received": {
       const { message } = action;
       if (state.messages.some((shown) => shown.seq === message.seq)) return state;
-      const messages = mergeMessages(state.messages, [message]);
       const { conversation } = state;
       return {
         ...state,
-        messages,
+        messages: withMessage(state, message),
         cursor: state.settled ? Math.max(state.cursor, message.seq) : state.cursor,
-        pending: reconcilePending(state.pending, messages),
+        pending: reconcilePending(state.pending, [message]),
         entrances: played(state.entrances, [message.clientId], arrival(state, action.quiet)),
         conversation: conversation && {
           ...conversation,
@@ -189,23 +270,26 @@ export function threadReducer(state: ThreadState, action: ThreadAction): ThreadS
       return members === conversation.members ? state : { ...state, conversation: { ...conversation, members } };
     }
     case "unsentKept":
-      return { ...state, pending: reconcilePending(action.pending, state.messages) };
+      return {
+        ...state,
+        pending: reconcilePending(action.pending, state.messages),
+        written: new Set([...state.written, ...action.pending.map(({ clientId }) => clientId)]),
+      };
     case "sendStarted":
       if (state.pending.some((bubble) => bubble.clientId === action.clientId)) return state;
       return {
         ...state,
         pending: pendingAfter(state.pending, action),
+        written: new Set(state.written).add(action.clientId),
         entrances: played(state.entrances, [action.clientId], "sent"),
       };
-    case "sendSucceeded": {
-      const messages = mergeMessages(state.messages, [action.message]);
+    case "sendSucceeded":
       return {
         ...state,
-        messages,
+        messages: withMessage(state, action.message),
         pending: pendingAfter(state.pending, action),
         entrances: played(state.entrances, [action.message.clientId], "none"),
       };
-    }
     case "sendFailed":
     case "retryStarted":
     case "discarded":
@@ -278,8 +362,9 @@ export function runPlace(timeline: readonly TimelineItem[], index: number, me: s
   return { startsRun: before !== sender, endsRun: after !== sender, gap: before !== null && before !== sender };
 }
 
-export function bubbleCount(state: Pick<ThreadState, "messages" | "pending">): number {
-  return state.messages.length + state.pending.length;
+/** Without the messages of older pages: nobody has to be told of them. */
+export function bubbleCount(state: Pick<ThreadState, "messages" | "pending" | "startedAt">): number {
+  return fromSeq(state.startedAt, state.messages).length + state.pending.length;
 }
 
 type Follow = "stay" | "pin" | "pill";
