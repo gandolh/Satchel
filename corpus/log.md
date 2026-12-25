@@ -805,7 +805,7 @@ code before it became a brief. Nothing was built.
 - [Brief 44](briefs/done/44-a-test-holds-that-the-guard-takes-name-and-role-from-its-second-read.md), A test holds
   that the guard takes the name and the role from its second read: a test holds that the account guard takes the name
   and the role from its second read
-- [Brief 45](briefs/todo/45-the-live-tests-measure-with-a-clock-that-never-steps-back.md), The live tests measure time
+- [Brief 45](briefs/done/45-the-live-tests-measure-with-a-clock-that-never-steps-back.md), The live tests measure time
   with a clock that never steps back: the live tests measure with performance.now(), so a wall clock that steps back
   no longer fails them
 - [Brief 46](briefs/todo/46-the-readmes-name-removing-a-friend-and-the-design-page-has-room.md), The READMEs name
@@ -837,3 +837,9 @@ and no stored data changes.
 
 A rename and a role change that land while a request waits for Ward are now test cases. Test only, nothing to deploy.
 [The brief](briefs/done/44-a-test-holds-that-the-guard-takes-name-and-role-from-its-second-read.md).
+
+## [2026-12-25] done | Brief 45: the live tests measure with a clock that never steps back
+
+The tests of the live connection use `performance.now()`, so a wall clock that is set during a run no longer fails
+them. Test only, nothing to deploy.
+[The brief](briefs/done/45-the-live-tests-measure-with-a-clock-that-never-steps-back.md).

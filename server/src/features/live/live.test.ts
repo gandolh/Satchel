@@ -67,9 +67,9 @@ async function connect(cookie: string, origin: string = t.origin): Promise<LiveC
 }
 
 async function waitFor(check: () => boolean, what: string, timeoutMs = 2000): Promise<void> {
-  const until = Date.now() + timeoutMs;
+  const until = performance.now() + timeoutMs;
   while (!check()) {
-    if (Date.now() > until) throw new Error(`timed out waiting for ${what}`);
+    if (performance.now() > until) throw new Error(`timed out waiting for ${what}`);
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
 }
@@ -476,9 +476,9 @@ describe("the socket and its session", () => {
   it("closing the app closes every open socket with 1001, not 4001", async () => {
     const { cookie } = await signIn(A);
     const sockets = [await connect(cookie), await connect(cookie)];
-    const started = Date.now();
+    const started = performance.now();
     await t.app.close();
-    expect(Date.now() - started).toBeLessThan(1000);
+    expect(performance.now() - started).toBeLessThan(1000);
     for (const socket of sockets) {
       const closed = await within(socket.closed, 1000, "the 1001 close");
       expect(closed.code).toBe(LIVE_CLOSE_GOING_AWAY);
@@ -503,10 +503,10 @@ describe("the socket and its session", () => {
       socket.on("error", reject);
     });
     try {
-      const started = Date.now();
+      const started = performance.now();
       await t.app.close();
-      expect(Date.now() - started).toBeGreaterThanOrEqual(LIVE_CLOSE_TIMEOUT_MS - 100);
-      expect(Date.now() - started).toBeLessThan(LIVE_CLOSE_TIMEOUT_MS + 2000);
+      expect(performance.now() - started).toBeGreaterThanOrEqual(LIVE_CLOSE_TIMEOUT_MS - 100);
+      expect(performance.now() - started).toBeLessThan(LIVE_CLOSE_TIMEOUT_MS + 2000);
     } finally {
       silent.destroy();
     }

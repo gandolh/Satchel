@@ -51,3 +51,20 @@ All settled. None is open.
 - `grep -c "Date.now()"` on the file prints 0.
 - The file's other tests pass unchanged, three runs in a row.
 - `npm run check` exits 0.
+
+## Outcome (2026-12-25)
+
+Built in the commit ending in "(brief 45)": seven lines of `server/src/features/live/live.test.ts` say
+`performance.now()` where they said `Date.now()`, in the three places the brief names. The limits are what they were.
+
+Shown with scratch spies on `Date.now`, none of them committed:
+
+| The spy | Before | After |
+|---|---|---|
+| 25 s less from the second call on, in the test of the client that never answers | fails: `expected -23999 to be greater than or equal to 900` | passes |
+| 25 s more, in the test of the 1001 close and in `waitFor` | 9 of the file's 21 tests fail | all 21 pass |
+
+`grep -c "Date.now()"` on the file prints 0. Without a spy all 21 tests passed three times in a row. `npm run check`
+exits 0 with 953 tests.
+
+Nothing to deploy.
