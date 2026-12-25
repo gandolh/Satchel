@@ -222,6 +222,32 @@ describe("roles and the owner-only inbox", () => {
     expect((await account(cookie)).roles).toEqual(["member"]);
   });
 
+  it("a rename while the request waits for Ward: the request and the account carry the new name", async () => {
+    probe();
+    const { cookie } = await t.signInWithWard(A);
+    t.fakeWard.beforeStatusAnswer = async () => {
+      await t.accounts.renameUser(A.subject, "anamaria");
+    };
+
+    expect((await account(cookie)).username).toBe("anamaria");
+    expect(displayName(A.subject)).toBe("anamaria");
+  });
+
+  it("a role taken away while the request waits for Ward: it has no inbox, and the Claude token is revoked", async () => {
+    probe();
+    const { cookie } = await t.signInWithWard(A);
+    expect((await account(cookie)).inboxId).toEqual(expect.any(String));
+    const { token } = t.store.createClaudeToken(A.subject);
+    expect(t.store.resolveClaudeToken(token)).not.toBeNull();
+    t.advanceWard(31_000);
+    t.fakeWard.beforeStatusAnswer = () => t.accounts.setRole(A.subject, "member");
+
+    const waited = await account(cookie);
+
+    expect(waited).toEqual({ subject: A.subject, username: A.username, roles: ["member"], inboxId: null });
+    expect(t.store.resolveClaudeToken(token)).toBeNull();
+  });
+
   it("an account that is not an admin has its Claude tokens revoked, and the owner's survive", async () => {
     const owner = await t.signIn(A);
     await me(owner);

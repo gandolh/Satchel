@@ -802,7 +802,7 @@ The owner had the Backlog's open todos read on 2026-12-24 and asked for every it
 data stays as it is, and a person sees no difference without an approved drawing. Each item was checked again in the
 code before it became a brief. Nothing was built.
 
-- [Brief 44](briefs/todo/44-a-test-holds-that-the-guard-takes-name-and-role-from-its-second-read.md), A test holds
+- [Brief 44](briefs/done/44-a-test-holds-that-the-guard-takes-name-and-role-from-its-second-read.md), A test holds
   that the guard takes the name and the role from its second read: a test holds that the account guard takes the name
   and the role from its second read
 - [Brief 45](briefs/todo/45-the-live-tests-measure-with-a-clock-that-never-steps-back.md), The live tests measure time
@@ -832,3 +832,8 @@ difference, and no stored data changes.
 The guard reads the user once more when the body of a request that changes something is in. People see no difference,
 and no stored data changes.
 [Why](wiki/decisions-accounts.md#a-request-that-changes-something-has-its-user-read-twice).
+
+## [2026-12-25] done | Brief 44: tests hold that the guard takes the name and the role from its second read
+
+A rename and a role change that land while a request waits for Ward are now test cases. Test only, nothing to deploy.
+[The brief](briefs/done/44-a-test-holds-that-the-guard-takes-name-and-role-from-its-second-read.md).

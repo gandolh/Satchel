@@ -58,3 +58,20 @@ All settled. None is open.
   pass unchanged.
 - `git diff --stat` names one file.
 - `npm run check` exits 0.
+
+## Outcome (2026-12-25)
+
+Built in the commit ending in "(brief 44)": two test cases in `server/src/plugins/auth/guard.test.ts`, no production
+code. Both use a session that began with Ward and make the change through `t.fakeWard.beforeStatusAnswer`.
+
+With `username` and `role` taken from `request.auth.user` in a scratch edit, both failed:
+
+- the rename: `expected 'ana' to be 'anamaria'`
+- the role: `roles` was `["admin"]` with an `inboxId`, where `["member"]` and `null` were expected
+
+A second scratch edit gave only `store.upsertAccountIfEnabled` the older name. The rename case failed on
+`accounts.display_name`, so that line holds by itself. Both edits were taken out by hand, and the guard is byte for
+byte what it was. The tests that were in `guard.test.ts` and `remove.test.ts` pass unchanged. `npm run check` exits 0
+with 953 tests.
+
+Nothing to deploy.
