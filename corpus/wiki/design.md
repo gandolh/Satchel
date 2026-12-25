@@ -139,6 +139,11 @@ ten seconds while it is visible. The screen stays as it is while it tries. The s
 server can't ask Ward, and keeps what is typed there. A sign-out that fails says so under its button and turns the
 device's notifications on again, or says that they are off now; the switch looks again, and "Sign out" waits for that.
 
+While the server doesn't answer, the Notifications card shows what the device knows: blocked, with the help text, or
+off and usable. A device with a subscription says "Couldn't check notifications. Try again.", since only the server's
+key tells whether it is for this server. A switch that is already on screen stays (`readDevice` in
+`web/src/push/account.ts`).
+
 An unsent message is kept the same way (`web/src/thread/unsent.ts`), and deleted with the drafts. When a chat is
 opened, one from an earlier visit shows only once the last page is in or can't be had, since the server may have it.
 With no network it is there under "Couldn't load this chat. Retrying.".

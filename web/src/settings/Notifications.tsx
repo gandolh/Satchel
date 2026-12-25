@@ -9,7 +9,7 @@ import {
 } from "../../vendor/push/push.js";
 import { Switch } from "../components/ui/Switch";
 import { ApiError, SignedOut } from "../api";
-import { hasPush, onPush, push, sayPush } from "../push/account";
+import { onPush, push, readDevice, sayPush, type DevicePush } from "../push/account";
 import { Button } from "../components/ui/Button";
 import { Card } from "../layout/Card";
 
@@ -136,6 +136,12 @@ async function readView(): Promise<NotificationsView> {
   }
 }
 
+/** The view after a look the server didn't answer. A switch shown before stays where the device can't tell. */
+function viewWithoutServer(device: DevicePush, shown: NotificationsView): NotificationsView {
+  if (device !== "unsure") return viewOf(device);
+  return shown.kind === "ready" && !shown.blocked ? shown : { kind: "check-failed" };
+}
+
 export function Notifications() {
   const [view, setView] = useState<NotificationsView>({ kind: "loading" });
   const [busy, setBusy] = useState(false);
@@ -156,11 +162,8 @@ export function Notifications() {
         },
         (e: unknown) => {
           if (!live || e instanceof SignedOut) return;
-          setView((current) => (current.kind === "ready" ? current : { kind: "check-failed" }));
-          // With no server to ask, the browser still knows that this device has no subscription.
-          void hasPush().then((has) => {
-            if (!has && live && uses.current === before)
-              setView((current) => (current.kind === "ready" ? { ...current, on: false } : current));
+          void readDevice().then((device) => {
+            if (live && uses.current === before) setView((shown) => viewWithoutServer(device, shown));
           });
         },
       );

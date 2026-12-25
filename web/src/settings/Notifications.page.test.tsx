@@ -74,6 +74,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   Reflect.deleteProperty(navigator, "serviceWorker");
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -189,6 +190,139 @@ describe("the notifications switch", () => {
     render(createElement(Notifications));
     await screen.findByText("Notifications aren't set up on this Satchel server yet.");
     expect(screen.queryByRole("switch")).toBeNull();
+  });
+});
+
+describe("the notifications card while the server doesn't answer", () => {
+  const COULD_NOT_CHECK = "Couldn't check notifications. Try again.";
+  let away: boolean;
+
+  beforeEach(() => {
+    away = true;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) =>
+      away ? new Response("", { status: 502 }) : serve(url, init),
+    );
+  });
+
+  const isDisabled = () => screen.getByRole("switch").getAttribute("aria-disabled") === "true";
+  const comeBack = () => act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+
+  it("says that notifications are blocked, with the switch off and shut", async () => {
+    permission = "denied";
+    await open();
+    screen.getByText(deniedHelp(false));
+    expect(isOn()).toBe(false);
+    expect(isDisabled()).toBe(true);
+    expect(screen.queryByText(COULD_NOT_CHECK)).toBeNull();
+  });
+
+  it.each<NotificationPermission>(["default", "granted"])(
+    "has the switch off and usable on a device with no subscription (permission: %s)",
+    async (given) => {
+      permission = given;
+      await open();
+      expect(isOn()).toBe(false);
+      expect(isDisabled()).toBe(false);
+      expect(screen.queryByText(COULD_NOT_CHECK)).toBeNull();
+      expect(screen.queryByText(deniedHelp(false))).toBeNull();
+    },
+  );
+
+  it("says why it stays off when it is turned on, and turns on once the server is back", async () => {
+    await open();
+    await tap();
+    expect((await screen.findByRole("alert")).textContent).toBe("Satchel isn't answering right now.");
+    expect(isOn()).toBe(false);
+    expect(subscribed).toBe(false);
+
+    away = false;
+    await tap();
+    await vi.waitFor(() => expect(isOn()).toBe(true));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect([...known]).toEqual([ENDPOINT]);
+  });
+
+  it("can't tell for a device with a subscription, until Try again finds the server back", async () => {
+    alreadyOn();
+    render(createElement(Notifications));
+    await screen.findByText(COULD_NOT_CHECK);
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(subscribed).toBe(true);
+
+    away = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByRole("switch");
+    expect(isOn()).toBe(true);
+  });
+
+  it("can't tell either when the browser doesn't say what it has", async () => {
+    vi.spyOn(registration.pushManager, "getSubscription").mockRejectedValue(new DOMException("no", "AbortError"));
+    render(createElement(Notifications));
+    await screen.findByText(COULD_NOT_CHECK);
+    expect(screen.queryByRole("switch")).toBeNull();
+  });
+
+  it("keeps a switch that was on when the server goes away", async () => {
+    away = false;
+    alreadyOn();
+    await open();
+    expect(isOn()).toBe(true);
+
+    away = true;
+    await comeBack();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(isOn()).toBe(true);
+    expect(screen.queryByText(COULD_NOT_CHECK)).toBeNull();
+  });
+
+  it("follows a block and its end while the card is open", async () => {
+    away = false;
+    alreadyOn();
+    await open();
+    expect(isOn()).toBe(true);
+    away = true;
+
+    permission = "denied";
+    subscribed = false;
+    await comeBack();
+    await screen.findByText(deniedHelp(false));
+    expect(isOn()).toBe(false);
+    expect(isDisabled()).toBe(true);
+
+    permission = "default";
+    await comeBack();
+    await vi.waitFor(() => expect(isDisabled()).toBe(false));
+    expect(screen.queryByText(deniedHelp(false))).toBeNull();
+  });
+
+  it("doesn't call a device blocked that is allowed and subscribed again", async () => {
+    permission = "denied";
+    await open();
+    alreadyOn();
+    await comeBack();
+    await screen.findByText(COULD_NOT_CHECK);
+    expect(screen.queryByText(deniedHelp(false))).toBeNull();
+  });
+
+  it("doesn't count what the device said before the switch was used", async () => {
+    await open();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const read = vi.spyOn(registration.pushManager, "getSubscription").mockImplementationOnce(async () => {
+      await held;
+      return null;
+    });
+    await comeBack();
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+
+    away = false;
+    await tap();
+    await vi.waitFor(() => expect(isOn()).toBe(true));
+    await act(async () => {
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(isOn()).toBe(true);
   });
 });
 

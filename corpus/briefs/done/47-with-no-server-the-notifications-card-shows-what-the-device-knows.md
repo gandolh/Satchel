@@ -81,3 +81,40 @@ All settled. None is open.
 - In a browser at 390 px with the server stopped: a picture of each drawn state, in light and dark, that matches the
   drawing. The walk may fake the permission and the subscription.
 - `npm run check` exits 0.
+
+## Outcome (2026-12-25)
+
+Built in the commit ending in "(brief 47)". After a look the server didn't answer, `web/src/settings/Notifications.tsx`
+asks `readDevice` in `web/src/push/account.ts`, which says blocked, off, or unsure. Blocked and off are drawn as after a
+look that succeeded. Unsure, a device with a subscription, is "Couldn't check notifications. Try again." on a first
+look, and leaves a switch that is on screen as it is.
+
+Ten new cases on the page test. Failing before: blocked, off (permission not asked and granted), turned on while the
+server is away, a block and its end while the card is open, a device that is allowed and subscribed again, and a
+device read from before the switch was used. The drawn state 3 is today's, so its case passed from the start; it fails
+when a subscribed device reads off. A browser that can't read its subscription, and a switch that stays on, are
+today's too. Each rule was broken once and at least one case failed: the block, the subscription, a device that can't
+be read, a blocked card that stays, the counter, off, and the switch that stays. The tests from before pass unchanged.
+
+Run in a browser at 390 px on a throwaway copy with an invented person, the server stopped after the sign-in, the
+permission and the subscription faked: the four states in light and dark. Once the server was back, "Try again" showed
+the switch on, and the switch that had refused turned on.
+
+Beside the drawing:
+
+- The card, its words and its places are the same in all four pictures.
+- Letters are up to 2 px narrower or wider in the browser of the walk, so one line of the password card above wraps a
+  word earlier.
+- The drawing has only the blocked state in dark, and none of a device with a subscription. Those captures have no
+  picture to compare with; they are the same card in the other theme, and today's sentence.
+
+Two cases the drawing doesn't show:
+
+- A card that says "blocked" on a device that is allowed and subscribed again, with the server still away, changes to
+  "Couldn't check notifications. Try again.", since the help text would be wrong there.
+- A browser that fails to read its own subscription counts as unsure. A switch that is on stays on then; since brief 42
+  it read off.
+
+Not tried: a real phone, a real push service.
+
+Ready for deploy: `node cli.ts satchel deploy` from vps-deploy (web only).

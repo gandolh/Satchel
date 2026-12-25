@@ -811,13 +811,13 @@ code before it became a brief. Nothing was built.
 - [Brief 46](briefs/done/46-the-readmes-name-removing-a-friend-and-the-design-page-has-room.md), The READMEs name
   "Removing a friend", and the design page has room again: the READMEs name the "Removing a friend" section, and the
   motion part of design.md is a page of its own
-- [Brief 47](briefs/todo/47-with-no-server-the-notifications-card-shows-what-the-device-knows.md), waits for its
+- [Brief 47](briefs/done/47-with-no-server-the-notifications-card-shows-what-the-device-knows.md), waits for its
   drawing, With no server, the Notifications card shows what the device knows: a first look at notifications with no
   server shows the switch off, or the blocked help, where the device alone knows it
 
 ## [2026-12-25] unblocked | Brief 47: the owner's yes to the drawing
 
-[Brief 47](briefs/todo/47-with-no-server-the-notifications-card-shows-what-the-device-knows.md) is free to build. The
+[Brief 47](briefs/done/47-with-no-server-the-notifications-card-shows-what-the-device-knows.md) is free to build. The
 pictures and their README are in `design/47-with-no-server-the-notifications-card-shows-what-the-device-knows/`. Moved
 from `blocked/` to `todo/`.
 
@@ -849,3 +849,10 @@ them. Test only, nothing to deploy.
 `README.md` and `docs/README.md` say that the owner's setup page covers removing a friend. The section "Motion" of the
 design page is [wiki/motion.md](wiki/motion.md) now, unchanged, so the design page has room again. Documents only.
 [The brief](briefs/done/46-the-readmes-name-removing-a-friend-and-the-design-page-has-room.md).
+
+## [2026-12-25] done | Brief 47: with no server, the Notifications card shows what the device knows
+
+A first look with no server shows a block, with its help text, or the switch off and usable. A device with a
+subscription says "Couldn't check notifications. Try again." as before. Built, ready for deploy
+(`node cli.ts satchel deploy` from vps-deploy, web only).
+[The brief](briefs/done/47-with-no-server-the-notifications-card-shows-what-the-device-knows.md).

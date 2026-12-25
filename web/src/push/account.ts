@@ -58,6 +58,23 @@ export async function hasPush(): Promise<boolean> {
   }
 }
 
+/**
+ * "unsure": the browser can't say, or it has a subscription, and only the server's key tells whether that one is for
+ * this server.
+ */
+export type DevicePush = "blocked" | "off" | "unsure";
+
+/** What this browser knows about its notifications without the server. */
+export async function readDevice(): Promise<DevicePush> {
+  const permission = browserDeps.permission();
+  if (permission === "denied") return "blocked";
+  try {
+    return shouldRebind(permission, await browserDeps.current()) ? "unsure" : "off";
+  } catch {
+    return "unsure";
+  }
+}
+
 /** Subscribes this device again after `forgetPush`. Only for one that had notifications: it may ask for permission. */
 export async function restorePush(): Promise<boolean> {
   try {
