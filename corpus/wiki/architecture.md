@@ -141,12 +141,13 @@ to be shown again instead of reconnecting. A server shutting down closes
 every socket with 1001, and the tab reconnects with backoff.
 
 A tab whose connection broke, or that was away for more than five seconds, first asks `/api/me` whether it still has
-the same account (`stillThisAccount` in
-[session.ts](../../web/src/auth/session.ts)): another tab may have signed somebody else in, and the gate then goes over
-to them. Every other request waits for that answer, reads and writes alike (`accountKnown` in
-[live.ts](../../web/src/live.ts), called from `call` in [api.ts](../../web/src/api.ts)), so polling takes over after one
-question when no socket can be had. A question that fails ends the requests that waited, and the next one asks again.
-A connection that opens again asks anew. The first connection doesn't ask. A dead socket:
+the same account (`stillThisAccount` in [session.ts](../../web/src/auth/session.ts)): another tab may have signed
+somebody else in, and the gate then goes over to them. Every other request waits for that answer, on every screen:
+`accountKnown` in [live.ts](../../web/src/live.ts), called from [api.ts](../../web/src/api.ts) and, for a change to the
+account itself, from [ward.ts](../../web/src/ward.ts). Polling takes over after one question when no socket can be had.
+A question that fails ends the requests that waited, and the next one asks again. A sign-out doesn't wait, and on the
+sign-in page nothing does. Time away counts from the page's load, by the larger of two clocks. A connection that opens
+again asks anew; the first one doesn't when the gate looked within the last ten seconds. A dead socket:
 [messages-and-seen.md](messages-and-seen.md).
 
 ## Push

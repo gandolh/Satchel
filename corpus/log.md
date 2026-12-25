@@ -868,3 +868,10 @@ nothing until the server has said that the account is still the same ([architect
 checked model has the step. Before a text is pushed, the server reads the device's subscription again, and the push
 service keeps the last push for 14 days ([push](wiki/push.md)). No word and no control changes. Built, ready for
 deploy, server and web.
+
+## [2026-12-25] done | The account question holds on every screen, from the page's load on
+
+A page that loaded in the background, or that shows Settings or New chat before any chat was opened, asks whose account
+it is after it was away, as an open chat does. A new name, a password and the link to Ward wait for the answer too; a
+sign-out goes at once ([architecture](wiki/architecture.md#data)). No word and no control changes. Built, ready for
+deploy, web only.

@@ -113,9 +113,10 @@ A change to `server/src/db/store.ts` outside `appendMessage`, `listMessages` and
   server may have it.
 - After a break the page asks whether it still has the same account (`stillThisAccount`), and so does a connection that
   opens again. Every request waits for that answer (`accountKnown` in `live.ts`, `call` in `api.ts`), and the catch-up
-  starts after it. In the model somebody else signs in while the page is away, and the page asks when it is back. Left
-  out: an answer that lay there while the browser had stopped the page. `live.ts` tells it by its age (`live.test.ts`,
-  "a request").
+  starts after it. In the model somebody else signs in while the page is away, and the page asks when it is back. That
+  is the only time the cookie changes in the model. Tests hold the rest: a page whose live client hasn't started, the
+  five seconds that don't count as away, a clock that is set back, and an answer that lay there while the browser had
+  stopped the page (`live.test.ts`, "a request", and `AuthGate.live.test.tsx`).
 - "On the screen" means in the list. A message you have to scroll to counts as there, and so does one under the
   "New messages" button.
 - A connection can die at any moment after its first beat, which the server sends right behind the opening. One that dies

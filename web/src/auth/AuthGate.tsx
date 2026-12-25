@@ -56,7 +56,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (account === undefined) return;
     // A connection belongs to the account whose cookie opened it.
-    live.stop();
+    live.stop(account);
     conversationsBelongTo(account);
   }, [account]);
 

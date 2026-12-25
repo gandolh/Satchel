@@ -19,6 +19,7 @@ import {
   type SendMessageRequest,
   type SendMessageResponse,
 } from "@satchel/shared";
+import { accountKnown } from "./account-known";
 import { API_BASE, REQUEST_TIMEOUT_MS } from "./base";
 import { ApiError, NetworkError, SignedOut, Unavailable } from "./errors";
 import { sessionEnded } from "./ward";
@@ -47,13 +48,7 @@ function emit(event: AuthEvent): void {
   for (const listener of authListeners) listener(event);
 }
 
-let accountKnown: () => Promise<void> | undefined = () => undefined;
-
-/** `until` is what every request waits for, all but `getMe`, which is the question whose cookie the browser sends. */
-export function holdRequests(until: () => Promise<void> | undefined): void {
-  accountKnown = until;
-}
-
+/** The question whose cookie the browser sends, so the one request here that doesn't wait for the answer. */
 export function getMe(options?: CallOptions): Promise<MeResponse> {
   return call(routes.me, {}, options);
 }

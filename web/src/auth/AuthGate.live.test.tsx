@@ -1,15 +1,18 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { createElement, useEffect } from "react";
+import { createElement, useEffect, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { configureAuth, getAuthClient } from "../../vendor/ward/ward-auth-react.js";
 import { ChatList } from "../chats/ChatList";
 import { refreshConversations, useConversations, useLiveChats } from "../chats/conversations";
 import { live } from "../live";
+import { NewChat } from "../people/NewChat";
+import { SignInMethods } from "../settings/SignInMethods";
 import { drafts } from "../thread/drafts";
 import { ThreadScreen } from "../thread/ThreadScreen";
 import { unsent } from "../thread/unsent";
-import { AuthGate } from "./AuthGate";
+import { setUpAuth } from "../ward";
+import { AuthGate, SignOutButton } from "./AuthGate";
 import { useMe } from "./session";
 
 class FakeSocket {
@@ -113,6 +116,12 @@ beforeEach(() => {
     }
     const chat = chatRoute(url, init);
     if (chat !== undefined) return chat;
+    if (init.method === "POST") {
+      writes.push(`${account}: ${url.slice(url.lastIndexOf("/") + 1)}`);
+      if (url.endsWith("/logout")) return new Response(null, { status: 204 });
+      if (url.endsWith("/conversations")) return Response.json({ conversation: group("Dan") }, { status: 201 });
+    }
+    if (url.endsWith("/people")) return Response.json({ people: [{ subject: "dan", displayName: "Dan" }] });
     if (url.endsWith("/conversations")) return Response.json({ conversations: [group(`${account}'s chat`)] });
     if (url.endsWith("/me")) return Response.json({ subject: account, displayName: account, inboxId: null });
     const user = account && { id: account, username: account, hasPassword: true };
@@ -149,6 +158,31 @@ async function openChats(): Promise<void> {
   await pass();
   screen.getByText(`Chats: ${account}'s chat`);
   expect(live.connected()).toBe(true);
+}
+
+const paths = () => [...new Set(requests.map((url) => new URL(url, "http://localhost").pathname))];
+const questions = () => requests.filter((url) => url.endsWith("/me"));
+const ACCOUNT = "/satchel-api/api/me";
+const CHATS = "/satchel-api/api/conversations";
+const MESSAGES = `${CHATS}/${CHAT}/messages`;
+
+async function thePageIs(state: "hidden" | "visible"): Promise<void> {
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue(state);
+  await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+}
+
+/** The browser stops the page for an hour: its clock goes on, and nothing in it runs. */
+async function sleepsForAnHour(): Promise<void> {
+  await thePageIs("hidden");
+  vi.setSystemTime(Date.now() + 3_600_000);
+  requests = [];
+}
+
+const focus = () => act(async () => void window.dispatchEvent(new Event("focus")));
+
+async function wakes(): Promise<void> {
+  await thePageIs("visible");
+  await focus();
 }
 
 describe("the live connection of an account", () => {
@@ -259,12 +293,6 @@ describe("a tab whose live connection opens again", () => {
 });
 
 describe("a tab that wakes up", () => {
-  const paths = () => [...new Set(requests.map((url) => new URL(url, "http://localhost").pathname))];
-  const questions = () => requests.filter((url) => url.endsWith("/me"));
-  const ACCOUNT = "/satchel-api/api/me";
-  const CHATS = "/satchel-api/api/conversations";
-  const MESSAGES = `${CHATS}/${CHAT}/messages`;
-
   /** The list and an open chat, as on a wide screen. */
   async function openTheChat(): Promise<void> {
     render(
@@ -276,25 +304,6 @@ describe("a tab that wakes up", () => {
     expect(live.connected()).toBe(true);
     expect(writes).toEqual(["ana: seen up to 1"]);
     writes = [];
-  }
-
-  async function thePageIs(state: "hidden" | "visible"): Promise<void> {
-    vi.spyOn(document, "visibilityState", "get").mockReturnValue(state);
-    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
-  }
-
-  /** The browser stops the page for an hour: its clock goes on, and nothing in it runs. */
-  async function sleepsForAnHour(): Promise<void> {
-    await thePageIs("hidden");
-    vi.setSystemTime(Date.now() + 3_600_000);
-    requests = [];
-  }
-
-  const focus = () => act(async () => void window.dispatchEvent(new Event("focus")));
-
-  async function wakes(): Promise<void> {
-    await thePageIs("visible");
-    await focus();
   }
 
   async function send(text: string): Promise<void> {
@@ -399,6 +408,182 @@ describe("a tab that wakes up", () => {
 
     screen.getByText("Not sent. Tap to retry");
     expect(writes).toEqual([]);
+  });
+});
+
+describe("a tab that is away in the background", () => {
+  /** What the woken tab asks for while the answer to the account question is on its way. */
+  async function wakesUnderAnother(name: string): Promise<string[]> {
+    account = name;
+    held = ["/me"];
+    requests = [];
+    await wakes();
+    await pass(9_000);
+    return paths();
+  }
+
+  it("asks first when it went over to another account there, whose requests were answered there too", async () => {
+    await openChats();
+    await thePageIs("hidden");
+    account = "bo";
+    await act(async () => void (await getAuthClient().refresh()));
+    await pass();
+    await pass();
+    await act(() => refreshConversations());
+    screen.getByText("Chats: bo's chat");
+
+    vi.setSystemTime(Date.now() + 3_600_000);
+    expect(await wakesUnderAnother("cy")).toEqual([ACCOUNT]);
+    release();
+    await pass();
+    await pass();
+    screen.getByText("Chats: cy's chat");
+    expect(shown).not.toContain("bo sees cy's chat");
+  });
+
+  it("asks first when it was loaded there, whose request was answered there too", async () => {
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    vi.resetModules();
+    const ward = await import("../ward");
+    const { getAuthClient: client } = await import("../../vendor/ward/ward-auth-react.js");
+    const { listConversations } = await import("../api");
+    const page = (await import("../live")).live;
+    ward.setUpAuth();
+    await client().refresh();
+    page.stop("ana");
+    page.start();
+    await listConversations();
+    expect(paths().slice(-2)).toEqual([ACCOUNT, CHATS]);
+
+    vi.setSystemTime(Date.now() + 3_600_000);
+    account = "bo";
+    requests = [];
+    await thePageIs("visible");
+    const list = listConversations();
+    await expect(list).rejects.toMatchObject({ name: "SignedOut" });
+    expect(paths()).toEqual([ACCOUNT, "/satchel-api/auth/session"]);
+    page.stop();
+  });
+
+  it("asks first when the clock was set back meanwhile", async () => {
+    await openChats();
+    await thePageIs("hidden");
+    await pass(3_600_000);
+    vi.setSystemTime(Date.now() - 3_600_000);
+    expect(await wakesUnderAnother("bo")).toEqual([ACCOUNT]);
+  });
+});
+
+describe("a tab where the chats weren't opened yet", () => {
+  async function open(page: ReactNode) {
+    const { rerender } = render(createElement(AuthGate, null, page));
+    await pass();
+    await pass();
+    expect(live.status()).toBe("off");
+    return { goTo: (next: ReactNode) => act(async () => rerender(createElement(AuthGate, null, next))) };
+  }
+
+  it("starts no chat after it was away, before the account is known", async () => {
+    await open(createElement(NewChat));
+    await sleepsForAnHour();
+    account = "bo";
+    held = ["/me"];
+    await wakes();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /Dan/ })));
+    await pass(9_000);
+    expect(paths()).toEqual([ACCOUNT]);
+
+    release();
+    await pass();
+    await pass();
+    await pass(60_000);
+    expect(writes).toEqual([]);
+    expect(live.status()).toBe("off");
+  });
+
+  it.each([
+    { after: "it was away", hour: () => sleepsForAnHour().then(wakes) },
+    { after: "an hour in sight", hour: () => pass(3_600_000) },
+  ])("asks first when the chats are opened after $after", async ({ hour }) => {
+    const { goTo } = await open(createElement("p", null, "Settings"));
+    await hour();
+    requests = [];
+    account = "bo";
+    held = ["/me"];
+    await goTo(createElement(Chats));
+    await pass(9_000);
+    expect(paths()).toEqual([ACCOUNT]);
+
+    release();
+    await pass();
+    await pass();
+    screen.getByText("Chats: bo's chat");
+    expect(shown).not.toContain("ana sees bo's chat");
+  });
+
+  it("asks nothing more for a sign-in on a page that was away", async () => {
+    setUpAuth();
+    account = null;
+    await open(createElement(Chats));
+    await sleepsForAnHour();
+    await wakes();
+    fireEvent.change(screen.getByLabelText("Username"), { target: { value: "ana" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "a long password" } });
+    account = "ana";
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Sign in" })));
+    await pass();
+    await pass();
+    screen.getByText("Chats: ana's chat");
+    expect(paths()).toEqual(["/satchel-api/auth/login", ACCOUNT, CHATS]);
+    expect(questions()).toHaveLength(1);
+  });
+});
+
+describe("the account's own settings on a tab that was away", () => {
+  async function open(page: ReactNode): Promise<void> {
+    setUpAuth();
+    render(createElement(AuthGate, null, page));
+    await pass();
+    await pass();
+    await sleepsForAnHour();
+    held = ["/me"];
+    await wakes();
+  }
+
+  async function rename(): Promise<void> {
+    fireEvent.change(screen.getByRole("textbox", { name: "Username" }), { target: { value: "anabel" } });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Change username" })));
+    await pass(9_000);
+  }
+
+  it("change nothing before the account is known, and nothing at all for another one", async () => {
+    await open(createElement(SignInMethods));
+    account = "bo";
+    await rename();
+    expect(paths()).toEqual([ACCOUNT]);
+    screen.getByRole("button", { name: "Saving…" });
+
+    release();
+    await pass();
+    await pass();
+    expect(writes).toEqual([]);
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Username" }).value).toBe("bo");
+  });
+
+  it("change once it is still the same one", async () => {
+    await open(createElement(SignInMethods));
+    await rename();
+    release();
+    await pass();
+    expect(writes).toEqual(["ana: username"]);
+  });
+
+  it("let a sign-out go at once", async () => {
+    await open(createElement(SignOutButton));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Sign out" })));
+    await pass();
+    expect(writes).toEqual(["ana: logout"]);
+    screen.getByRole("button", { name: "Sign in" });
   });
 });
 

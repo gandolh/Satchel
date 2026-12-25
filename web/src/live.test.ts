@@ -124,14 +124,10 @@ beforeEach(() => {
     sameAccount,
     onWake: (callback) => {
       wake = callback;
-      return () => {
-        wake = undefined;
-      };
     },
     awayMs: () => away,
     isHidden: () => hidden,
     random: () => 0.5,
-    now: Date.now,
   });
 });
 
@@ -653,6 +649,42 @@ describe("a request", () => {
     away = STALE_AFTER_AWAY_MS + 1;
     expect(request().state()).toBe("waits");
     expect(asked).toHaveLength(1);
+  });
+
+  it("waits for nothing while nobody is signed in, and for the account once somebody is", () => {
+    away = STALE_AFTER_AWAY_MS + 1;
+    wake?.(away);
+    expect(request().state()).toBe("goes out");
+    client.stop("ana");
+    expect(request().state()).toBe("waits");
+    client.stop(null);
+    expect(request().state()).toBe("goes out");
+  });
+
+  it("waits after the page was away, also before the client has started", async () => {
+    client.stop("ana");
+    vi.advanceTimersByTime(10_001);
+    expect(request().state()).toBe("goes out");
+    wake?.(STALE_AFTER_AWAY_MS + 1);
+    const settings = request();
+    expect(settings.state()).toBe("waits");
+    await settle();
+    expect(settings.state()).toBe("goes out");
+    expect(sockets).toEqual([]);
+
+    client.start();
+    expect(request().state()).toBe("goes out");
+    expect(sameAccount).toHaveBeenCalledOnce();
+  });
+
+  it("goes out at once on a page whose client started right after the gate's look, and waits on one much later", () => {
+    client.stop("ana");
+    client.start();
+    expect(request().state()).toBe("goes out");
+    client.stop("ana");
+    vi.advanceTimersByTime(10_001);
+    client.start();
+    expect(request().state()).toBe("waits");
   });
 
   it("waits when the page started hidden and is shown later", async () => {

@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getAuthClient } from "../vendor/ward/ward-auth-react.js";
+import { holdRequests } from "./account-known";
 import { AUTH_BASE_PATH, returnToFor, setUpAuth } from "./ward";
 
 describe("AUTH_BASE_PATH", () => {
@@ -21,6 +22,54 @@ describe("returnToFor", () => {
     expect(returnToFor({ pathname: "//evil.example/satchel/" }, base)).toBe(base);
     expect(returnToFor({ pathname: "/satchel/a b" }, base)).toBe(base);
     expect(returnToFor({ pathname: `/satchel/${"x".repeat(600)}` }, base)).toBe(base);
+  });
+});
+
+describe("while the page doesn't know whose cookie it is", () => {
+  let sent: string[];
+  let known: () => void;
+  const client = () => getAuthClient();
+  const settle = () => new Promise<void>((done) => setTimeout(done, 0));
+
+  beforeEach(() => {
+    sent = [];
+    const answer = Promise.withResolvers<void>();
+    known = answer.resolve;
+    holdRequests(() => answer.promise);
+    vi.stubGlobal("fetch", async (url: string) => {
+      sent.push(url.replace(`${AUTH_BASE_PATH}/`, ""));
+      return Response.json({ error: "invalid_request" }, { status: 400 });
+    });
+    setUpAuth();
+  });
+  afterEach(() => {
+    holdRequests(() => undefined);
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    { path: "username", change: () => client().renameUser("anabel") },
+    { path: "password", change: () => client().changePassword("old", "new") },
+    { path: "ward/set-password", change: () => client().setLocalPassword("new") },
+    { path: "ward/link", change: () => client().startWardLink("old") },
+    { path: "ward/unlink", change: () => client().unlinkWard("old") },
+    { path: "ward/reauthenticate", change: () => client().startWardReauthentication() },
+  ])("a request to $path waits, and the session check goes out past it", async ({ path, change }) => {
+    void change();
+    await settle();
+    expect(sent).toEqual([]);
+    await client().refresh();
+    expect(sent).toEqual(["session"]);
+
+    known();
+    await settle();
+    expect(sent).toEqual(["session", path]);
+  });
+
+  it("both sign-outs go at once", async () => {
+    await client().logout();
+    await client().signOutOfWard();
+    expect(sent).toEqual(["logout", "ward/logout"]);
   });
 });
 
