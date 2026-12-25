@@ -112,8 +112,8 @@ A change to `server/src/db/store.ts` outside `appendMessage`, `listMessages` and
   Between two pages, and before the first, `ThreadScreen.tsx` hides a message kept from an earlier visit, because the
   server may have it.
 - After a break the page asks whether it still has the same account (`stillThisAccount`), and so does a connection that
-  opens again. Every request waits for that answer (`accountKnown` in `live.ts`, `call` in `api.ts`), and the catch-up
-  starts after it. In the model somebody else signs in while the page is away, and the page asks when it is back. That
+  opens again. Every request waits for that answer (`accountKnown` in `live.ts` and `account-known.ts`, `call` in
+  `api.ts`), and the catch-up starts after it. In the model somebody else signs in while the page is away, and the page asks when it is back. That
   is the only time the cookie changes in the model. Tests hold the rest: a page whose live client hasn't started, the
   five seconds that don't count as away, a clock that is set back, and an answer that lay there while the browser had
   stopped the page (`live.test.ts`, "a request", and `AuthGate.live.test.tsx`).
