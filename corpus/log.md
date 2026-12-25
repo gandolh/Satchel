@@ -856,3 +856,7 @@ A first look with no server shows a block, with its help text, or the switch off
 subscription says "Couldn't check notifications. Try again." as before. Built, ready for deploy
 (`node cli.ts satchel deploy` from vps-deploy, web only).
 [The brief](briefs/done/47-with-no-server-the-notifications-card-shows-what-the-device-knows.md).
+
+## [2026-12-25] todo | Two small things about the error line of the Notifications card
+
+Noticed while brief 47 was built. See [the todo](todos/two-small-things-about-the-notifications-error-line.md).
