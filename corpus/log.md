@@ -882,3 +882,10 @@ deploy, web only.
 code of Satchel changed: `isPublic` already reads the matched route alone, so an address under `/claude/` that no route
 matches answers 401. A session answer that isn't JSON, such as a proxy's own page, counts as Satchel being out of reach:
 the page says so and tries again by itself. It deploys with the next change.
+
+## [2026-12-25] maintenance | The status page says what is live
+
+It still said that nothing is deployed. The live page's JavaScript and CSS are byte for byte what
+`SATCHEL_BASE=/ npm run build` makes from `2122555`, so [the status page](wiki/status.md) now calls the web changes up to
+2026-12-24 live. The server answers its health check. Its commit was not checked, and the entries with a server half keep
+their deploy line.
