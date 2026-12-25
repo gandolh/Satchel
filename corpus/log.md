@@ -808,7 +808,7 @@ code before it became a brief. Nothing was built.
 - [Brief 45](briefs/done/45-the-live-tests-measure-with-a-clock-that-never-steps-back.md), The live tests measure time
   with a clock that never steps back: the live tests measure with performance.now(), so a wall clock that steps back
   no longer fails them
-- [Brief 46](briefs/todo/46-the-readmes-name-removing-a-friend-and-the-design-page-has-room.md), The READMEs name
+- [Brief 46](briefs/done/46-the-readmes-name-removing-a-friend-and-the-design-page-has-room.md), The READMEs name
   "Removing a friend", and the design page has room again: the READMEs name the "Removing a friend" section, and the
   motion part of design.md is a page of its own
 - [Brief 47](briefs/todo/47-with-no-server-the-notifications-card-shows-what-the-device-knows.md), waits for its
@@ -843,3 +843,9 @@ A rename and a role change that land while a request waits for Ward are now test
 The tests of the live connection use `performance.now()`, so a wall clock that is set during a run no longer fails
 them. Test only, nothing to deploy.
 [The brief](briefs/done/45-the-live-tests-measure-with-a-clock-that-never-steps-back.md).
+
+## [2026-12-25] done | Brief 46: the READMEs name removing a friend, and the motion has a page of its own
+
+`README.md` and `docs/README.md` say that the owner's setup page covers removing a friend. The section "Motion" of the
+design page is [wiki/motion.md](wiki/motion.md) now, unchanged, so the design page has room again. Documents only.
+[The brief](briefs/done/46-the-readmes-name-removing-a-friend-and-the-design-page-has-room.md).

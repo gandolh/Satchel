@@ -59,3 +59,16 @@ All settled. None is open.
   removed lines and the one new link line, and each removed line is found in the new page by `grep -F`.
 - `README.md` and `docs/README.md` both name removing a friend, and their links open.
 - `npm run check` exits 0.
+
+## Outcome (2026-12-25)
+
+Built in the commit ending in "(brief 46)". The section "Motion" is [motion.md](../../wiki/motion.md), every line as it
+was, under one new line that says where it came from (the section says "this page" and means the design page).
+`corpus/wiki/design.md` keeps the heading and one line with the link, and has 148 body lines, down from 200. The two
+links in `corpus/wiki/status.md` go to the new page, and the catalog is generated.
+
+One difference from the brief: `README.md` was written anew between the filing and the build, and its list of three
+bullets is gone. The page is now described in one line under "Docs", which ends "inviting a friend"; that line got
+"removing a friend" instead of a fourth bullet.
+
+`bash corpus/lint.sh` and `npm run check` exit 0. Nothing to deploy.

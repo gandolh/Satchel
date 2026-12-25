@@ -104,7 +104,8 @@ the key pair and turn notifications on for each device.
 ## Docs
 
 - [docs/](docs/README.md): setup, architecture and the main flows
-- [docs/owner-setup.md](docs/owner-setup.md): the deploy, the Claude token, installing the command, inviting a friend
+- [docs/owner-setup.md](docs/owner-setup.md): the deploy, the Claude token, installing the command, inviting a friend,
+  removing a friend
 - [web/DESIGN.md](web/DESIGN.md): the look, "Clay on graphite"
 - [corpus/](corpus/index.md): decisions, and where things stand
 
