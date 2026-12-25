@@ -1,5 +1,7 @@
 # Brief 40: A long chat opens at its newest messages
 
+**Drawing:** design/40-a-long-chat-opens-at-its-newest-messages/, approved 2026-12-25. Where a number here and the drawing differ, the drawing wins.
+
 **Depends on:** brief 38 (both change `ThreadScreen.tsx`) and brief 39, whose server has to be live first.
 
 **Builder:** Opus: the page's loading order is a checked model, and "seen" depends on it.
@@ -50,6 +52,11 @@ All settled. None is open.
   that exists), one page at a time. No new browser feature is needed.
 - **What you read stays where it is.** The page keeps the distance from the bottom of the list when older messages come
   in above, and the scroller gets `[overflow-anchor:none]`, so that no browser corrects the place a second time.
+- **The row itself changes height, and the text still stays.** The drawing measures it: 24 px at the start of the chat,
+  48 px while it loads and with the button, 68 px after a failure on a phone. The distance from the bottom is kept for
+  these changes too, not only when messages come in.
+- **The keyboard keeps its place.** The button goes away while a page loads. When it had the focus, the focus goes to the
+  row, and back to the button when it comes back. When nothing older is left, the focus goes to the list of messages.
 - **Older messages raise no "New messages" button, play no entrance and move no reader who is at the bottom.**
   `followAdded` gets the number of bubbles without the ones that came in an older page.
 - **The row above the first message** holds what the words below say while there are older messages. When there are none
@@ -94,6 +101,11 @@ The row above the first message, in the style of "Loading messages…":
 
 ## Acceptance
 
+- The row is captured in its three states and at the start of the chat, at 390 px light and dark and at 1280 px, beside
+  the pictures in `design/40-a-long-chat-opens-at-its-newest-messages/`, and the outcome names every difference.
+- In the browser: a failure on a phone and the arrival at the start of the chat leave the message at the top of the
+  screen where it was, to the pixel. A press on the button with the keyboard keeps the focus in the chat, in all three
+  outcomes: a page came, it failed, nothing older is left.
 - `node vendor/house-style/bin/check-models.mjs run verify-thread-catch-up` gives every config its recorded result. The
   outcome names the two new ones and the rule each breaks.
 - In the replay: a chat of 2,001 messages, all seen, has its newest 200 after one request and no other. One with 450

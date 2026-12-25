@@ -889,3 +889,9 @@ It still said that nothing is deployed. The live page's JavaScript and CSS are b
 `SATCHEL_BASE=/ npm run build` makes from `2122555`, so [the status page](wiki/status.md) now calls the web changes up to
 2026-12-24 live. The server answers its health check. Its commit was not checked, and the entries with a server half keep
 their deploy line.
+
+## [2026-12-25] approved | Brief 40: the owner's yes to the drawing
+
+The row above the first message of a long chat is drawn and approved: `design/40-a-long-chat-opens-at-its-newest-messages/`.
+[Brief 40](briefs/todo/40-a-long-chat-opens-at-its-newest-messages.md) says two things more since then: the text stays in its place when the row changes its
+height, and where the keyboard's focus goes. It is free to build.
