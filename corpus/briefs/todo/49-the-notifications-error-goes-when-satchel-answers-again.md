@@ -1,6 +1,7 @@
 # Brief 49: The error line of the notifications card goes away when Satchel answers again
 
-**Blocked by:** the owner's yes to its drawing on the design board
+**Drawing:** design/49-the-notifications-error-goes-when-satchel-answers-again/, approved 2026-12-27. Where a number
+here and the drawing differ, the drawing wins.
 
 **Depends on:** 48, which changes the same file.
 
@@ -33,9 +34,13 @@ What a person notices: the line goes without a press, and the card below it move
 
 All settled. None is open.
 
-- **The line goes when a later look gets the server's answer.** A look that fails leaves it.
-- **The card looks also when the browser says it is online again.** Today it looks only when the page comes back into
-  sight.
+- **The line goes when it said that Satchel couldn't be reached or wasn't answering, and a later look gets an answer.**
+  A look that fails leaves it. A line about the browser, or a reason that Satchel itself gave (a save answered with an
+  error), stays until the next press: nothing has shown that it isn't true. The drawing found this: as first written,
+  the rule removed those lines too. A test holds the browser's case.
+- **The grey note "Satchel needs your permission..." is another state** and stays as it is.
+- **The card looks also when the browser says it is online again,** but only while the page is in sight, so a hidden
+  page doesn't look twice. Today it looks only when the page comes back into sight.
 - **A look that began before the press doesn't count,** as with the switch itself today.
 - **The line about a sign-out that failed follows the rule it has:** it goes when a look finds the notifications on.
 - **No clock clears the line.** It is true until something shows that it isn't.
@@ -58,6 +63,8 @@ All settled. None is open.
 
 ## Acceptance
 
+- The built page or picture is captured beside the pictures in
+  `design/49-the-notifications-error-goes-when-satchel-answers-again/`, and the outcome names every difference.
 - Walked in a real browser with a development server: offline, a press, the line, online again with the card open, and
   the line goes. The captures match the approved drawing.
 - One look for each time the page comes back or gets its network, counted in the server's log. No timer was added.

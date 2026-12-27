@@ -1,0 +1,32 @@
+diff --git a/web/src/settings/Notifications.tsx b/web/src/settings/Notifications.tsx
+index f8c7fee..e325ad0 100644
+--- a/web/src/settings/Notifications.tsx
++++ b/web/src/settings/Notifications.tsx
+@@ -158,7 +158,10 @@ export function Notifications() {
+       const before = uses.current;
+       readView().then(
+         (next) => {
+-          if (live && uses.current === before) setView(next);
++          if (!live || uses.current !== before) return;
++          setView(next);
++          // The server answers again, so what the last press failed on may be over.
++          setError(null);
+         },
+         (e: unknown) => {
+           if (!live || e instanceof SignedOut) return;
+@@ -173,6 +176,7 @@ export function Notifications() {
+       if (document.visibilityState === "visible") check();
+     };
+     document.addEventListener("visibilitychange", onVisible);
++    window.addEventListener("online", onVisible);
+     const stopListening = onPush((signal) => {
+       if (signal !== "touched") return;
+       uses.current += 1;
+@@ -182,6 +186,7 @@ export function Notifications() {
+       live = false;
+       stopListening();
+       document.removeEventListener("visibilitychange", onVisible);
++      window.removeEventListener("online", onVisible);
+     };
+   }, [attempt]);
+ 

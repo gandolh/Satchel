@@ -913,6 +913,12 @@ code before it became a brief. Nothing was built.
 - [Brief 48](briefs/todo/48-a-phone-with-no-network-is-told-so-at-the-notifications-switch.md), A phone with no
   network says so at the notifications switch: turning notifications on without a network says that Satchel can't be
   reached.
-- [Brief 49](briefs/blocked/49-the-notifications-error-goes-when-satchel-answers-again.md), waits for its drawing, The
+- [Brief 49](briefs/todo/49-the-notifications-error-goes-when-satchel-answers-again.md), waits for its drawing, The
   error line of the notifications card goes away when Satchel answers again: the notifications card drops its error
   line once a later look is answered.
+
+## [2026-12-27] unblocked | Brief 49: the owner's yes to the drawing
+
+[Brief 49](briefs/todo/49-the-notifications-error-goes-when-satchel-answers-again.md) is free to build. The pictures,
+their README and the sketch are in `design/49-the-notifications-error-goes-when-satchel-answers-again/`. Moved from
+`blocked/` to `todo/`.
