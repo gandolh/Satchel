@@ -326,6 +326,42 @@ describe("the notifications card while the server doesn't answer", () => {
   });
 });
 
+describe("the notifications card on a phone with no network", () => {
+  let offline: boolean;
+
+  beforeEach(() => {
+    offline = false;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      if (offline) throw new TypeError("Failed to fetch");
+      return serve(url, init);
+    });
+  });
+
+  it("says that Satchel can't be reached when it is turned on, and stays off", async () => {
+    await open();
+    offline = true;
+    await tap();
+    expect((await screen.findByRole("alert")).textContent).toBe("Satchel can't be reached. Check your connection.");
+    expect(isOn()).toBe(false);
+    expect(subscribed).toBe(false);
+  });
+
+  it("keeps the other sentences for a failure inside the browser", async () => {
+    const failures: [Error, string][] = [
+      [new DOMException("no", "AbortError"), "This browser couldn't set up notifications. Try again later."],
+      [new Error("no keys"), "Couldn't turn notifications on. Try again."],
+    ];
+    for (const [failure, sentence] of failures) {
+      vi.spyOn(registration.pushManager, "subscribe").mockRejectedValueOnce(failure);
+      await open();
+      await tap();
+      expect((await screen.findByRole("alert")).textContent).toBe(sentence);
+      expect(isOn()).toBe(false);
+      cleanup();
+    }
+  });
+});
+
 describe("the switch and the Sign out button on one page", () => {
   const LOST = "Notifications are off on this device now.";
   const FAILED = "Couldn’t sign out. Check your connection and try again.";

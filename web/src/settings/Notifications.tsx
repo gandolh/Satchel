@@ -8,7 +8,7 @@ import {
   type PushState,
 } from "../../vendor/push/push.js";
 import { Switch } from "../components/ui/Switch";
-import { ApiError, SignedOut } from "../api";
+import { ApiError, NetworkError, SignedOut } from "../api";
 import { onPush, push, readDevice, sayPush, type DevicePush } from "../push/account";
 import { Button } from "../components/ui/Button";
 import { Card } from "../layout/Card";
@@ -34,7 +34,7 @@ export function deniedHelp(ios: boolean): string {
 const SWITCH_LABEL = "New messages";
 
 function errorMessage(error: unknown, turningOn: boolean): string {
-  if (error instanceof ApiError) return error.message;
+  if (error instanceof ApiError || error instanceof NetworkError) return error.message;
   if (error instanceof DOMException) return "This browser couldn't set up notifications. Try again later.";
   return turningOn ? "Couldn't turn notifications on. Try again." : "Couldn't turn notifications off. Try again.";
 }

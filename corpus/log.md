@@ -910,7 +910,7 @@ The owner had the Backlog's open todos read on 2026-12-27 and asked for every it
 data stays as it is, and a person sees no difference without an approved drawing. Each item was checked again in the
 code before it became a brief. Nothing was built.
 
-- [Brief 48](briefs/todo/48-a-phone-with-no-network-is-told-so-at-the-notifications-switch.md), A phone with no
+- [Brief 48](briefs/done/48-a-phone-with-no-network-is-told-so-at-the-notifications-switch.md), A phone with no
   network says so at the notifications switch: turning notifications on without a network says that Satchel can't be
   reached.
 - [Brief 49](briefs/todo/49-the-notifications-error-goes-when-satchel-answers-again.md), waits for its drawing, The
@@ -922,3 +922,10 @@ code before it became a brief. Nothing was built.
 [Brief 49](briefs/todo/49-the-notifications-error-goes-when-satchel-answers-again.md) is free to build. The pictures,
 their README and the sketch are in `design/49-the-notifications-error-goes-when-satchel-answers-again/`. Moved from
 `blocked/` to `todo/`.
+
+## [2026-12-27] done | A phone with no network says so at the notifications switch
+
+Turning notifications on without a network says "Satchel can't be reached. Check your connection.", a sentence Satchel
+already had, in place of "Couldn't turn notifications on. Try again." Built, ready for deploy
+(`node cli.ts satchel deploy` from vps-deploy, web only).
+[The brief](briefs/done/48-a-phone-with-no-network-is-told-so-at-the-notifications-switch.md).

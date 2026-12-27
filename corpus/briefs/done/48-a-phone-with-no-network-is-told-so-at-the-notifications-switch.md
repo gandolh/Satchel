@@ -55,3 +55,18 @@ All settled. None is open.
   there still works with no error.
 - Every test that is in `web/src/settings/Notifications.page.test.tsx` today passes unchanged.
 - `npm run check` exits 0.
+
+## Outcome (2026-12-27)
+
+Built in the commit ending in "(brief 48)". `errorMessage` in `web/src/settings/Notifications.tsx` gives a
+`NetworkError` its own sentence, "Satchel can't be reached. Check your connection."
+
+Two new cases on the page test. The one that turns the switch on with no network failed before the change, with
+"Couldn't turn notifications on. Try again." The other holds that a failure inside the browser keeps its two sentences;
+it passed before too, since nothing changes there.
+
+The browser walk and the full `npm run check` ran once for this brief and [brief
+49](../todo/49-the-notifications-error-goes-when-satchel-answers-again.md) together, after both were built. The outcome
+of 49 has what they showed.
+
+Ready for deploy: `node cli.ts satchel deploy` from vps-deploy (web only).

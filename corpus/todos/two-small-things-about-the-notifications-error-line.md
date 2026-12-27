@@ -8,7 +8,7 @@ tags: [web, notifications]
 # Two small things about the error line of the Notifications card
 
 Promoted on 2026-12-27 to [brief
-48](../briefs/todo/48-a-phone-with-no-network-is-told-so-at-the-notifications-switch.md) and [brief
+48](../briefs/done/48-a-phone-with-no-network-is-told-so-at-the-notifications-switch.md) and [brief
 49](../briefs/todo/49-the-notifications-error-goes-when-satchel-answers-again.md).
 
 Noticed by the builder of [brief 47](../briefs/done/47-with-no-server-the-notifications-card-shows-what-the-device-knows.md) and
