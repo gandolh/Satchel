@@ -903,3 +903,16 @@ scroll up, without the text moving. "Seen" waits until everything you hadn't see
 before that ([messages and seen](wiki/messages-and-seen.md#how-an-open-chat-catches-up-and-what-the-model-says)). The
 checked model has the new order, with four variants that break a rule. Built, ready for deploy, web only.
 [The brief](briefs/done/40-a-long-chat-opens-at-its-newest-messages.md).
+
+## [2026-12-27] todo | Briefs 48 to 49 filed: the open todos become briefs
+
+The owner had the Backlog's open todos read on 2026-12-27 and asked for every item to be built, with two rules: stored
+data stays as it is, and a person sees no difference without an approved drawing. Each item was checked again in the
+code before it became a brief. Nothing was built.
+
+- [Brief 48](briefs/todo/48-a-phone-with-no-network-is-told-so-at-the-notifications-switch.md), A phone with no
+  network says so at the notifications switch: turning notifications on without a network says that Satchel can't be
+  reached.
+- [Brief 49](briefs/blocked/49-the-notifications-error-goes-when-satchel-answers-again.md), waits for its drawing, The
+  error line of the notifications card goes away when Satchel answers again: the notifications card drops its error
+  line once a later look is answered.
