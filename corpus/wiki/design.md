@@ -1,6 +1,6 @@
 ---
 summary: How the web app looks and behaves. A conventional messenger (chat list, thread, composer, settings) with no metaphor; the Clay on graphite colour and type tokens for light and dark; the tick, "Seen" and failed-send states; phone-first layout and the PWA install. The motion and its reduced-motion paths are in motion.md. Read before any UI brief.
-updated: 2026-12-25
+updated: 2026-12-27
 ---
 
 # Design
@@ -147,7 +147,9 @@ device's notifications on again, or says that they are off now; the switch looks
 While the server doesn't answer, the Notifications card shows what the device knows: blocked, with the help text, or
 off and usable. A device with a subscription says "Couldn't check notifications. Try again.", since only the server's
 key tells whether it is for this server. A switch that is already on screen stays (`readDevice` in
-`web/src/push/account.ts`).
+`web/src/push/account.ts`). The card looks again when the page is shown again, or back online while it is in sight. The
+first answer takes away a red line that said Satchel can't be reached or isn't answering. Any other red line stays until
+the switch is used, since no look shows that it is over.
 
 An unsent message is kept the same way (`web/src/thread/unsent.ts`), and deleted with the drafts. When a chat is
 opened, one from an earlier visit shows only once the last page is in or can't be had, since the server may have it.

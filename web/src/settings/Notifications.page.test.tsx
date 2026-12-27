@@ -362,6 +362,185 @@ describe("the notifications card on a phone with no network", () => {
   });
 });
 
+describe("the error line of the notifications card", () => {
+  const NO_NETWORK = "Satchel can't be reached. Check your connection.";
+  const NO_ANSWER = "Satchel isn't answering right now.";
+  const BROWSER = "This browser couldn't set up notifications. Try again later.";
+  let fails: (() => Response) | null;
+  /** The looks so far: each one asks for the key once, and so does a press that turns the switch on. */
+  let asked: number;
+  let seen: DocumentVisibilityState;
+
+  const noNetwork = () => {
+    throw new TypeError("Failed to fetch");
+  };
+  const noAnswer = () => new Response("", { status: 502 });
+
+  beforeEach(() => {
+    fails = null;
+    asked = 0;
+    seen = "visible";
+    vi.spyOn(document, "visibilityState", "get").mockImplementation(() => seen);
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      if (url.endsWith("/key")) asked += 1;
+      return fails?.() ?? serve(url, init);
+    });
+  });
+
+  const line = () => screen.queryByRole("alert")?.textContent ?? null;
+  const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+  async function comeBack(state: DocumentVisibilityState = "visible") {
+    seen = state;
+    document.dispatchEvent(new Event("visibilitychange"));
+    await settle();
+  }
+  async function getNetwork() {
+    window.dispatchEvent(new Event("online"));
+    await settle();
+  }
+  async function failToTurnOn(sentence: string) {
+    await open();
+    await tap();
+    await vi.waitFor(() => expect(line()).toBe(sentence));
+    asked = 0;
+  }
+
+  it.each([
+    ["couldn't be reached", noNetwork, NO_NETWORK],
+    ["wasn't answering", noAnswer, NO_ANSWER],
+  ])("stays while Satchel is away, and goes when a look finds that it is back: %s", async (_, away, sentence) => {
+    fails = away;
+    await failToTurnOn(sentence);
+    await comeBack();
+    expect(asked).toBe(1);
+    expect(line()).toBe(sentence);
+
+    fails = null;
+    await comeBack();
+    expect(asked).toBe(2);
+    expect(line()).toBeNull();
+    expect(isOn()).toBe(false);
+  });
+
+  it("goes when the phone gets its network back with the card open", async () => {
+    fails = noNetwork;
+    await failToTurnOn(NO_NETWORK);
+    fails = null;
+    await getNetwork();
+    expect(asked).toBe(1);
+    expect(line()).toBeNull();
+  });
+
+  it("waits for the page to be in sight before it looks", async () => {
+    fails = noNetwork;
+    await failToTurnOn(NO_NETWORK);
+    fails = null;
+    await comeBack("hidden");
+    await getNetwork();
+    expect(asked).toBe(0);
+    expect(line()).toBe(NO_NETWORK);
+
+    await comeBack();
+    expect(asked).toBe(1);
+    expect(line()).toBeNull();
+  });
+
+  it("goes too when the look finds that push is off on the server", async () => {
+    fails = noAnswer;
+    await failToTurnOn(NO_ANSWER);
+    fails = null;
+    refuses = ["GET key"];
+    await comeBack();
+    screen.getByText("Notifications aren't set up on this Satchel server yet.");
+    expect(line()).toBeNull();
+  });
+
+  it("stays when a look from before the press answers late", async () => {
+    await open();
+    asked = 0;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const answering = fetch;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      await held;
+      return answering(url, init);
+    });
+    await comeBack();
+    vi.stubGlobal("fetch", async () => noAnswer());
+    await tap();
+    await vi.waitFor(() => expect(line()).toBe(NO_ANSWER));
+
+    release();
+    await settle();
+    expect(asked).toBe(1);
+    expect(line()).toBe(NO_ANSWER);
+  });
+
+  it("stays until the next press when the browser itself failed", async () => {
+    const failures: [Error, string][] = [
+      [new DOMException("no", "AbortError"), BROWSER],
+      [new Error("no keys"), "Couldn't turn notifications on. Try again."],
+    ];
+    for (const [failure, sentence] of failures) {
+      vi.spyOn(registration.pushManager, "subscribe").mockRejectedValueOnce(failure);
+      await failToTurnOn(sentence);
+      await comeBack();
+      await getNetwork();
+      expect(asked).toBe(2);
+      expect(line()).toBe(sentence);
+
+      await tap();
+      await vi.waitFor(() => expect(isOn()).toBe(true));
+      expect(line()).toBeNull();
+      cleanup();
+      subscribed = false;
+    }
+  });
+
+  it.each([
+    ["a refusal", 500, { error: { code: "internal", message: "The server said no." } }, "The server said no."],
+    [
+      "no sign-in",
+      503,
+      { error: { code: "unavailable", message: "Satchel can't reach sign-in right now." } },
+      "Satchel can't reach sign-in right now.",
+    ],
+    ["another shape", 200, {}, "Satchel sent an answer this app doesn't understand. Reload the page."],
+  ])("stays until the next press when Satchel itself gave the reason: %s", async (_, status, body, sentence) => {
+    fails = () => Response.json(body, { status });
+    await failToTurnOn(sentence);
+    fails = null;
+    await comeBack();
+    await getNetwork();
+    expect(asked).toBe(2);
+    expect(line()).toBe(sentence);
+
+    await tap();
+    await vi.waitFor(() => expect(isOn()).toBe(true));
+    expect(line()).toBeNull();
+  });
+
+  it("leaves the note about the permission as it is", async () => {
+    answer = "default";
+    const note = "Satchel needs your permission to notify you. Turn this on again to be asked.";
+    await open();
+    await tap();
+    await screen.findByText(note);
+    await comeBack();
+    await getNetwork();
+    expect(screen.queryByText(note)).not.toBeNull();
+  });
+
+  it("doesn't look any more once the card is gone", async () => {
+    await open();
+    cleanup();
+    asked = 0;
+    await comeBack();
+    await getNetwork();
+    expect(asked).toBe(0);
+  });
+});
+
 describe("the switch and the Sign out button on one page", () => {
   const LOST = "Notifications are off on this device now.";
   const FAILED = "Couldn’t sign out. Check your connection and try again.";

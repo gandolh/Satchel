@@ -66,7 +66,7 @@ Two new cases on the page test. The one that turns the switch on with no network
 it passed before too, since nothing changes there.
 
 The browser walk and the full `npm run check` ran once for this brief and [brief
-49](../todo/49-the-notifications-error-goes-when-satchel-answers-again.md) together, after both were built. The outcome
+49](49-the-notifications-error-goes-when-satchel-answers-again.md) together, after both were built. The outcome
 of 49 has what they showed.
 
 Ready for deploy: `node cli.ts satchel deploy` from vps-deploy (web only).

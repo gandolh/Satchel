@@ -39,6 +39,18 @@ function errorMessage(error: unknown, turningOn: boolean): string {
   return turningOn ? "Couldn't turn notifications on. Try again." : "Couldn't turn notifications off. Try again.";
 }
 
+/** What the last press failed on. `noAnswer`: only on Satchel not answering, so it is over once Satchel answers. */
+interface Failure {
+  message: string;
+  noAnswer: boolean;
+}
+
+function failureOf(error: unknown, turningOn: boolean): Failure {
+  // Satchel's own errors have a code. One without is a proxy's page, or an answer of 200 that this app can't read.
+  const proxy = error instanceof ApiError && error.code === null && error.status >= 300;
+  return { message: errorMessage(error, turningOn), noAnswer: proxy || error instanceof NetworkError };
+}
+
 export interface NotificationsCardProps {
   view: NotificationsView;
   busy?: boolean;
@@ -145,7 +157,7 @@ function viewWithoutServer(device: DevicePush, shown: NotificationsView): Notifi
 export function Notifications() {
   const [view, setView] = useState<NotificationsView>({ kind: "loading" });
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
   const [note, setNote] = useState<string | null>(null);
 
   const [attempt, setAttempt] = useState(0);
@@ -158,7 +170,9 @@ export function Notifications() {
       const before = uses.current;
       readView().then(
         (next) => {
-          if (live && uses.current === before) setView(next);
+          if (!live || uses.current !== before) return;
+          setView(next);
+          setFailure((shown) => (shown?.noAnswer ? null : shown));
         },
         (e: unknown) => {
           if (!live || e instanceof SignedOut) return;
@@ -173,6 +187,7 @@ export function Notifications() {
       if (document.visibilityState === "visible") check();
     };
     document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", onVisible);
     const stopListening = onPush((signal) => {
       if (signal !== "touched") return;
       uses.current += 1;
@@ -182,6 +197,7 @@ export function Notifications() {
       live = false;
       stopListening();
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", onVisible);
     };
   }, [attempt]);
 
@@ -193,7 +209,7 @@ export function Notifications() {
     return (
       <NotificationsCard
         view={view}
-        error={error}
+        error={failure?.message}
         onRetry={() => {
           setView({ kind: "loading" });
           setAttempt((n) => n + 1);
@@ -205,7 +221,7 @@ export function Notifications() {
   const begin = () => {
     uses.current += 1;
     setBusy(true);
-    setError(null);
+    setFailure(null);
     setNote(null);
   };
   const end = () => {
@@ -222,7 +238,7 @@ export function Notifications() {
       if (result === "dismissed")
         setNote("Satchel needs your permission to notify you. Turn this on again to be asked.");
     } catch (e) {
-      if (!(e instanceof SignedOut)) setError(errorMessage(e, true));
+      if (!(e instanceof SignedOut)) setFailure(failureOf(e, true));
     } finally {
       end();
     }
@@ -234,7 +250,7 @@ export function Notifications() {
       await disablePush(push);
       setView({ ...view, on: false });
     } catch (e) {
-      if (!(e instanceof SignedOut)) setError(errorMessage(e, false));
+      if (!(e instanceof SignedOut)) setFailure(failureOf(e, false));
     } finally {
       end();
     }
@@ -244,7 +260,7 @@ export function Notifications() {
     <NotificationsCard
       view={view}
       busy={busy}
-      error={error}
+      error={failure?.message}
       note={note}
       onToggle={(on) => void (on ? turnOn() : turnOff())}
     />

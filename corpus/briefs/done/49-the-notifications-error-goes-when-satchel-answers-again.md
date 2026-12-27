@@ -70,3 +70,47 @@ All settled. None is open.
 - One look for each time the page comes back or gets its network, counted in the server's log. No timer was added.
 - Every test that is in `web/src/settings/Notifications.page.test.tsx` today passes unchanged.
 - `npm run check` exits 0.
+
+## Outcome (2026-12-27)
+
+Built in the commit ending in "(brief 49)". In `web/src/settings/Notifications.tsx` the line now carries whether it was
+about Satchel not answering: a request that never got through, or a proxy's page in place of Satchel's answer. The first
+look with an answer takes such a line away. A look that fails, or one from before the press, leaves it. The card also
+looks on the browser's `online` event, while the page is in sight. There is no timer.
+
+Twelve new cases on the page test. Nine failed before the change: the line going after each of the two sentences, on
+`online`, once a hidden page is in sight, and where push is off on the server; and the browser's two lines and Satchel's
+own three, which stay through a look when the page comes back and one on `online` (that second look was missing). The late look, the note about the
+permission and a card that is gone hold what was true before. Each rule of briefs 48 and 49 was broken once, eighteen
+breaks in all, the rule of `sketch.patch` among them, and at least one case failed each time. The tests from before are
+unchanged.
+
+Walked once for 48 and 49, at 390 px in light and dark: the built page on a throwaway copy with a local server and an
+invented person, the permission and the subscription faked.
+
+- Offline, a press says "Satchel can't be reached. Check your connection." on one line that isn't cut, and the switch
+  stays off (brief 48). Turning off without a network works, with no error (brief 48).
+- Twelve seconds offline with the card open: no request. Online again: the line goes, with one look in the server's log
+  and no reload.
+- Online while the page is out of sight: no look, and the line stays. Back in sight: one look, and the line goes.
+- The server stopped: a press says "Satchel isn't answering right now." A look that fails leaves it. With the server
+  back, one look, and the line goes.
+- A browser that can't subscribe: its line stays through two looks and goes at the next press.
+
+Beside the drawing:
+
+- The card, its words and its places are the same in all four approved pictures. The card below moves up by the line.
+- Letters are up to 4 px (of 780) narrower or wider in the browser of the walk, so the text of the password card above
+  wraps a word earlier.
+- The line about the browser stays, which `sketch.patch` doesn't do and the corrected decision asks for. No picture
+  shows it.
+- The drawing has no dark picture with a line. Those captures are the same card in the other theme.
+
+Two lines a reader could expect to go, and that stay, since Satchel itself sent them: "Satchel can't reach sign-in right
+now.", and the one about an answer this app doesn't understand.
+
+The page being out of sight was faked too. Not tried: a real phone, a real push service.
+
+The full `npm run check` passed (1048 tests).
+
+Ready for deploy: `node cli.ts satchel deploy` from vps-deploy (web only).
