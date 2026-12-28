@@ -136,6 +136,6 @@ Meanwhile the messages you already have stay on the screen. When the connection 
 after the newest message it has, 200 at a time, and the list of chats is fetched whole. A message you sent meanwhile says
 "Not sent. Tap to retry", as in the first chart.
 
-Left out: a session that ended, which opens the sign-in page, and more than ten open connections for one account. A page of
-messages that is refused counts as a request that fails, so it is asked for again. A chat that doesn't exist says "No
-such chat.".
+Left out: a session that ended, which opens the sign-in page, somebody else who signs in in this browser, whose chats
+the page then opens, and more than ten open connections for one account. A page of messages that is refused counts as a
+request that fails, so it is asked for again. A chat that doesn't exist says "No such chat.".

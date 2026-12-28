@@ -1,4 +1,10 @@
-import { createClaudeTokenResponseSchema, errorResponseSchema, meResponseSchema } from "@satchel/shared";
+import { randomUUID } from "node:crypto";
+import {
+  createClaudeTokenResponseSchema,
+  createConversationResponseSchema,
+  errorResponseSchema,
+  meResponseSchema,
+} from "@satchel/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createWardIdentities } from "../../../vendor/ward/ward-auth.js";
 import { SESSION_COOKIE } from "../../app.js";
@@ -181,6 +187,63 @@ describe("the guard over HTTP", () => {
       headers: { authorization: `Bearer ${token}` },
     });
     expect(res.statusCode).toBe(200);
+  });
+});
+
+describe("a request that names the account of its page", () => {
+  const send = (cookie: string, chat: string, clientId: string, named?: string) =>
+    t.app.inject({
+      method: "POST",
+      url: `/api/conversations/${chat}/messages`,
+      headers: { origin: t.origin, cookie, ...(named === undefined ? {} : { "x-satchel-account": named }) },
+      payload: { clientId, text: "see you at six" },
+    });
+
+  /** The chat the two are in, and the cookie of each. */
+  async function inOneChat() {
+    const [ana, bogdan] = [await t.signIn(A), await t.signIn(B)];
+    await me(bogdan);
+    const made = await post("/api/conversations", { cookie: ana, payload: { kind: "direct", with: B.subject } });
+    const chat = createConversationResponseSchema.parse(made.json()).conversation.id;
+    return { ana, bogdan, chat };
+  }
+
+  const senders = () => t.db.prepare<[], string>("SELECT sender FROM messages").pluck().all();
+
+  it("is refused with another account's session, and its text is stored once it comes with its own", async () => {
+    const { ana, bogdan, chat } = await inOneChat();
+    const clientId = randomUUID();
+
+    const refused = await send(bogdan, chat, clientId, A.subject);
+    expect(refused.statusCode).toBe(409);
+    expect(errorResponseSchema.parse(refused.json()).error.code).toBe("other_account");
+    expect(senders()).toEqual([]);
+
+    expect((await send(ana, chat, clientId, A.subject)).statusCode).toBe(201);
+    expect(senders()).toEqual([A.subject]);
+  });
+
+  it("goes by the session alone when it names nobody", async () => {
+    const { bogdan, chat } = await inOneChat();
+    expect((await send(bogdan, chat, randomUUID())).statusCode).toBe(201);
+    expect(senders()).toEqual([B.subject]);
+  });
+
+  it.each(["GET", "POST"] as const)("is refused before anything is written: %s", async (method) => {
+    const cookie = await t.signIn(A);
+    const headers = { origin: t.origin, cookie, "x-satchel-account": B.subject };
+    const url = method === "GET" ? "/api/conversations" : "/api/claude-tokens";
+
+    expect((await t.app.inject({ method, url, headers })).statusCode).toBe(409);
+
+    expect(displayName(A.subject)).toBeUndefined();
+    expect(inboxCount()).toBe(0);
+  });
+
+  it("can still ask who is signed in", async () => {
+    const headers = { cookie: await t.signIn(B), "x-satchel-account": A.subject };
+    const res = await t.app.inject({ method: "GET", url: "/auth/session", headers });
+    expect(res.json()).toMatchObject({ user: { id: B.subject } });
   });
 });
 

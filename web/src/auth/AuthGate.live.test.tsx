@@ -185,6 +185,22 @@ async function wakes(): Promise<void> {
   await focus();
 }
 
+/** The list and an open chat, as on a wide screen. */
+async function openTheChat(): Promise<void> {
+  render(createElement(AuthGate, null, createElement(ChatList), createElement(ThreadScreen, { conversationId: CHAT })));
+  await pass();
+  await pass();
+  screen.getByText("ana's message");
+  expect(live.connected()).toBe(true);
+  expect(writes).toEqual(["ana: seen up to 1"]);
+  writes = [];
+}
+
+async function send(text: string): Promise<void> {
+  fireEvent.change(screen.getByRole("textbox", { name: "Message" }), { target: { value: text } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Send" })));
+}
+
 describe("the live connection of an account", () => {
   it("ends when another account takes over the tab, which opens its own", async () => {
     await openChats();
@@ -293,24 +309,6 @@ describe("a tab whose live connection opens again", () => {
 });
 
 describe("a tab that wakes up", () => {
-  /** The list and an open chat, as on a wide screen. */
-  async function openTheChat(): Promise<void> {
-    render(
-      createElement(AuthGate, null, createElement(ChatList), createElement(ThreadScreen, { conversationId: CHAT })),
-    );
-    await pass();
-    await pass();
-    screen.getByText("ana's message");
-    expect(live.connected()).toBe(true);
-    expect(writes).toEqual(["ana: seen up to 1"]);
-    writes = [];
-  }
-
-  async function send(text: string): Promise<void> {
-    fireEvent.change(screen.getByRole("textbox", { name: "Message" }), { target: { value: text } });
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Send" })));
-  }
-
   it.each([
     { first: "is shown", wake: wakes },
     { first: "has the focus", wake: () => focus().then(wakes) },
@@ -408,6 +406,128 @@ describe("a tab that wakes up", () => {
 
     screen.getByText("Not sent. Tap to retry");
     expect(writes).toEqual([]);
+  });
+});
+
+describe("a tab in sight while somebody else signs in", () => {
+  // The server's rule for the account a request names. Everybody signed in with Ward, and a request ends with its limit.
+  beforeEach(() => {
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new DOMException("timed out", "TimeoutError")), ms);
+      return controller.signal;
+    });
+    const server = fetch as (url: string, init: RequestInit) => Promise<Response>;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
+      const named = new Headers(init.headers).get("x-satchel-account");
+      if (named !== null && named !== account) {
+        requests.push(url);
+        return Response.json({ error: { code: "other_account", message: "Not theirs." } }, { status: 409 });
+      }
+      if (url.endsWith("/auth/session")) {
+        requests.push(url);
+        const user = { id: account, username: account, hasPassword: true };
+        return Response.json({ user, session: { origin: "ward" }, ward: { enabled: true, linked: true } });
+      }
+      const outOfTime = new Promise<never>((_resolve, reject) =>
+        init.signal?.addEventListener("abort", () => reject(new TypeError("aborted"))),
+      );
+      return Promise.race([server(url, init), outOfTime]);
+    });
+  });
+
+  const goesOver = async () => {
+    for (let turn = 0; turn < 4; turn += 1) await pass();
+  };
+
+  it("stores no text of this page under their name, and keeps it for its writer, who sends it with one press", async () => {
+    await openTheChat();
+    account = "bo";
+    await send("from Ana alone");
+    await goesOver();
+    screen.getByText("bo's message");
+    expect(screen.queryByText("from Ana alone")).toBeNull();
+    expect(writes).toEqual(["bo: seen up to 1"]);
+
+    await send("from Bo");
+    expect(writes.at(-1)).toBe("bo: from Bo");
+
+    account = "ana";
+    await act(async () => void (await getAuthClient().refresh()));
+    await goesOver();
+    screen.getByText("Not sent. Tap to retry");
+    writes = [];
+    await act(async () => fireEvent.click(screen.getByText("from Ana alone")));
+    await pass(60_000);
+    expect(writes).toEqual(["ana: from Ana alone"]);
+    expect(screen.queryByText("Not sent. Tap to retry")).toBeNull();
+  });
+
+  it("never shows their chats as its own", async () => {
+    await openChats();
+    account = "bo";
+    await act(() => refreshConversations());
+    await goesOver();
+    screen.getByText("Chats: bo's chat");
+    expect(shown).not.toContain("ana sees bo's chat");
+  });
+
+  it("goes on when its own person is back before the refusal is", async () => {
+    await openTheChat();
+    account = "bo";
+    const sent = send("wait for me");
+    account = "ana";
+    await sent;
+    await pass(5_000);
+    expect(live.connected()).toBe(true);
+    screen.getByText("Not sent. Tap to retry");
+    await act(async () => fireEvent.click(screen.getByText("wait for me")));
+    await pass();
+    expect(writes).toEqual(["ana: wait for me"]);
+  });
+
+  describe.each([
+    { name: "Sign out", page: SignOutButton },
+    { name: "Sign out of Ward too", page: SignInMethods },
+  ])("and $name is pressed", ({ name, page }) => {
+    const press = () => act(async () => fireEvent.click(screen.getByRole("button", { name })));
+
+    async function open(): Promise<void> {
+      render(createElement(AuthGate, null, createElement(page)));
+      await goesOver();
+      drafts.load("ana", CHAT);
+      drafts.save("ana", CHAT, "half a sentence");
+      requests = [];
+    }
+
+    it("ends nothing, and goes over to them", async () => {
+      await open();
+      account = "bo";
+      await press();
+      await goesOver();
+      expect(writes).toEqual([]);
+      expect(paths().slice(0, 2)).toEqual([ACCOUNT, "/auth/session"]);
+      expect(getAuthClient().getState()).toMatchObject({ user: { id: "bo" } });
+      expect(drafts.load("ana", CHAT)).toBe("half a sentence");
+    });
+
+    it("signs this page's own person out", async () => {
+      await open();
+      await press();
+      await pass();
+      expect(writes).toEqual(["ana: logout"]);
+    });
+
+    it("signs out once after two seconds without an answer", async () => {
+      await open();
+      held = ["/me"];
+      await press();
+      await press();
+      await pass(1_999);
+      expect(writes).toEqual([]);
+      await pass(1);
+      expect(writes).toEqual(["ana: logout"]);
+    });
   });
 });
 

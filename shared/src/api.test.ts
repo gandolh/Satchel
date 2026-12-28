@@ -402,6 +402,7 @@ describe("errors", () => {
       not_found: 404,
       invalid_request: 400,
       client_id_conflict: 409,
+      other_account: 409,
       unavailable: 503,
       internal: 500,
     });

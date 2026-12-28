@@ -937,3 +937,12 @@ comes back into sight, or when the phone gets its network back while it is in si
 reason that Satchel itself gave, stays until the next press ([design](wiki/design.md)). Built, ready for deploy
 (`node cli.ts satchel deploy` from vps-deploy, web only).
 [The brief](briefs/done/49-the-notifications-error-goes-when-satchel-answers-again.md).
+
+## [2026-12-28] done | A request says whose page it comes from
+
+Each request of the page names the account it is drawn for, in the header `X-Satchel-Account`. When the session is
+somebody else's, the server answers 409 `other_account` and does nothing, and the page asks who is signed in and goes
+over to them. A text stays with its writer as "Not sent". Both sign-out buttons ask whose session they would end, for two
+seconds at most ([account decisions](wiki/decisions-accounts.md)). A request without the header goes by its session, as
+the command line's do. The checked model of an open chat has the name, the refusal and a session that changes at any
+moment, with two new configs. Server and web.

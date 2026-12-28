@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { holdRequests } from "./account-known";
 
 const sessionEnded = vi.hoisted(() => vi.fn());
 vi.mock("./ward", () => ({ sessionEnded }));
@@ -19,6 +20,7 @@ import {
   revokeClaudeToken,
   savePushSubscription,
   sendMessage,
+  setPageAccount,
   SignedOut,
   Unavailable,
   urlFor,
@@ -102,6 +104,55 @@ describe("a 401", () => {
     serve(() => json(401, { error: "unauthorized", reason: "ward_session_ended" }));
     await expect(getMe()).rejects.toBeInstanceOf(SignedOut);
     expect(sessionEnded).toHaveBeenCalledOnce();
+  });
+});
+
+describe("the account of the page", () => {
+  const named = () => calls.map(({ init }) => new Headers(init.headers).get("x-satchel-account"));
+
+  beforeEach(() => serve(() => json(200, { conversations: [] })));
+  afterEach(() => {
+    setPageAccount(null);
+    holdRequests(() => undefined);
+  });
+
+  it("is named by every request but the question who is signed in", async () => {
+    setPageAccount("ana");
+    await listConversations();
+    await getMe().catch(() => undefined);
+    expect(named()).toEqual(["ana", null]);
+  });
+
+  it("isn't named while nobody is let in", async () => {
+    await listConversations();
+    expect(named()).toEqual([null]);
+  });
+
+  it("is the one the request was made for, also when it goes out later", async () => {
+    setPageAccount("ana");
+    const known = Promise.withResolvers<void>();
+    holdRequests(() => known.promise);
+    const list = listConversations();
+    setPageAccount("bo");
+    known.resolve();
+    await list;
+    expect(named()).toEqual(["ana"]);
+  });
+
+  it("is refused as another's: like a request that never went out, and the page asks who is signed in", async () => {
+    serve(() => apiError(409, "other_account"));
+    const text = { clientId: crypto.randomUUID(), text: "hi" };
+    await expect(sendMessage("c1", text)).rejects.toBeInstanceOf(NetworkError);
+    expect(events).toEqual(["other-account"]);
+    expect(sessionEnded).toHaveBeenCalledOnce();
+  });
+
+  it("isn't in doubt after another 409", async () => {
+    serve(() => apiError(409, "client_id_conflict"));
+    const text = { clientId: crypto.randomUUID(), text: "hi" };
+    await expect(sendMessage("c1", text)).rejects.toBeInstanceOf(ApiError);
+    expect(events).toEqual([]);
+    expect(sessionEnded).not.toHaveBeenCalled();
   });
 });
 

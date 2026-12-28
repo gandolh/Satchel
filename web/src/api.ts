@@ -1,4 +1,5 @@
 import {
+  ACCOUNT_HEADER,
   errorResponseSchema,
   routes,
   type ClaudeTokensResponse,
@@ -33,7 +34,7 @@ export interface CallOptions {
 
 export type MessagesQueryInput = (typeof routes.listMessages.query)["_zod"]["input"];
 
-export type AuthEvent = "signed-out";
+export type AuthEvent = "signed-out" | "other-account";
 
 const authListeners = new Set<(event: AuthEvent) => void>();
 
@@ -48,7 +49,14 @@ function emit(event: AuthEvent): void {
   for (const listener of authListeners) listener(event);
 }
 
-/** The question whose cookie the browser sends, so the one request here that doesn't wait for the answer. */
+let pageAccount: string | null = null;
+
+/** Whom the auth gate has let in, by the account's id, or null for nobody. Every request made from then on names it. */
+export function setPageAccount(id: string | null): void {
+  pageAccount = id;
+}
+
+/** The question whose cookie the browser sends, so the one request here that names nobody and waits for no answer. */
 export function getMe(options?: CallOptions): Promise<MeResponse> {
   return call(routes.me, {}, options);
 }
@@ -155,11 +163,13 @@ async function call<T>(route: CallRoute<T>, parts: CallParts, options: CallOptio
   }
 
   if (route.path !== routes.me.path) {
+    // Before the wait, which can outlast the page the request was made on.
+    if (pageAccount !== null) headers[ACCOUNT_HEADER] = pageAccount;
     const wait = accountKnown();
     if (wait !== undefined) await wait.catch(rethrowUnasked);
   }
   const response = await send(url, init, options.signal);
-  if (response.status !== 401) return read(route.response, response, signal);
+  if (response.status !== 401) return read(route.response, response, signal).catch(rethrowOtherAccount);
 
   emit("signed-out");
   sessionEnded();
@@ -169,6 +179,14 @@ async function call<T>(route: CallRoute<T>, parts: CallParts, options: CallOptio
 /** The request itself never went out, so a refused question must not read as the server's no to it. */
 function rethrowUnasked(error: unknown): never {
   throw error instanceof ApiError && error.status >= 400 && error.status < 500 ? new NetworkError(error) : error;
+}
+
+/** The server did nothing, so this too reads as a request that never went out. The page then asks who is signed in. */
+function rethrowOtherAccount(error: unknown): never {
+  if (!(error instanceof ApiError && error.code === "other_account")) throw error;
+  emit("other-account");
+  sessionEnded();
+  throw new NetworkError(error);
 }
 
 async function send(url: string, init: RequestInit, signal: AbortSignal | undefined): Promise<Response> {

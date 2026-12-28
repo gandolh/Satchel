@@ -34,6 +34,7 @@ export const ERROR_CODES = [
   "not_found",
   "invalid_request",
   "client_id_conflict",
+  "other_account",
   "unavailable",
   "internal",
 ] as const;
@@ -46,9 +47,16 @@ export const ERROR_STATUS = {
   not_found: 404,
   invalid_request: 400,
   client_id_conflict: 409,
+  other_account: 409,
   unavailable: 503,
   internal: 500,
 } as const satisfies Record<ErrorCode, number>;
+
+/**
+ * The header in which a page names the account it is drawn for, by its id. When the session is another account's, the
+ * server answers `other_account` and does nothing. A request without it goes by the session alone.
+ */
+export const ACCOUNT_HEADER = "x-satchel-account";
 
 export const errorResponseSchema = z.object({
   error: z.object({ code: errorCodeSchema, message: z.string() }),

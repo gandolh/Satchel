@@ -3,7 +3,7 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createElement } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { configureAuth } from "../../vendor/ward/ward-auth-react.js";
+import { configureAuth, getAuthClient } from "../../vendor/ward/ward-auth-react.js";
 import { base64UrlToBytes } from "../../vendor/push/push.js";
 import { drafts } from "../thread/drafts";
 import { SignOutButton } from "./AuthGate";
@@ -198,6 +198,27 @@ describe("a sign-out that fails, on a device with notifications", () => {
     await settled();
     expect({ subscribed, known }).toEqual({ subscribed: false, known: false });
     expect(screen.queryByText(OFF)).toBeNull();
+  });
+
+  it("leaves them on, and ends no session, when somebody else has signed in", async () => {
+    let who = "ana";
+    const asked: string[] = [];
+    const server = fetch as (url: string, init: RequestInit) => Promise<Response>;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      asked.push(`${init.method} ${url}`);
+      if (url.endsWith("/me")) return Response.json({ subject: who, displayName: who, inboxId: null });
+      if (!url.endsWith("/auth/session")) return server(url, init);
+      return Response.json({ user: { id: who, username: who }, session: { origin: "password" }, ward: NO_WARD });
+    });
+    await getAuthClient().refresh();
+    render(createElement(SignOutButton));
+    who = "bo";
+    asked.length = 0;
+    await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    await settled();
+    expect({ subscribed, known }).toEqual({ subscribed: true, known: true });
+    expect(asked).toEqual(["GET /satchel-api/api/me", "GET /auth/session"]);
+    configureAuth({ basePath: "/auth" });
   });
 
   it("leaves them off when the session is over all the same", async () => {

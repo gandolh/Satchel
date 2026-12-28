@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { forgetPush } from "../../vendor/push/push.js";
 import { useLogout, useSession, type SessionState } from "../../vendor/ward/ward-auth-react.js";
+import { setPageAccount } from "../api";
 import { CHAT_LIST_POLL_MS, conversationsBelongTo } from "../chats/conversations";
 import { Button } from "../components/ui/Button";
 import { Gate, GateMessage } from "../layout/Gate";
@@ -8,7 +9,15 @@ import { errorLine } from "../layout/looks";
 import { live } from "../live";
 import { hasPush, push, rebindPushSubscription, restorePush, onPush, sayPush } from "../push/account";
 import { LoginPage, type LoginPageProps } from "./LoginPage";
-import { checkSession, clearDevice, clearIfSessionEnded, hasEnded, MeContext, type GateState } from "./session";
+import {
+  checkSession,
+  clearDevice,
+  clearIfSessionEnded,
+  hasEnded,
+  MeContext,
+  wouldSignOutAnother,
+  type GateState,
+} from "./session";
 
 /**
  * While `waiting`, tries again by itself: when the browser is back online, when the page is shown again, and every ten
@@ -55,6 +64,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const account = session.status === "signed_in" ? session.user.id : session.status === "signed_out" ? null : undefined;
   useEffect(() => {
     if (account === undefined) return;
+    setPageAccount(account);
     // A connection belongs to the account whose cookie opened it.
     live.stop(account);
     conversationsBelongTo(account);
@@ -153,6 +163,7 @@ export function SignOutButton() {
 
   /** The notifications go first, because the server's delete needs the session. When the sign-out fails they come back. */
   async function signOut(): Promise<void> {
+    if (await wouldSignOutAnother()) return;
     const hadPush = await hasPush();
     await forgetPush(push);
     if (await logout()) {

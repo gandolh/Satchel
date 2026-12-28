@@ -1,6 +1,7 @@
 import type { MeResponse } from "@satchel/shared";
 import { createContext, useContext } from "react";
 import { getAuthClient, type SessionState } from "../../vendor/ward/ward-auth-react.js";
+import { accountKnown } from "../account-known";
 import { getMe, SignedOut } from "../api";
 import { closeAllNotifications } from "../push/shown";
 import { drafts } from "../thread/drafts";
@@ -66,12 +67,33 @@ export async function clearIfSessionEnded(): Promise<boolean> {
  * Whether the server still takes this page for the account it shows. When it doesn't, the session client looks, and the
  * gate goes over to whoever is signed in. It is asked second here too: a lost answer leaves the open chat where it is.
  */
-export async function stillThisAccount(): Promise<boolean> {
+export async function stillThisAccount(signal?: AbortSignal): Promise<boolean> {
   const session = getAuthClient().getState();
-  const { subject } = await getMe();
+  const { subject } = await getMe({ signal });
   if (session.status === "signed_in" && session.user.id === subject) return true;
   await askSession();
   return false;
+}
+
+/** How long a sign-out waits to hear whose session it would end. */
+const SIGN_OUT_ASKS_MS = 2000;
+
+/**
+ * Whether a sign-out here would end somebody else's session, and the gate then goes over to them. It must work when
+ * nobody can tell whose session it is, so without an answer in time, or with the account in doubt already, it goes on.
+ */
+export async function wouldSignOutAnother(): Promise<boolean> {
+  if (getAuthClient().getState().status !== "signed_in") return false;
+  const inDoubt = accountKnown();
+  if (inDoubt !== undefined) {
+    inDoubt.catch(() => undefined);
+    return false;
+  }
+  try {
+    return !(await stillThisAccount(AbortSignal.timeout(SIGN_OUT_ASKS_MS)));
+  } catch {
+    return false;
+  }
 }
 
 export const MeContext = createContext<MeResponse | null>(null);

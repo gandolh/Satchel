@@ -1,3 +1,4 @@
+import { ACCOUNT_HEADER } from "@satchel/shared";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { ApiError } from "../../lib/api-error.js";
 import { sendError } from "../errors.js";
@@ -68,8 +69,13 @@ export function registerAccountGuard(app: FastifyInstance, { store, accounts, pu
       return sendError(reply, "forbidden", "Satchel only accepts changes from its own pages.");
     }
 
-    // The session check may have waited for Ward since it read the user, and the account becomes active here.
     const { id } = request.auth.user;
+    const named = request.headers[ACCOUNT_HEADER];
+    if (named !== undefined && named !== id) {
+      return sendError(reply, "other_account", "Somebody else is signed in in this browser.");
+    }
+
+    // The session check may have waited for Ward since it read the user, and the account becomes active here.
     const user = store.upsertAccountIfEnabled(() => accounts.store.findUserById(id));
     if (user === undefined) return reply.code(401).send({ error: "unauthorized" });
 

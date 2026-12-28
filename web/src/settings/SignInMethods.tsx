@@ -11,7 +11,7 @@ import {
   type AuthError,
 } from "../../vendor/ward/ward-auth-react.js";
 import { settingsMessage } from "../auth/messages";
-import { clearDevice, clearIfSessionEnded, hasEnded } from "../auth/session";
+import { clearDevice, clearIfSessionEnded, hasEnded, wouldSignOutAnother } from "../auth/session";
 import { Button } from "../components/ui/Button";
 import { Card } from "../layout/Card";
 import { errorLine, field, fieldInput, fieldLabel } from "../layout/looks";
@@ -201,6 +201,7 @@ function WardAccount({ linked, hasPassword, fromWard }: { linked: boolean; hasPa
   const link = useWardLink();
   const unlink = useWardUnlink();
   const out = useWardSignOut();
+  const [asking, setAsking] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [password, setPassword] = useState("");
 
@@ -222,6 +223,14 @@ function WardAccount({ linked, hasPassword, fromWard }: { linked: boolean; hasPa
         setPassword("");
         if (hasEnded(getAuthClient().getState())) clearDevice();
       });
+  };
+  const signOutOfWard = async () => {
+    setAsking(true);
+    const another = await wouldSignOutAnother();
+    setAsking(false);
+    if (another) return;
+    const ok = await out.signOut().catch(() => false);
+    await (ok ? clearDevice() : clearIfSessionEnded());
   };
   const cancel = () => {
     setConfirming(false);
@@ -280,16 +289,7 @@ function WardAccount({ linked, hasPassword, fromWard }: { linked: boolean; hasPa
       <ErrorLine error={out.error} />
       {fromWard && (
         <div className="flex flex-wrap gap-3">
-          <Button
-            variant="quiet"
-            disabled={out.pending}
-            onClick={() =>
-              void out
-                .signOut()
-                .catch(() => false)
-                .then((ok) => void (ok ? clearDevice() : clearIfSessionEnded()))
-            }
-          >
+          <Button variant="quiet" disabled={out.pending || asking} onClick={() => void signOutOfWard()}>
             Sign out of Ward too
           </Button>
         </div>

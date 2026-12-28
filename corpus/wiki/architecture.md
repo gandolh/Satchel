@@ -1,6 +1,6 @@
 ---
 summary: How Satchel is put together, as built on 2026-10-09 and re-based on local accounts on 2026-10-13 (Ward's move to local accounts). Workspaces, request paths, the session guard (the vendored ward-auth plugin plus Satchel's own half), "Sign in with Ward", the live socket's session re-check, the Claude bearer door, the server's layout (the estate's code structure since 2026-11-11), ports, data, local dev, the cross-repo changes and the deploy. Four npm workspaces; the PWA at the root of its own host, satchel.<domain>, and the API in a Docker container behind Caddy's handle_path at /satchel-api on that host (since 2026-10-22; /satchel in local dev); local accounts and sessions with Ward as a linked second way in; the Claude routes behind a bearer token.
-updated: 2026-12-25
+updated: 2026-12-28
 ---
 
 # Architecture
@@ -99,13 +99,14 @@ session that began with Ward is checked against Ward at most every 30 seconds;
 Ward not answering refuses it (`ward_unavailable`) and a local session is
 never checked.
 
-Two more guard rules:
+Three more guard rules:
 
 - **Cross-site writes are refused.** A POST to `/api/*` is a 403 `forbidden`
   when the browser marks it cross-origin: an `Origin` that isn't
   `PUBLIC_ORIGIN`, or, with no `Origin`, a `Sec-Fetch-Site` other than
   `same-origin`. Requests with neither header pass, which covers tests and
   non-browser clients. The plugin applies its own `cross_site` rule to `/auth/*`.
+- **A page is served only for the account it names**, else 409 `other_account` ([why](decisions-accounts.md)).
 - **An account without `admin`** loses its Claude tokens on every request,
   so a demoted owner keeps the inbox rows but not the tokens.
 
@@ -140,15 +141,15 @@ ten sockets; an eleventh closes the oldest with 4002, and that tab then waits
 to be shown again instead of reconnecting. A server shutting down closes
 every socket with 1001, and the tab reconnects with backoff.
 
-A tab whose connection broke, or that was away for more than five seconds, first asks `/api/me` whether it still has
-the same account (`stillThisAccount` in [session.ts](../../web/src/auth/session.ts)): another tab may have signed
-somebody else in, and the gate then goes over to them. Every other request waits for that answer, on every screen:
-`accountKnown` in [live.ts](../../web/src/live.ts), called from [api.ts](../../web/src/api.ts) and, for a change to the
-account itself, from [ward.ts](../../web/src/ward.ts). Polling takes over after one question when no socket can be had.
-A question that fails ends the requests that waited, and the next one asks again. A sign-out doesn't wait, and on the
-sign-in page nothing does. Time away counts from the page's load, by the larger of two clocks. A connection that opens
-again asks anew; the first one doesn't when the gate looked within the last ten seconds. A dead socket:
-[messages-and-seen.md](messages-and-seen.md).
+A tab whose connection broke, or that was away for more than five seconds, first asks `/api/me` whether it still has the
+same account (`stillThisAccount` in [session.ts](../../web/src/auth/session.ts)): another tab may have signed somebody
+else in, and the gate then goes over to them. Every other request waits for that answer, on every screen: `accountKnown`
+in [live.ts](../../web/src/live.ts), called from [api.ts](../../web/src/api.ts) and, for a change to the account itself,
+from [ward.ts](../../web/src/ward.ts). Polling takes over after one question when no socket can be had. A question that
+fails ends the requests that waited, and the next one asks again. A sign-out doesn't wait for it ([it has its
+own](decisions-accounts.md)), and on the sign-in page nothing does. Time away counts from the page's load, by the larger
+of two clocks. A connection that opens again asks anew; the first one doesn't when the gate looked within the last ten
+seconds. A dead socket: [messages-and-seen.md](messages-and-seen.md).
 
 ## Push
 

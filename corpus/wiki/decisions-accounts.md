@@ -1,6 +1,6 @@
 ---
-summary: Decisions about accounts made after the 2026-10-13 sign-in decision in decisions.md; why a username can change (2026-11-19) and what shows after a rename, how a command on the server switches a friend's account off (2026-12-23), why the guard reads the user again before it makes an account active (2026-12-24), why it does both in one transaction (2026-12-25), and which requests have a second step once their body is in (2026-12-25).
-updated: 2026-12-25
+summary: Decisions about accounts made after the 2026-10-13 sign-in decision in decisions.md; why a username can change (2026-11-19) and what shows after a rename, how a command on the server switches a friend's account off (2026-12-23), why the guard reads the user again before it makes an account active (2026-12-24), why it does both in one transaction (2026-12-25), which requests have a second step once their body is in (2026-12-25), and why a request names the account of its page and a sign-out asks whose session it ends (2026-12-28).
+updated: 2026-12-28
 ---
 
 # Account decisions
@@ -19,3 +19,15 @@ _2026-12-25._ `store.upsertAccountIfEnabled` ([server/src/db/store.ts](../../ser
 
 ## A request that changes something has its user read twice
 _2026-12-25._ The guard has two steps ([server/src/plugins/auth/guard.ts](../../server/src/plugins/auth/guard.ts)). The first runs on the headers and writes the account. The second, a `preHandler` hook, runs when the body is in, for every method but `GET`, `HEAD` and `OPTIONS`: it reads the user by key once more, and answers a person who is switched off or gone with the 401 of an ended session before the route's handler starts. A request that only reads has no body to wait for and gets no second step. The second step doesn't look at `active`, because a person whose account was only locked out may still write. Rejected: the read inside every route's own transaction, because each new route would have to remember it; and reading the session again there, because whether a session is still good is `ward-auth`'s check.
+
+## A request names the account of its page
+_2026-12-28._ Two people can share a browser, and its windows share one session. So each request of the page carries the id of the account the page is drawn for, in the header `X-Satchel-Account` (`ACCOUNT_HEADER` in [shared/src/api.ts](../../shared/src/api.ts)). When the session is another account's, the guard's first step answers 409 `other_account` before it reads or writes anything ([server/src/plugins/auth/guard.ts](../../server/src/plugins/auth/guard.ts)). The name is taken when the request is made, before it waits for anything ([web/src/api.ts](../../web/src/api.ts)).
+
+The page takes this answer for a request that never went out, asks who is signed in and goes over to them. A text stays with its writer as "Not sent", in the tab it was written in, until they press it there or somebody signs out in this browser.
+
+The question who is signed in names nobody, and neither do the live connection, where a browser can't add a header, the session routes under `/auth`, the command line and Claude. A request without the header goes by its session alone.
+
+Rejected: asking who is signed in before every request, because it doubles the requests and the session can still change between the two; and a column that says which page a message came from, because the refusal comes before a message is stored.
+
+## A sign-out asks whose session it would end
+_2026-12-28._ "Sign out" and "Sign out of Ward too" ask `/api/me` first (`wouldSignOutAnother` in [web/src/auth/session.ts](../../web/src/auth/session.ts)), before the device's notifications go. When the session is another account's, nothing ends and the page goes over to them. Without an answer in two seconds the sign-out goes on, and it doesn't ask while the page is in doubt about its account already, because a sign-out must work when nobody can tell whose session it is. The question is in the two buttons and not in `ward.ts`, which sends both sign-outs at once.
