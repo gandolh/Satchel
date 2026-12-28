@@ -410,13 +410,8 @@ describe("a tab that wakes up", () => {
 });
 
 describe("a tab in sight while somebody else signs in", () => {
-  // The server's rule for the account a request names. Everybody signed in with Ward, and a request ends with its limit.
+  // The server's rule for the account a request names. Everybody signed in with Ward.
   beforeEach(() => {
-    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
-      const controller = new AbortController();
-      setTimeout(() => controller.abort(new DOMException("timed out", "TimeoutError")), ms);
-      return controller.signal;
-    });
     const server = fetch as (url: string, init: RequestInit) => Promise<Response>;
     vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
       const named = new Headers(init.headers).get("x-satchel-account");
@@ -424,15 +419,10 @@ describe("a tab in sight while somebody else signs in", () => {
         requests.push(url);
         return Response.json({ error: { code: "other_account", message: "Not theirs." } }, { status: 409 });
       }
-      if (url.endsWith("/auth/session")) {
-        requests.push(url);
-        const user = { id: account, username: account, hasPassword: true };
-        return Response.json({ user, session: { origin: "ward" }, ward: { enabled: true, linked: true } });
-      }
-      const outOfTime = new Promise<never>((_resolve, reject) =>
-        init.signal?.addEventListener("abort", () => reject(new TypeError("aborted"))),
-      );
-      return Promise.race([server(url, init), outOfTime]);
+      const answer = await server(url, init);
+      if (!url.endsWith("/auth/session")) return answer;
+      const user = { id: account, username: account, hasPassword: true };
+      return Response.json({ user, session: { origin: "ward" }, ward: { enabled: true, linked: true } });
     });
   });
 
@@ -509,6 +499,24 @@ describe("a tab in sight while somebody else signs in", () => {
       expect(paths().slice(0, 2)).toEqual([ACCOUNT, "/auth/session"]);
       expect(getAuthClient().getState()).toMatchObject({ user: { id: "bo" } });
       expect(drafts.load("ana", CHAT)).toBe("half a sentence");
+    });
+
+    it("ends nothing either when the page asks again before it has gone over", async () => {
+      await open();
+      account = "bo";
+      held = ["/auth/session"];
+      await press();
+      expect(paths()).toEqual([ACCOUNT, "/auth/session"]);
+      held = ["/me"];
+      await act(async () => void refreshConversations());
+      await act(async () => void refreshConversations());
+      expect(questions()).toHaveLength(2);
+      await press();
+      await pass(10_000);
+      release();
+      await goesOver();
+      expect(writes).toEqual([]);
+      expect(getAuthClient().getState()).toMatchObject({ user: { id: "bo" } });
     });
 
     it("signs this page's own person out", async () => {
@@ -698,12 +706,115 @@ describe("the account's own settings on a tab that was away", () => {
     expect(writes).toEqual(["ana: username"]);
   });
 
-  it("let a sign-out go at once", async () => {
-    await open(createElement(SignOutButton));
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Sign out" })));
-    await pass();
-    expect(writes).toEqual(["ana: logout"]);
-    screen.getByRole("button", { name: "Sign in" });
+  describe.each([
+    { name: "Sign out", page: SignOutButton },
+    { name: "Sign out of Ward too", page: SignInMethods },
+  ])("when $name is pressed there", ({ name, page }) => {
+    /** The requests that delete a device's notifications on the server. */
+    let deletes: string[];
+
+    // Everybody signed in with Ward.
+    beforeEach(() => {
+      deletes = [];
+      const server = fetch as (url: string, init: RequestInit) => Promise<Response>;
+      vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
+        if (init.method === "DELETE") deletes.push(url);
+        const answer = await server(url, init);
+        if (url.endsWith("/ward/logout")) return Response.json({ url: null });
+        if (!url.endsWith("/auth/session") || account === null) return answer;
+        const user = { id: account, username: account, hasPassword: true };
+        return Response.json({ user, session: { origin: "ward" }, ward: { enabled: true, linked: true } });
+      });
+    });
+    afterEach(() => Reflect.deleteProperty(navigator, "serviceWorker"));
+
+    /** The device has notifications. What comes back says whether it still does. */
+    function withNotifications(): () => boolean {
+      let subscribed = true;
+      const subscription = {
+        toJSON: () => ({ endpoint: "https://push.example/this-device", keys: { p256dh: "key", auth: "auth" } }),
+        unsubscribe: async () => !(subscribed = false),
+      };
+      const registration = {
+        scope: location.href,
+        getNotifications: async () => [],
+        pushManager: { getSubscription: async () => (subscribed ? subscription : null) },
+      };
+      const serviceWorker = { getRegistration: async () => registration };
+      Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: serviceWorker });
+      vi.stubGlobal("Notification", { permission: "granted" });
+      return () => subscribed;
+    }
+
+    const press = () => act(async () => fireEvent.click(screen.getByRole("button", { name })));
+
+    /** The tab is back after an hour, and a request of it waits for the question whose account this is. */
+    async function openInDoubt(): Promise<void> {
+      await open(createElement(page));
+      await act(async () => void refreshConversations());
+      expect(questions()).toHaveLength(1);
+      writes = [];
+    }
+
+    it("lets a sign-out go after two seconds without an answer, and asks no second question", async () => {
+      await openInDoubt();
+      await press();
+      await pass(1_999);
+      expect(writes).toEqual([]);
+      expect(questions()).toHaveLength(1);
+      await pass(1);
+      expect(writes).toEqual(["ana: logout"]);
+      screen.getByRole("button", { name: "Sign in" });
+    });
+
+    it("ends nothing when the answer is another account, and goes over to them", async () => {
+      const subscribed = withNotifications();
+      await openInDoubt();
+      account = "bo";
+      await press();
+      await pass(1_000);
+      expect(writes).toEqual([]);
+
+      release();
+      await pass();
+      await pass();
+      await pass(10_000);
+      expect(writes.filter((write) => write.endsWith("logout"))).toEqual([]);
+      expect(getAuthClient().getState()).toMatchObject({ user: { id: "bo" } });
+      screen.getByRole("button", { name });
+      expect(subscribed()).toBe(true);
+      expect(deletes).toEqual([]);
+    });
+
+    it("signs out as soon as the answer is the same account", async () => {
+      await openInDoubt();
+      await press();
+      await pass(1_000);
+      expect(writes).toEqual([]);
+
+      release();
+      await pass();
+      await pass();
+      expect(writes).toEqual(["ana: logout"]);
+      screen.getByRole("button", { name: "Sign in" });
+    });
+
+    it("signs out when the question fails, also on a page that has gone over before", async () => {
+      await openInDoubt();
+      account = "bo";
+      await press();
+      release();
+      await pass();
+      await pass();
+
+      await sleepsForAnHour();
+      lost = ["/me"];
+      await wakes();
+      writes = [];
+      await press();
+      await pass();
+      expect(writes).toEqual(["bo: logout"]);
+    });
   });
 });
 

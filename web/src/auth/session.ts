@@ -63,15 +63,27 @@ export async function clearIfSessionEnded(): Promise<boolean> {
   }
 }
 
+/** Tells every sign-out that waits when a question finds another account. */
+function newFinding() {
+  let tell = (): void => undefined;
+  const another = new Promise<boolean>((resolve) => (tell = () => resolve(true)));
+  return { another, tell };
+}
+
+/** It holds from the answer until the gate has looked, whichever question found it. Then a new one begins. */
+let finding = newFinding();
+
 /**
  * Whether the server still takes this page for the account it shows. When it doesn't, the session client looks, and the
  * gate goes over to whoever is signed in. It is asked second here too: a lost answer leaves the open chat where it is.
  */
-export async function stillThisAccount(signal?: AbortSignal): Promise<boolean> {
+export async function stillThisAccount(): Promise<boolean> {
   const session = getAuthClient().getState();
-  const { subject } = await getMe({ signal });
+  const { subject } = await getMe();
   if (session.status === "signed_in" && session.user.id === subject) return true;
+  finding.tell();
   await askSession();
+  finding = newFinding();
   return false;
 }
 
@@ -79,21 +91,17 @@ export async function stillThisAccount(signal?: AbortSignal): Promise<boolean> {
 const SIGN_OUT_ASKS_MS = 2000;
 
 /**
- * Whether a sign-out here would end somebody else's session, and the gate then goes over to them. It must work when
- * nobody can tell whose session it is, so without an answer in time, or with the account in doubt already, it goes on.
+ * Whether a sign-out here would end somebody else's session, and the gate then goes over to them. A page that doubts its
+ * account asks once for everybody who waits, and the sign-out waits for that question too. It must work when nobody can
+ * tell whose session it is, so after a question that failed, or without an answer in time, it goes on.
  */
 export async function wouldSignOutAnother(): Promise<boolean> {
   if (getAuthClient().getState().status !== "signed_in") return false;
-  const inDoubt = accountKnown();
-  if (inDoubt !== undefined) {
-    inDoubt.catch(() => undefined);
-    return false;
-  }
-  try {
-    return !(await stillThisAccount(AbortSignal.timeout(SIGN_OUT_ASKS_MS)));
-  } catch {
-    return false;
-  }
+  const { another } = finding;
+  const goesOn = () => false;
+  const known = (accountKnown() ?? stillThisAccount()).then(goesOn, goesOn);
+  const timeIsUp = new Promise<void>((resolve) => setTimeout(resolve, SIGN_OUT_ASKS_MS)).then(goesOn);
+  return Promise.race([another, known, timeIsUp]);
 }
 
 export const MeContext = createContext<MeResponse | null>(null);

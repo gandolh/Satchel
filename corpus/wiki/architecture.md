@@ -146,10 +146,10 @@ same account (`stillThisAccount` in [session.ts](../../web/src/auth/session.ts))
 else in, and the gate then goes over to them. Every other request waits for that answer, on every screen: `accountKnown`
 in [live.ts](../../web/src/live.ts), called from [api.ts](../../web/src/api.ts) and, for a change to the account itself,
 from [ward.ts](../../web/src/ward.ts). Polling takes over after one question when no socket can be had. A question that
-fails ends the requests that waited, and the next one asks again. A sign-out doesn't wait for it ([it has its
-own](decisions-accounts.md)), and on the sign-in page nothing does. Time away counts from the page's load, by the larger
-of two clocks. A connection that opens again asks anew; the first one doesn't when the gate looked within the last ten
-seconds. A dead socket: [messages-and-seen.md](messages-and-seen.md).
+fails ends the requests that waited, and the next one asks again. A sign-out waits two seconds at most
+([why](decisions-accounts.md)), and on the sign-in page nothing waits. Time away counts from the page's load, by the
+larger of two clocks. A connection that opens again asks anew; the first one doesn't when the gate looked within the
+last ten seconds. A dead socket: [messages-and-seen.md](messages-and-seen.md).
 
 ## Push
 

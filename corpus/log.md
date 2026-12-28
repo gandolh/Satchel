@@ -953,3 +953,9 @@ Before a notification goes to a device whose session began at Ward, the server a
 that fails is asked once more after a second. After two failures the notification goes out, unless Ward's word that the
 session is over has come in meanwhile ([push](wiki/push.md)). Nothing but the notification waits for that second. Server
 only.
+
+## [2026-12-28] done | A sign-out asks first also while the page doubts its account
+
+A page that wakes, or that lost its connection, asks whose account it has now. "Sign out" and "Sign out of Ward too" wait
+for that answer, for two seconds at most. When somebody else is signed in, nothing ends and the page goes over to them.
+When the question fails or has no answer, the sign-out goes on ([account decisions](wiki/decisions-accounts.md)). Web only.
