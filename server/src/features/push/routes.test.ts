@@ -497,6 +497,9 @@ describe("a device's pushes follow its session", () => {
 
   /** Who gets the next message, once every push has gone out. */
   async function devicesReached(): Promise<string[]> {
+    // The second question to Ward comes after a pause, which no test waits out.
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: Date.now() });
+    vi.setTimerTickMode("nextTimerAsync");
     expect((await send(cookieA, chat, "are you there?")).statusCode).toBe(201);
     await t.settle();
     return t.sent.map((s) => s.endpoint.slice(endpointOf("").length));
@@ -749,6 +752,98 @@ describe("a device's pushes follow its session", () => {
 
       expect(await payloadsAfterMessage()).toEqual({ phone: [SIGN_IN_AGAIN] });
       expect(endpoints(B.subject)).toEqual([]);
+    });
+  });
+
+  describe("when a question to Ward fails", () => {
+    /** The clock that the pause goes by, moved by the test. The rest of the app keeps its own. */
+    const pauses = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+    /** The device's session is asked about for a message, and the first question fails after `meanwhile`. */
+    async function firstQuestionFails(meanwhile: (wardSid: string) => unknown): Promise<string> {
+      const { cookie, wardSid } = await t.signInWithWard(B);
+      await device("phone", cookie);
+      t.advanceWard(31_000);
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const failed = new Promise<void>((resolve) => {
+        t.fakeWard.beforeStatusAnswer = async () => {
+          t.fakeWard.beforeStatusAnswer = undefined;
+          await meanwhile(wardSid);
+          resolve();
+          throw new TypeError("fetch failed");
+        };
+      });
+      await send(cookieA, chat, "are you there?");
+      await failed;
+      // Until the pause has begun, or the push is out already. `vi.waitFor` would move the clock.
+      for (let turn = 0; turn < 1_000 && vi.getTimerCount() + t.sent.length === 0; turn += 1) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      return cookie;
+    }
+
+    const payloads = () => t.sent.map(({ payload }) => payload);
+
+    it("a session that ended at that moment gets the one last push and no text", async () => {
+      await firstQuestionFails((wardSid) => t.fakeWard.setSession(wardSid, false));
+      await pauses(1_000);
+      await t.settle();
+      expect(payloads()).toEqual([SIGN_IN_AGAIN]);
+      expect(endpoints(B.subject)).toEqual([]);
+    });
+
+    it.each([
+      { word: "it goes on", active: true, gets: expect.objectContaining(TEXT) as object },
+      { word: "it is over", active: false, gets: SIGN_IN_AGAIN },
+    ])("an answer counts at once, and there is no second question: $word", async ({ active, gets }) => {
+      const { cookie, wardSid } = await t.signInWithWard(B);
+      await device("phone", cookie);
+      t.fakeWard.setSession(wardSid, active);
+      t.advanceWard(31_000);
+      const asked = t.fakeWard.statusCalls;
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      await send(cookieA, chat, "are you there?");
+      await t.settle();
+      expect(payloads()).toEqual([gets]);
+      expect(t.fakeWard.statusCalls).toBe(asked + 1);
+    });
+
+    it("a session that goes on gets its text after a second", async () => {
+      await firstQuestionFails(() => undefined);
+      const asked = t.fakeWard.statusCalls;
+      await pauses(999);
+      expect(vi.getTimerCount()).toBe(1);
+      expect(payloads()).toEqual([]);
+      await pauses(1);
+      expect(vi.getTimerCount()).toBe(0);
+      await t.settle();
+      expect(payloads()).toEqual([expect.objectContaining(TEXT)]);
+      expect(t.fakeWard.statusCalls).toBe(asked + 1);
+    });
+
+    it("the text goes out once, a second later, while Ward stays away", async () => {
+      await firstQuestionFails(() => (t.fakeWard.down = true));
+      await pauses(999);
+      expect(vi.getTimerCount()).toBe(1);
+      expect(payloads()).toEqual([]);
+      await pauses(1);
+      expect(vi.getTimerCount()).toBe(0);
+      await t.settle();
+      expect(payloads()).toEqual([expect.objectContaining(TEXT)]);
+      expect(endpoints(B.subject)).toEqual([endpointOf("phone")]);
+    });
+
+    it("an end that a request of the device heard meanwhile counts, also when the second one fails", async () => {
+      const phone = await firstQuestionFails(() => undefined);
+      const [{ session } = {}] = t.store.listPushSubscriptions(B.subject);
+      t.fakeWard.setSession(String(session?.wardSid), false);
+      expect(await sessionStatus(phone)).toBe(401);
+      // Past the time for which that answer is remembered.
+      t.advanceWard(31_000);
+      t.fakeWard.down = true;
+      await pauses(1_000);
+      await t.settle();
+      expect(payloads()).toEqual([SIGN_IN_AGAIN]);
     });
   });
 

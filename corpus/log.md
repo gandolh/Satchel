@@ -946,3 +946,10 @@ over to them. A text stays with its writer as "Not sent". Both sign-out buttons 
 seconds at most ([account decisions](wiki/decisions-accounts.md)). A request without the header goes by its session, as
 the command line's do. The checked model of an open chat has the name, the refusal and a session that changes at any
 moment, with two new configs. Server and web.
+
+## [2026-12-28] done | A failed question to Ward is asked twice
+
+Before a notification goes to a device whose session began at Ward, the server asks Ward about that session. A question
+that fails is asked once more after a second. After two failures the notification goes out, unless Ward's word that the
+session is over has come in meanwhile ([push](wiki/push.md)). Nothing but the notification waits for that second. Server
+only.

@@ -14,26 +14,41 @@ import type { LocalAccounts } from "../../plugins/auth/guard.js";
 import type { PushLog, SessionCheck } from "./notifier.js";
 
 export interface SessionCheckDeps {
+  store: Store;
   accounts: Accounts;
   ward?: WardClient;
   clock: Clock;
   log: PushLog;
 }
 
+/** How long after a question to Ward that failed the second one goes out. A push waits for it, and nobody else. */
+const ASK_AGAIN_MS = 1000;
+
 /**
  * A session is over when somebody ended it: a sign-out, a new password, a disabled account, Ward. One that ran out
  * unused goes on, so its device still hears about a message, and so does one that Ward can't be asked about. Ward is
  * asked also after the session ran out here, since its own may have ended.
  */
-export function createSessionCheck({ accounts, ward, clock, log }: SessionCheckDeps): SessionCheck {
+export function createSessionCheck({ store, accounts, ward, clock, log }: SessionCheckDeps): SessionCheck {
   const identities = createWardIdentities({ accounts });
+
+  const hasEndedAtWard = (userId: string, wardSid: string) =>
+    store.listPushSubscriptions(userId).some((sub) => sub.session?.wardSid === wardSid && sub.endedAtWard);
 
   async function askWard(client: WardClient, userId: string, wardSid: string): ReturnType<SessionCheck> {
     const wardSubject = await identities.subjectOf(userId);
     if (wardSubject === undefined) return "over";
+    const ask = async () => ((await client.checkSession(wardSid, wardSubject)).active ? "goes-on" : "over-at-ward");
     try {
-      return (await client.checkSession(wardSid, wardSubject)).active ? "goes-on" : "over-at-ward";
+      return await ask();
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, ASK_AGAIN_MS));
+    }
+    try {
+      return await ask();
     } catch (error) {
+      // Somebody else's question may have brought the answer meanwhile.
+      if (hasEndedAtWard(userId, wardSid)) return "over-at-ward";
       const reason = error instanceof Error ? error.message : String(error);
       log.warn({ subject: userId, reason }, "Ward could not be asked about a session; its device still gets the push");
       return "goes-on";

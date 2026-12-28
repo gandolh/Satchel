@@ -1,6 +1,6 @@
 ---
 summary: How a stored message becomes a notification - the VAPID keys, who gets it, which devices (a subscription belongs to the session it was saved in, and what happens when that session ends, runs out or can't be checked), what a Ward user sees after 30 days, and where the vendored push library sits.
-updated: 2026-12-25
+updated: 2026-12-28
 ---
 
 # Push
@@ -33,7 +33,7 @@ ends a session deals with its subscription at once, and before a push the server
 | ended by Ward | the next message brings one last push without the message, then the subscription is gone |
 | ran out here (unused for 14 days, or 30 days old), signed in with a password | the push goes out, so a friend who opens Satchel once a month still hears about a message |
 | ran out here, signed in with Ward | the push goes out until Ward ends its own session, then the one last push |
-| Ward can't be reached, or refuses the app's key | the push goes out |
+| Ward can't be reached, or refuses the app's key, twice with a second between | the push goes out |
 
 **What you see when you signed in with Ward.** Ward ends a session 30 days after the sign-in, however much you use it.
 An open Satchel then shows its sign-in page. When a message comes before you sign in again, the device shows one
@@ -42,7 +42,9 @@ the server can't tell those 30 days from access that was taken away. The push se
 that is off, and a text for 24 hours. After it the device stays quiet. Signing in turns its notifications on again,
 with nothing to press.
 
-The server asks Ward before a push, at most every 30 seconds for each session. Right before a text goes out it reads the
+The server asks Ward before a push, at most every 30 seconds for each session. A question that fails is asked once more
+after a second, and when that one fails too, the server reads whether anybody else has heard meanwhile that Ward ended
+the session. Right before a text goes out it reads the
 subscription again: a device that the account no longer has in that session gets nothing.
 
 Ward's "it is over" is written into the row whoever hears it, also the check of a request or of the live connection, so

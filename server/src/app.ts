@@ -145,7 +145,7 @@ export async function buildApp({
   const push = pushOptions
     ? createPushNotifier({
         store,
-        checkSession: createSessionCheck({ accounts, ...(ward ? { ward } : {}), clock, log: app.log }),
+        checkSession: createSessionCheck({ store, accounts, ...(ward ? { ward } : {}), clock, log: app.log }),
         publicKey: pushOptions.vapid.publicKey,
         send: pushOptions.send ?? webPushSender(pushOptions.vapid),
         log: app.log,
