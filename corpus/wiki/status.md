@@ -1,5 +1,5 @@
 ---
-summary: What is live and what waits, per area. The web page that is live was built on 2026-12-25 from `2122555`, checked byte for byte the same day; the server answers, its commit was not checked. Waiting for a deploy: a long chat at its newest messages (brief 40), the Notifications card with no server and with no network (briefs 47 to 49), the close that no longer waits for Ward (brief 50), the account question after a break, ward-auth 1.4.0, and the server halves that still say so below. The Android and reply checks wait on a phone. What waits on the owner and what is still open.
+summary: What is live and what waits, per area. The web page that is live was built on 2026-12-25 from `2122555`, checked byte for byte the same day; the server answers, its commit was not checked. Waiting for a deploy: a long chat at its newest messages (brief 40), the Notifications card with no server and with no network (briefs 47 to 49), the close that no longer waits for Ward (brief 50), the account question after a break, ward-auth 1.4.0, the account's own buttons naming their page, and the server halves that still say so below. The Android and reply checks wait on a phone. What waits on the owner and what is still open.
 updated: 2026-12-29
 ---
 
@@ -12,8 +12,9 @@ Which commit it runs was not checked, so an entry with a server half (`satchel a
 `satchel server`) keeps its deploy line until someone looks.
 
 **Waiting for a deploy** (2026-12-29): briefs 40 and 47 to 50, the account question after a break or
-a page load, the 14 days of the last push, and ward-auth 1.4.0 (see
-[log.md](../log.md)).
+a page load, the 14 days of the last push, ward-auth 1.4.0, and the account's own buttons: a change to
+the account and a sign-out name their page, the Notifications switch asks whose session it is, and a
+sign-out goes after two seconds at the latest (see [log.md](../log.md)).
 
 ## By area
 
