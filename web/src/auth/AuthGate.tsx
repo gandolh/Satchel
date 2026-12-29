@@ -15,8 +15,9 @@ import {
   clearIfSessionEnded,
   hasEnded,
   MeContext,
-  watchAccount,
   sessionIsSomebodyElses,
+  waitLimit,
+  watchAccount,
   type GateState,
 } from "./session";
 
@@ -165,12 +166,16 @@ export function SignOutButton() {
   /**
    * The notifications go first, because the server's delete needs the session. When the sign-out fails they come back.
    * It is for the account it was pressed on: a page that has gone over to another one sends and restores nothing.
+   * The question and the delete share one limit. A delete that isn't through by then is no loss: the server deletes the
+   * device together with the session.
    */
   async function signOut(): Promise<void> {
     const goneOver = watchAccount();
-    if (await sessionIsSomebodyElses()) return;
+    const timeIsUp = waitLimit();
+    if (await sessionIsSomebodyElses(timeIsUp)) return;
     const hadPush = await hasPush();
-    await forgetPush(push);
+    const forgotten = forgetPush(push);
+    await Promise.race([forgotten, timeIsUp]);
     if (goneOver()) return;
     if (await logout()) {
       clearDevice();
@@ -179,6 +184,9 @@ export function SignOutButton() {
     if (goneOver()) return;
     const ended = await clearIfSessionEnded();
     if (hadPush && !ended) {
+      // An unsubscribe that is still under way would end the new subscription.
+      await forgotten;
+      if (goneOver()) return;
       setPushLost(!(await restorePush()));
       sayPush("touched");
     }

@@ -101,23 +101,26 @@ export function watchAccount(): () => boolean {
   };
 }
 
-/** How long a button waits to hear whose session it would act on. */
-const ASKS_FOR_MS = 2000;
+const WAITS_FOR_MS = 2000;
+
+/** Over once a button pressed now has waited long enough for a server that doesn't answer. */
+export function waitLimit(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, WAITS_FOR_MS));
+}
 
 /**
  * For a button that ends a session, or turns off the notifications of this device: whether they are somebody else's than
  * the page's, and the gate then goes over to them. A page that doubts its account asks once for everybody who waits, and
  * the button waits for that question too. It must work when nobody can tell whose session it is, so after a question
  * that failed, or without an answer in time, it goes on. Unless the page has gone over meanwhile, which another request
- * can bring about.
+ * can bring about. A button with more to wait for hands its own limit in.
  */
-export async function sessionIsSomebodyElses(): Promise<boolean> {
+export async function sessionIsSomebodyElses(timeIsUp = waitLimit()): Promise<boolean> {
   if (signedInId() === null) return false;
   const { another } = finding;
   const goneOver = watchAccount();
   const known = (accountKnown() ?? stillThisAccount()).then(goneOver, goneOver);
-  const timeIsUp = new Promise<void>((resolve) => setTimeout(resolve, ASKS_FOR_MS)).then(goneOver);
-  return Promise.race([another, known, timeIsUp]);
+  return Promise.race([another, known, timeIsUp.then(goneOver)]);
 }
 
 export const MeContext = createContext<MeResponse | null>(null);

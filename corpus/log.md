@@ -1001,3 +1001,10 @@ The Notifications switch asks the question of a sign-out before it unsubscribes 
 signed in, their notifications stay and the page goes over to them. When the question fails, or has no answer in two
 seconds, the switch turns off, so it works without a network ([account decisions](wiki/decisions-accounts.md),
 [push](wiki/push.md)). Web only.
+
+## [2026-12-29] done | A sign-out goes two seconds after the press at the latest
+
+"Sign out" on a device with notifications waits for two answers, whose session it is and the end of the notifications.
+Both waits share one limit of two seconds from the press, and then the sign-out goes. The browser is unsubscribed in every
+case, and the server deletes the device with the session ([account decisions](wiki/decisions-accounts.md)). "Sign out of
+Ward too" and the Notifications switch have one wait, of two seconds as before. Web only.

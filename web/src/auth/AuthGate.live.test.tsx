@@ -691,6 +691,28 @@ describe("somebody else signs in between the press and its request", () => {
     expect(writes).toEqual(["ana: subscriptions"]);
   });
 
+  it("subscribes nothing under them when they come while a failed sign-out waits for the unsubscribing", async () => {
+    const unsubscribing = Promise.withResolvers<void>();
+    const subscribed = withNotifications(unsubscribing.promise);
+    await open(createElement(SignOutButton));
+    held = ["/me"];
+    refusals["/logout"] = 1;
+    refusedBy = 502;
+    await press("Sign out");
+    held = [];
+    await pass(2_000);
+    expect(refusals["/logout"]).toBe(0);
+
+    account = "bo";
+    await act(() => refreshConversations());
+    await turns();
+    unsubscribing.resolve();
+    await turns();
+    await pass(10_000);
+    screen.getByText("Chats: bo's chat");
+    expect(subscribed()).toBe(false);
+  });
+
   describe("a new username", () => {
     const username = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Username" });
 
@@ -717,6 +739,94 @@ describe("somebody else signs in between the press and its request", () => {
       await press("Change username");
       expect(writes).toEqual(["ana: username"]);
     });
+  });
+});
+
+describe("a sign-out on a device with notifications", () => {
+  /** Every request with its answer still to come, by its method and the end of its path. */
+  let asked: string[];
+  /** How the server answers each of them, or undefined for no answer at all. A path that isn't here has its own answer. */
+  let answers: Record<string, (() => Promise<Response>) | undefined>;
+
+  const ok = async () => Response.json({ ok: true });
+  const never = undefined;
+
+  beforeEach(() => {
+    asked = [];
+    answers = { "DELETE subscriptions": ok, "POST subscriptions": ok };
+    const server = fetch as (url: string, init: RequestInit) => Promise<Response>;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
+      const request = `${init.method} ${url.slice(url.lastIndexOf("/") + 1)}`;
+      asked.push(request);
+      if (url.endsWith("/push/key")) return Response.json({ publicKey: PUSH_KEY });
+      if (!(request in answers)) return server(url, init);
+      return answers[request]?.() ?? new Promise<never>(() => undefined);
+    });
+  });
+
+  /** Ana's page, and the button pressed. */
+  async function pressSignOut(): Promise<void> {
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Sign out" })));
+  }
+  async function open(): Promise<void> {
+    render(createElement(AuthGate, null, createElement(SignOutButton)));
+    for (let turn = 0; turn < 4; turn += 1) await pass();
+    asked = [];
+  }
+  const signOuts = () => asked.filter((request) => request === "POST logout").length;
+  const after = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+  it("asks, takes the notifications away and signs out, in that order, when everything answers", async () => {
+    const subscribed = withNotifications();
+    await open();
+    await pressSignOut();
+    await pass();
+    expect(asked).toEqual(["GET me", "DELETE subscriptions", "POST logout"]);
+    expect(subscribed()).toBe(false);
+  });
+
+  it("goes two seconds after the press, once, when nothing answers", async () => {
+    const subscribed = withNotifications();
+    await open();
+    answers = { "GET me": never, "DELETE subscriptions": never };
+    await pressSignOut();
+    await pass(1_999);
+    expect(asked).toEqual(["GET me"]);
+    await pass(1);
+    expect(signOuts()).toBe(1);
+    await pass(10_000);
+    expect(signOuts()).toBe(1);
+    expect(subscribed()).toBe(false);
+  });
+
+  it("goes two seconds after the press when the question took one of them and the delete has no answer", async () => {
+    withNotifications();
+    await open();
+    answers = {
+      "GET me": () => after(1_000).then(() => Response.json({ subject: "ana", displayName: "ana", inboxId: null })),
+      "DELETE subscriptions": never,
+    };
+    await pressSignOut();
+    await pass(1_999);
+    expect(asked).toEqual(["GET me", "DELETE subscriptions"]);
+    await pass(1);
+    expect(asked).toEqual(["GET me", "DELETE subscriptions", "POST logout"]);
+  });
+
+  it("has them on again after a sign-out that failed, also when the browser was slow to end them", async () => {
+    const subscribed = withNotifications(after(3_500));
+    await open();
+    answers = { ...answers, "GET me": never, "POST logout": async () => new Response(null, { status: 502 }) };
+    await pressSignOut();
+    delete answers["GET me"];
+    await pass(2_000);
+    expect(signOuts()).toBe(1);
+    screen.getByText("Couldn’t sign out. Check your connection and try again.");
+
+    await pass(10_000);
+    expect(subscribed()).toBe(true);
+    expect(asked.at(-1)).toBe("POST subscriptions");
+    expect(screen.queryByText("Notifications are off on this device now.")).toBeNull();
   });
 });
 
