@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement, useEffect, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { base64UrlToBytes } from "../../vendor/push/push.js";
 import { configureAuth, getAuthClient } from "../../vendor/ward/ward-auth-react.js";
 import { ChatList } from "../chats/ChatList";
 import { refreshConversations, useConversations, useLiveChats } from "../chats/conversations";
@@ -135,6 +136,7 @@ afterEach(() => {
   live.stop();
   drafts.signOut();
   Reflect.deleteProperty(Element.prototype, "getAnimations");
+  Reflect.deleteProperty(navigator, "serviceWorker");
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -199,6 +201,34 @@ async function openTheChat(): Promise<void> {
 async function send(text: string): Promise<void> {
   fireEvent.change(screen.getByRole("textbox", { name: "Message" }), { target: { value: text } });
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Send" })));
+}
+
+const PUSH_KEY = `B${"A".repeat(86)}`;
+
+/** The device has notifications. What comes back says whether it still does. `unsubscribing` holds their end back. */
+function withNotifications(unsubscribing?: Promise<void>): () => boolean {
+  let subscribed = true;
+  const subscription = {
+    options: { applicationServerKey: base64UrlToBytes(PUSH_KEY).buffer },
+    toJSON: () => ({ endpoint: "https://push.example/this-device", keys: { p256dh: "key", auth: "auth" } }),
+    unsubscribe: async () => {
+      await unsubscribing;
+      return !(subscribed = false);
+    },
+  };
+  const registration = {
+    scope: location.href,
+    active: {},
+    getNotifications: async () => [],
+    pushManager: {
+      getSubscription: async () => (subscribed ? subscription : null),
+      subscribe: async () => ((subscribed = true), subscription),
+    },
+  };
+  const serviceWorker = { getRegistration: async () => registration };
+  Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: serviceWorker });
+  vi.stubGlobal("Notification", { permission: "granted" });
+  return () => subscribed;
 }
 
 describe("the live connection of an account", () => {
@@ -539,6 +569,157 @@ describe("a tab in sight while somebody else signs in", () => {
   });
 });
 
+describe("somebody else signs in between the press and its request", () => {
+  // The server's rule for the account a request names. Everybody signed in with Ward, and push is on.
+  beforeEach(() => {
+    const server = fetch as (url: string, init: RequestInit) => Promise<Response>;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
+      const named = new Headers(init.headers).get("x-satchel-account");
+      if (named !== null && named !== account && !url.endsWith("/auth/session")) {
+        after["a refusal"]?.();
+        return Response.json({ error: { code: "other_account", message: "Not theirs." } }, { status: 409 });
+      }
+      const answer = await server(url, init);
+      after[url.slice(url.lastIndexOf("/"))]?.();
+      if (url.endsWith("/push/key")) return Response.json({ publicKey: PUSH_KEY });
+      if (url.endsWith("/push/subscriptions")) return Response.json({ ok: true });
+      if (!url.endsWith("/auth/session")) return answer;
+      const user = { id: account, username: account, hasPassword: true };
+      return Response.json({ user, session: { origin: "ward" }, ward: { enabled: true, linked: true } });
+    });
+    after = {};
+    drawn = [];
+    setUpAuth();
+  });
+  afterEach(() => watcher.disconnect());
+
+  /** What happens once the server has answered a request, by the end of its path, or has refused another account's. */
+  let after: Record<string, () => unknown>;
+  /** Every error line the page has shown, also one that was gone again at once. */
+  let drawn: string[];
+  const watcher = new MutationObserver(() => {
+    for (const line of screen.queryAllByRole("alert")) drawn.push(String(line.textContent));
+  });
+
+  const turns = async () => {
+    for (let turn = 0; turn < 4; turn += 1) await pass();
+  };
+
+  async function open(page: ReactNode): Promise<void> {
+    render(createElement(AuthGate, null, createElement(Chats), page));
+    await turns();
+    drafts.load("ana", CHAT);
+    drafts.save("ana", CHAT, "half a sentence");
+    writes = [];
+    watcher.observe(document.body, { childList: true, subtree: true, characterData: true });
+  }
+
+  const press = (name: string) => act(async () => fireEvent.click(screen.getByRole("button", { name })));
+
+  /** Bo is signed in, on his own page, and nothing on the way there read as an error. */
+  function theyAreIn(): void {
+    expect(writes.filter((write) => !write.endsWith("subscriptions"))).toEqual([]);
+    screen.getByText("Chats: bo's chat");
+    expect(drawn).toEqual([]);
+    expect(drafts.load("ana", CHAT)).toBe("half a sentence");
+  }
+
+  describe.each([
+    { name: "Sign out", page: SignOutButton },
+    { name: "Sign out of Ward too", page: SignInMethods },
+  ])("$name", ({ name, page }) => {
+    it("ends nothing when they come after the question was answered", async () => {
+      await open(createElement(page));
+      after["/me"] = () => (account = "bo");
+      await press(name);
+      await turns();
+      await pass(10_000);
+      expect(getAuthClient().getState()).toMatchObject({ user: { id: "bo" } });
+      theyAreIn();
+    });
+
+    it("ends nothing when the page goes over to them while the question has no answer", async () => {
+      await open(createElement(page));
+      held = ["/me"];
+      await press(name);
+      account = "bo";
+      await act(() => refreshConversations());
+      await turns();
+      expect(getAuthClient().getState()).toMatchObject({ user: { id: "bo" } });
+      await pass(10_000);
+      release();
+      await turns();
+      theyAreIn();
+    });
+  });
+
+  it("leaves a device without notifications after a refused sign-out, with nothing subscribed under them", async () => {
+    const subscribed = withNotifications();
+    await open(createElement(SignOutButton));
+    after["/me"] = () => (account = "bo");
+    await press("Sign out");
+    await turns();
+    await pass(10_000);
+    theyAreIn();
+    expect(subscribed()).toBe(false);
+    expect(writes).toEqual([]);
+  });
+
+  it("ends nothing when the page goes over to them while the device's notifications go", async () => {
+    const unsubscribing = Promise.withResolvers<void>();
+    withNotifications(unsubscribing.promise);
+    await open(createElement(SignOutButton));
+    after["/me"] = () => (account = "bo");
+    await press("Sign out");
+    await turns();
+    expect(getAuthClient().getState()).toMatchObject({ user: { id: "bo" } });
+    unsubscribing.resolve();
+    await turns();
+    await pass(10_000);
+    theyAreIn();
+  });
+
+  it("has the notifications on again after a refused sign-out when its own person is back", async () => {
+    const subscribed = withNotifications();
+    await open(createElement(SignOutButton));
+    after["/subscriptions"] = () => (account = "bo");
+    after["a refusal"] = () => (account = "ana");
+    await press("Sign out");
+    await turns();
+    screen.getByText("Couldn’t sign out. Check your connection and try again.");
+    expect(subscribed()).toBe(true);
+    expect(writes).toEqual(["ana: subscriptions"]);
+  });
+
+  describe("a new username", () => {
+    const username = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Username" });
+
+    async function rename(): Promise<void> {
+      await open(createElement(SignInMethods));
+      fireEvent.change(username(), { target: { value: "anabel" } });
+      account = "bo";
+      await press("Change username");
+      await turns();
+    }
+
+    it("is not given to them", async () => {
+      await rename();
+      theyAreIn();
+      expect(username().value).toBe("bo");
+    });
+
+    it("is asked for again when its own person is back", async () => {
+      after["a refusal"] = () => (account = "ana");
+      await rename();
+      expect(writes).toEqual([]);
+      expect(username().value).toBe("anabel");
+      screen.getByRole("alert");
+      await press("Change username");
+      expect(writes).toEqual(["ana: username"]);
+    });
+  });
+});
+
 describe("a tab that is away in the background", () => {
   /** What the woken tab asks for while the answer to the account question is on its way. */
   async function wakesUnderAnother(name: string): Promise<string[]> {
@@ -726,26 +907,6 @@ describe("the account's own settings on a tab that was away", () => {
         return Response.json({ user, session: { origin: "ward" }, ward: { enabled: true, linked: true } });
       });
     });
-    afterEach(() => Reflect.deleteProperty(navigator, "serviceWorker"));
-
-    /** The device has notifications. What comes back says whether it still does. */
-    function withNotifications(): () => boolean {
-      let subscribed = true;
-      const subscription = {
-        toJSON: () => ({ endpoint: "https://push.example/this-device", keys: { p256dh: "key", auth: "auth" } }),
-        unsubscribe: async () => !(subscribed = false),
-      };
-      const registration = {
-        scope: location.href,
-        getNotifications: async () => [],
-        pushManager: { getSubscription: async () => (subscribed ? subscription : null) },
-      };
-      const serviceWorker = { getRegistration: async () => registration };
-      Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: serviceWorker });
-      vi.stubGlobal("Notification", { permission: "granted" });
-      return () => subscribed;
-    }
-
     const press = () => act(async () => fireEvent.click(screen.getByRole("button", { name })));
 
     /** The tab is back after an hour, and a request of it waits for the question whose account this is. */

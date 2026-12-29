@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getAuthClient } from "../vendor/ward/ward-auth-react.js";
-import { holdRequests } from "./account-known";
+import { holdRequests, setPageAccount } from "./account-known";
 import { AUTH_BASE_PATH, returnToFor, setUpAuth } from "./ward";
 
 describe("AUTH_BASE_PATH", () => {
@@ -70,6 +70,85 @@ describe("while the page doesn't know whose cookie it is", () => {
     await client().logout();
     await client().signOutOfWard();
     expect(sent).toEqual(["logout", "ward/logout"]);
+  });
+});
+
+describe("the account a request of the session client names", () => {
+  const client = () => getAuthClient();
+  const settle = () => new Promise<void>((done) => setTimeout(done, 0));
+  /** Each request with the account it names, and the answer to every POST. */
+  let sent: string[];
+  let answer: () => Promise<Response>;
+
+  beforeEach(() => {
+    sent = [];
+    answer = async () => Response.json({ error: "invalid_request" }, { status: 400 });
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      const named = new Headers(init.headers).get("x-satchel-account");
+      sent.push(`${url.replace(`${AUTH_BASE_PATH}/`, "")} for ${named}`);
+      if (init.method === "POST") return answer();
+      return Response.json({ user: null, session: null, ward: { enabled: true, linked: false } });
+    });
+    setPageAccount("ana");
+    setUpAuth();
+  });
+  afterEach(() => {
+    setPageAccount(null);
+    holdRequests(() => undefined);
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    { path: "username", change: () => client().renameUser("anabel") },
+    { path: "password", change: () => client().changePassword("old", "new") },
+    { path: "logout", change: () => client().logout() },
+    { path: "ward/set-password", change: () => client().setLocalPassword("new") },
+    { path: "ward/link", change: () => client().startWardLink("old") },
+    { path: "ward/unlink", change: () => client().unlinkWard("old") },
+    { path: "ward/reauthenticate", change: () => client().startWardReauthentication() },
+    { path: "ward/logout", change: () => client().signOutOfWard() },
+  ])("is the page's for $path", async ({ path, change }) => {
+    await change();
+    expect(sent).toEqual([`${path} for ana`]);
+  });
+
+  it("is the one the request was made for, also when it goes out later", async () => {
+    const known = Promise.withResolvers<void>();
+    holdRequests(() => known.promise);
+    const rename = client().renameUser("anabel");
+    setPageAccount("bo");
+    known.resolve();
+    await rename;
+    expect(sent).toEqual(["username for ana"]);
+  });
+
+  it("is nobody's for a sign-in on the sign-in page, and for the question who is signed in", async () => {
+    setPageAccount(null);
+    await client().login("ana", "a long password");
+    setPageAccount("ana");
+    await client().refresh();
+    expect(sent).toEqual(["login for null", "session for null"]);
+  });
+
+  const refusal = (error: unknown) => async () => Response.json({ error }, { status: 409 });
+
+  it("is refused as another's: who is signed in is asked before the refusal is handed on", async () => {
+    answer = refusal({ code: "other_account", message: "Somebody else is signed in in this browser." });
+    const rename = client().renameUser("anabel");
+    let heardFirst: string | undefined;
+    client().subscribe(() => (heardFirst ??= "who is signed in"));
+    const result = await rename.finally(() => (heardFirst ??= "the refusal"));
+    expect(result).toMatchObject({ ok: false, error: { status: 409 } });
+    expect(sent).toEqual(["username for ana", "session for null"]);
+    expect(heardFirst).toBe("who is signed in");
+  });
+
+  it("isn't in doubt after another 409, whose code the form gets", async () => {
+    answer = refusal("username_taken");
+    const result = await client().renameUser("bo");
+    await settle();
+    expect(result).toEqual({ ok: false, error: { code: "username_taken", status: 409 } });
+    expect(sent).toEqual(["username for ana"]);
   });
 });
 

@@ -20,11 +20,12 @@ import {
   type SendMessageRequest,
   type SendMessageResponse,
 } from "@satchel/shared";
-import { accountKnown } from "./account-known";
+import { accountKnown, pageAccount } from "./account-known";
 import { API_BASE, REQUEST_TIMEOUT_MS } from "./base";
 import { ApiError, NetworkError, SignedOut, Unavailable } from "./errors";
 import { sessionEnded } from "./ward";
 
+export { setPageAccount } from "./account-known";
 export { API_BASE } from "./base";
 export { ApiError, NetworkError, SignedOut, Unavailable } from "./errors";
 
@@ -47,13 +48,6 @@ export function onAuthEvent(listener: (event: AuthEvent) => void): () => void {
 
 function emit(event: AuthEvent): void {
   for (const listener of authListeners) listener(event);
-}
-
-let pageAccount: string | null = null;
-
-/** Whom the auth gate has let in, by the account's id, or null for nobody. Every request made from then on names it. */
-export function setPageAccount(id: string | null): void {
-  pageAccount = id;
 }
 
 /** The question whose cookie the browser sends, so the one request here that names nobody and waits for no answer. */
@@ -163,8 +157,8 @@ async function call<T>(route: CallRoute<T>, parts: CallParts, options: CallOptio
   }
 
   if (route.path !== routes.me.path) {
-    // Before the wait, which can outlast the page the request was made on.
-    if (pageAccount !== null) headers[ACCOUNT_HEADER] = pageAccount;
+    const account = pageAccount();
+    if (account !== null) headers[ACCOUNT_HEADER] = account;
     const wait = accountKnown();
     if (wait !== undefined) await wait.catch(rethrowUnasked);
   }

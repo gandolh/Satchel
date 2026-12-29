@@ -87,20 +87,35 @@ export async function stillThisAccount(): Promise<boolean> {
   return false;
 }
 
+function signedInId(): string | null {
+  const session = getAuthClient().getState();
+  return session.status === "signed_in" ? session.user.id : null;
+}
+
+/** What comes back says whether the page has gone over to another account since this call. */
+export function watchAccount(): () => boolean {
+  const before = signedInId();
+  return () => {
+    const now = signedInId();
+    return now !== null && now !== before;
+  };
+}
+
 /** How long a sign-out waits to hear whose session it would end. */
 const SIGN_OUT_ASKS_MS = 2000;
 
 /**
  * Whether a sign-out here would end somebody else's session, and the gate then goes over to them. A page that doubts its
  * account asks once for everybody who waits, and the sign-out waits for that question too. It must work when nobody can
- * tell whose session it is, so after a question that failed, or without an answer in time, it goes on.
+ * tell whose session it is, so after a question that failed, or without an answer in time, it goes on. Unless the page
+ * has gone over meanwhile, which another request can bring about.
  */
 export async function wouldSignOutAnother(): Promise<boolean> {
-  if (getAuthClient().getState().status !== "signed_in") return false;
+  if (signedInId() === null) return false;
   const { another } = finding;
-  const goesOn = () => false;
-  const known = (accountKnown() ?? stillThisAccount()).then(goesOn, goesOn);
-  const timeIsUp = new Promise<void>((resolve) => setTimeout(resolve, SIGN_OUT_ASKS_MS)).then(goesOn);
+  const goneOver = watchAccount();
+  const known = (accountKnown() ?? stillThisAccount()).then(goneOver, goneOver);
+  const timeIsUp = new Promise<void>((resolve) => setTimeout(resolve, SIGN_OUT_ASKS_MS)).then(goneOver);
   return Promise.race([another, known, timeIsUp]);
 }
 

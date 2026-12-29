@@ -15,6 +15,7 @@ import {
   clearIfSessionEnded,
   hasEnded,
   MeContext,
+  watchAccount,
   wouldSignOutAnother,
   type GateState,
 } from "./session";
@@ -161,15 +162,21 @@ export function SignOutButton() {
     [],
   );
 
-  /** The notifications go first, because the server's delete needs the session. When the sign-out fails they come back. */
+  /**
+   * The notifications go first, because the server's delete needs the session. When the sign-out fails they come back.
+   * It is for the account it was pressed on: a page that has gone over to another one sends and restores nothing.
+   */
   async function signOut(): Promise<void> {
+    const goneOver = watchAccount();
     if (await wouldSignOutAnother()) return;
     const hadPush = await hasPush();
     await forgetPush(push);
+    if (goneOver()) return;
     if (await logout()) {
       clearDevice();
       return;
     }
+    if (goneOver()) return;
     const ended = await clearIfSessionEnded();
     if (hadPush && !ended) {
       setPushLost(!(await restorePush()));

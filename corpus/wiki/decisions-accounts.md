@@ -1,6 +1,6 @@
 ---
-summary: Decisions about accounts made after the 2026-10-13 sign-in decision in decisions.md; why a username can change (2026-11-19) and what shows after a rename, how a command on the server switches a friend's account off (2026-12-23), why the guard reads the user again before it makes an account active (2026-12-24), why it does both in one transaction (2026-12-25), which requests have a second step once their body is in (2026-12-25), and why a request names the account of its page and a sign-out asks whose session it ends (2026-12-28).
-updated: 2026-12-28
+summary: Decisions about accounts made after the 2026-10-13 sign-in decision in decisions.md; why a username can change (2026-11-19) and what shows after a rename, how a command on the server switches a friend's account off (2026-12-23), why the guard reads the user again before it makes an account active (2026-12-24), why it does both in one transaction (2026-12-25), which requests have a second step once their body is in (2026-12-25), why a request names the account of its page and a sign-out asks whose session it ends (2026-12-28), and which of the session library's routes compare that name (2026-12-29).
+updated: 2026-12-29
 ---
 
 # Account decisions
@@ -25,9 +25,13 @@ _2026-12-28._ Two people can share a browser, and its windows share one session.
 
 The page takes this answer for a request that never went out, asks who is signed in and goes over to them. A text stays with its writer as "Not sent", in the tab it was written in, until they press it there or somebody signs out in this browser.
 
-The question who is signed in names nobody, and neither do the live connection, where a browser can't add a header, the session routes under `/auth`, the command line and Claude. A request without the header goes by its session alone.
+A change to the account and a sign-out name it too (_2026-12-29_): a new username, a password, linking and unlinking Ward, "Sign out" and "Sign out of Ward too" (`ofThisAccount` in [web/src/ward.ts](../../web/src/ward.ts)). Their routes are the library's, so a hook of its own compares the name there (`registerSessionRoutesGuard` in [server/src/plugins/auth/guard.ts](../../server/src/plugins/auth/guard.ts)). It does so before the route runs, so a refused request changes nothing and counts as no try at a password. `/auth/logout` needs no session, so the hook looks its cookie's session up in this server's database alone, and a sign-out works while Ward is down. A request from another origin gets the route's own refusal. On `other_account`, and on no other 409, the page asks who is signed in before the form or the button gets its answer, so the other person's page comes without an error line on the way.
+
+The question who is signed in names nobody, and neither do a sign-in, which has no account yet, the live connection, where a browser can't add a header, the command line and Claude. A request without the header goes by its session alone.
 
 Rejected: asking who is signed in before every request, because it doubles the requests and the session can still change between the two; and a column that says which page a message came from, because the refusal comes before a message is stored.
 
 ## A sign-out asks whose session it would end
 _2026-12-28._ "Sign out" and "Sign out of Ward too" ask `/api/me` first (`wouldSignOutAnother` in [web/src/auth/session.ts](../../web/src/auth/session.ts)), before the device's notifications go. When the session is another account's, nothing ends and the page goes over to them. A page that is in doubt about its account already has one question for everybody who waits, and the sign-out waits for that one. When the question fails, or has no answer in two seconds, the sign-out goes on, because it must work when nobody can tell whose session it is. The question is in the two buttons and not in `ward.ts`, which sends both sign-outs at once.
+
+A sign-out is for the account it was pressed on (_2026-12-29_). Its request names that account, so the server compares it once more when it arrives. A page that has gone over to another account since the press sends no sign-out (`watchAccount` in `session.ts`). After a refused one the device's notifications stay off for the other person, who can turn them on, and no text is deleted.

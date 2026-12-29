@@ -1,5 +1,6 @@
+import { ACCOUNT_HEADER, errorResponseSchema } from "@satchel/shared";
 import { configureAuth, getAuthClient } from "../vendor/ward/ward-auth-react.js";
-import { accountKnown } from "./account-known";
+import { accountKnown, pageAccount } from "./account-known";
 import { API_BASE, appBase, REQUEST_TIMEOUT_MS } from "./base";
 
 export const AUTH_BASE_PATH = `${API_BASE}/auth`;
@@ -11,15 +12,33 @@ export function setUpAuth(): void {
 const SIGN_OUTS = new Set([`${AUTH_BASE_PATH}/logout`, `${AUTH_BASE_PATH}/ward/logout`]);
 
 /**
- * A change to the account waits until it is known to be the one on the page. It waits before it queues, since the
- * question may need the queue itself. A sign-out goes at once: it must work when nobody can tell whose session it is.
+ * Every change names the account of the page it was made on, and the server refuses it for another one. A change to the
+ * account also waits until it is known to be the one on the page. It waits before it queues, since the question may need
+ * the queue itself. The two sign-outs aren't held back here: they must work when nobody can tell whose session it is,
+ * and their buttons ask first.
  */
 function ofThisAccount(request: typeof fetch): typeof fetch {
   return async (input, init) => {
-    const changes = init?.method === "POST" && !(typeof input === "string" && SIGN_OUTS.has(input));
-    if (changes) await accountKnown();
-    return request(input, init);
+    if (init?.method !== "POST") return request(input, init);
+    const headers = new Headers(init.headers);
+    const account = pageAccount();
+    if (account !== null) headers.set(ACCOUNT_HEADER, account);
+    if (!(typeof input === "string" && SIGN_OUTS.has(input))) await accountKnown();
+    const response = await request(input, { ...init, headers });
+    // The gate goes over to whoever is signed in before the button hears of the refusal.
+    if (await refusedForAnother(response)) await getAuthClient().refresh();
+    return response;
   };
+}
+
+/** The library has 409s of its own, such as a username that is taken. */
+async function refusedForAnother(response: Response): Promise<boolean> {
+  if (response.status !== 409) return false;
+  const body: unknown = await response
+    .clone()
+    .json()
+    .catch(() => undefined);
+  return errorResponseSchema.safeParse(body).data?.error.code === "other_account";
 }
 
 /**

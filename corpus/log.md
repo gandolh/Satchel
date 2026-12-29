@@ -986,3 +986,11 @@ The page's code is type-checked apart from its tests and the config files, with 
 iOS 16.4 lacks is an error in `npm run check`. The tests may still use one. No such function was in the page, and the
 built web app is the same, byte for byte ([tooling decisions](wiki/decisions-tooling.md)). Nothing to deploy.
 [The brief](briefs/done/51-newer-javascript-than-ios-16-4-fails-check.md).
+
+## [2026-12-29] done | A change to the account and a sign-out say whose page they come from
+
+A new username, a new password, linking and unlinking Ward and both sign-outs name the account of their page, as the
+other requests do. When the session is somebody else's, the server answers 409 `other_account` before it does anything,
+and the page goes over to that person with no error line on the way ([account decisions](wiki/decisions-accounts.md)). A
+request without the header goes by its session. The checked model of an open chat stays as it is, since none of these
+requests carries a message. Server and web.

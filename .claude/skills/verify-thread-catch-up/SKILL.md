@@ -139,7 +139,10 @@ A change to `server/src/db/store.ts` outside `appendMessage`, `listMessages` and
   opens again. Every request waits for that answer (`accountKnown` in `live.ts` and `account-known.ts`, `call` in
   `api.ts`), and the catch-up starts after it. In the model somebody else signs in at any moment, also while the page is in
   sight and sure of its account. Every request names the account of its page (`call` in `api.ts`), the server refuses one
-  that comes with another's cookie (`guard.ts`), and the page then drops its connection and asks. The answer to a text
+  that comes with another's cookie (`guard.ts`), and the page then drops its connection and asks. A change to the
+  account and a sign-out name it too (`ward.ts`, and `registerSessionRoutesGuard` in `guard.ts`). They aren't in the
+  model, because they carry no message, no "seen" and no text: `guard.test.ts` and `AuthGate.live.test.tsx` hold them,
+  under "a request that changes the account" and "between the press and its request". The answer to a text
   comes at once in the model, and that the text stays with you is in the test "stores no text of this page under their
   name" of `AuthGate.live.test.tsx`. Tests hold the rest: a page whose live client hasn't started, the
   five seconds that don't count as away, a clock that is set back, and an answer that lay there while the browser had

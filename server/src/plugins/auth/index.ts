@@ -3,7 +3,7 @@ import type { FastifyPluginAsync } from "fastify";
 import fp from "fastify-plugin";
 import { wardAuth, type WardClient } from "../../../vendor/ward/ward-auth.js";
 import type { Store } from "../../db/store.js";
-import { registerAccountGuard, type LocalAccounts } from "./guard.js";
+import { registerAccountGuard, registerSessionRoutesGuard, type LocalAccounts } from "./guard.js";
 import { registerUpgradeChecks } from "./origin.js";
 
 export interface AuthOptions {
@@ -40,6 +40,7 @@ const auth: FastifyPluginAsync<AuthOptions> = async (app, options) => {
     }),
   });
   registerAccountGuard(app, { store, accounts, publicOrigin });
+  registerSessionRoutesGuard(app, { accounts, cookieName, publicOrigin, routePrefix });
 };
 
 export const authPlugin = fp(auth, { name: "satchel-auth" });

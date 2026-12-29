@@ -247,6 +247,117 @@ describe("a request that names the account of its page", () => {
   });
 });
 
+describe("a request that changes the account and names the account of its page", () => {
+  const NEW_PASSWORD = "a different passphrase";
+  const changes = [
+    { path: "username", payload: { username: "bogdana" }, ok: 200 },
+    { path: "password", payload: { currentPassword: TEST_PASSWORD, newPassword: NEW_PASSWORD }, ok: 204 },
+    { path: "logout", payload: {}, ok: 204 },
+    { path: "ward/link", payload: { currentPassword: TEST_PASSWORD }, ok: 200, linked: false },
+    { path: "ward/unlink", payload: { currentPassword: TEST_PASSWORD }, ok: 200 },
+    { path: "ward/set-password", payload: { currentPassword: TEST_PASSWORD, newPassword: NEW_PASSWORD }, ok: 204 },
+    { path: "ward/reauthenticate", payload: {}, ok: 200 },
+    { path: "ward/logout", payload: {}, ok: 200 },
+  ];
+
+  function change(path: string, options: { cookie: string; payload: object; named?: string; origin?: string }) {
+    const { cookie, payload, named, origin = t.origin } = options;
+    const headers = { origin, cookie, ...(named === undefined ? {} : { "x-satchel-account": named }) };
+    return t.app.inject({ method: "POST", url: `/auth/${path}`, headers, payload });
+  }
+
+  /** Both are signed in, Bogdan with the cookie that comes back. */
+  async function bogdansCookie(linked = true): Promise<string> {
+    await t.signIn(A);
+    return linked ? (await t.signInWithWard(B)).cookie : t.signIn(B);
+  }
+
+  const stored = () =>
+    ["auth_users", "auth_sessions", "auth_ward_links", "accounts"].map((table) =>
+      t.db.prepare(`SELECT * FROM ${table}`).all(),
+    );
+
+  it.each(changes)("/auth/$path is refused with another account's session, which stays as it is", async (route) => {
+    const cookie = await bogdansCookie(route.linked);
+    await me(cookie);
+    const before = stored();
+
+    const refused = await change(route.path, { cookie, payload: route.payload, named: A.subject });
+
+    expect(refused.statusCode).toBe(409);
+    expect(errorResponseSchema.parse(refused.json()).error.code).toBe("other_account");
+    expect(refused.headers["set-cookie"]).toBeUndefined();
+    expect(stored()).toEqual(before);
+    expect((await me(cookie)).json()).toMatchObject({ subject: B.subject, displayName: B.username });
+  });
+
+  it.each(changes)(
+    "/auth/$path does its work for its own account, and for a request that names none",
+    async (route) => {
+      for (const named of [B.subject, undefined]) {
+        const cookie = await bogdansCookie(route.linked);
+        const before = stored();
+        expect((await change(route.path, { cookie, payload: route.payload, named })).statusCode).toBe(route.ok);
+        if (route.path !== "ward/link" && route.path !== "ward/reauthenticate") expect(stored()).not.toEqual(before);
+        await t.close();
+        t = await startTestApp();
+      }
+    },
+  );
+
+  it.each(["password", "ward/link", "ward/unlink", "ward/set-password"])(
+    "/auth/%s counts no wrong password against the account that is signed in",
+    async (path) => {
+      const cookie = await bogdansCookie(path !== "ward/link");
+      const wrong = { currentPassword: "not the password", newPassword: NEW_PASSWORD };
+      for (let tries = 0; tries < 10; tries += 1) {
+        const refused = await change(path, { cookie, payload: wrong, named: A.subject });
+        expect(errorResponseSchema.parse(refused.json()).error.code).toBe("other_account");
+      }
+      const right = { currentPassword: TEST_PASSWORD, newPassword: NEW_PASSWORD };
+      expect((await change("password", { cookie, payload: right, named: B.subject })).statusCode).toBe(204);
+    },
+  );
+
+  it("a sign-out ends its own session while Ward doesn't answer, and leaves another account's", async () => {
+    const cookie = await bogdansCookie();
+    expect((await me(cookie)).statusCode).toBe(200);
+    t.fakeWard.down = true;
+    t.advanceWard(31_000);
+    const asked = t.fakeWard.requests.length;
+
+    expect((await change("logout", { cookie, payload: {}, named: A.subject })).statusCode).toBe(409);
+    expect((await change("logout", { cookie, payload: {}, named: B.subject })).statusCode).toBe(204);
+
+    expect(t.fakeWard.requests).toHaveLength(asked);
+    t.fakeWard.down = false;
+    expect((await me(cookie)).statusCode).toBe(401);
+  });
+
+  it("a sign-out with the cookie of a session that is over is still a 204", async () => {
+    const cookie = await t.signIn(B);
+    for (let times = 0; times < 2; times += 1) {
+      expect((await change("logout", { cookie, payload: {}, named: B.subject })).statusCode).toBe(204);
+    }
+    expect((await change("logout", { cookie, payload: {}, named: A.subject })).statusCode).toBe(204);
+  });
+
+  it.each(["logout", "username"])("/auth/%s from another origin gets the route's own refusal", async (path) => {
+    const cookie = await bogdansCookie();
+    const payload = { username: "bogdana" };
+    const refused = await change(path, { cookie, payload, named: A.subject, origin: "https://evil.example" });
+    expect(refused.statusCode).toBe(403);
+    expect(errorResponseSchema.safeParse(refused.json()).success).toBe(false);
+  });
+
+  it("a sign-in replaces the session, whomever it names", async () => {
+    const cookie = await bogdansCookie();
+    const payload = { username: A.username, password: TEST_PASSWORD };
+    const signedInAgain = await change("login", { cookie, payload, named: A.subject });
+    expect(signedInAgain.json()).toMatchObject({ user: { id: A.subject } });
+  });
+});
+
 describe("roles and the owner-only inbox", () => {
   function probe() {
     t.app.get("/api/test-account", (request) => signedIn(request));
