@@ -16,7 +16,7 @@ import {
   hasEnded,
   MeContext,
   watchAccount,
-  wouldSignOutAnother,
+  sessionIsSomebodyElses,
   type GateState,
 } from "./session";
 
@@ -168,7 +168,7 @@ export function SignOutButton() {
    */
   async function signOut(): Promise<void> {
     const goneOver = watchAccount();
-    if (await wouldSignOutAnother()) return;
+    if (await sessionIsSomebodyElses()) return;
     const hadPush = await hasPush();
     await forgetPush(push);
     if (goneOver()) return;

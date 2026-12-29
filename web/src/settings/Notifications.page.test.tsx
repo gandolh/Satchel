@@ -4,7 +4,8 @@ import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { base64UrlToBytes } from "../../vendor/push/push.js";
 import { configureAuth } from "../../vendor/ward/ward-auth-react.js";
-import { SignOutButton } from "../auth/AuthGate";
+import { AuthGate, SignOutButton } from "../auth/AuthGate";
+import { useMe } from "../auth/session";
 import { deniedHelp, Notifications } from "./Notifications";
 
 const PUBLIC_KEY = `B${"A".repeat(86)}`;
@@ -54,6 +55,7 @@ function serve(url: string, init: RequestInit): Response {
 }
 
 beforeEach(() => {
+  configureAuth({ basePath: "/auth" });
   permission = "default";
   answer = "granted";
   subscribed = false;
@@ -646,5 +648,115 @@ describe("the switch and the Sign out button on one page", () => {
     expect(subscribed).toBe(true);
     expect([...known]).toEqual([ENDPOINT]);
     expect(isOn()).toBe(true);
+  });
+});
+
+describe("the switch turned off on a page whose session may be another account's", () => {
+  /** Whom the server has signed in: the account the question hears of, and the one the session client does. */
+  let asked: string;
+  let session: string;
+  /** What the browser and the page did since the switch was pressed, in order. */
+  let done: string[];
+  /** The answer to every request, or undefined for the server's own. */
+  let away: (() => Promise<never>) | undefined;
+
+  beforeEach(() => {
+    asked = session = "ana";
+    away = undefined;
+    done = [];
+    vi.useFakeTimers();
+    alreadyOn();
+    const { unsubscribe } = subscription;
+    vi.spyOn(subscription, "unsubscribe").mockImplementation(() => (done.push("unsubscribe"), unsubscribe()));
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      done.push(`${init.method} ${url.split("/").at(-1)}`);
+      if (away !== undefined) return away();
+      if (url.endsWith("/me")) return Response.json({ subject: asked, displayName: asked, inboxId: null });
+      if (!url.endsWith("/auth/session")) return serve(url, init);
+      const user = { id: session, username: session, hasPassword: true };
+      return Response.json({ user, session: { origin: "local" }, ward: { enabled: false, linked: false } });
+    });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const pass = (ms = 0) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  const isBusy = () => screen.getByRole("switch").getAttribute("aria-disabled") === "true";
+
+  function Page() {
+    return createElement("div", null, `${useMe().displayName}'s page`, createElement(Notifications));
+  }
+
+  /** Ana's page, with the switch on. */
+  async function openAnas(): Promise<void> {
+    render(createElement(AuthGate, null, createElement(Page)));
+    for (let turn = 0; turn < 4; turn += 1) await pass();
+    screen.getByText("ana's page");
+    expect(isOn()).toBe(true);
+    done = [];
+  }
+
+  it("leaves another account's notifications alone, and goes over to them", async () => {
+    await openAnas();
+    asked = session = "bo";
+    await tap();
+    for (let turn = 0; turn < 4; turn += 1) await pass();
+
+    expect(done).not.toContain("unsubscribe");
+    expect(done).not.toContain("DELETE subscriptions");
+    screen.getByText("bo's page");
+    expect(isOn()).toBe(true);
+    expect(subscribed).toBe(true);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("asks whose session it is, and then turns its own off", async () => {
+    await openAnas();
+    await tap();
+    await pass();
+    expect(done).toEqual(["GET me", "unsubscribe", "DELETE subscriptions"]);
+    expect(isOn()).toBe(false);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("turns off at once without a network", async () => {
+    await openAnas();
+    away = () => Promise.reject(new TypeError("Failed to fetch"));
+    await tap();
+    await pass();
+    expect(subscribed).toBe(false);
+    expect(isOn()).toBe(false);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("turns off after two seconds when the server never answers", async () => {
+    await openAnas();
+    away = () => new Promise(() => undefined);
+    await tap();
+    await pass(1_999);
+    expect(done).toEqual(["GET me"]);
+    expect(isBusy()).toBe(true);
+    await pass(1);
+    expect(done).toEqual(["GET me", "unsubscribe", "DELETE subscriptions"]);
+    await pass(2_000);
+    expect(isOn()).toBe(false);
+    expect(isBusy()).toBe(false);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("stays on and says nothing when it is the page's own person after all, and a second press turns it off", async () => {
+    await openAnas();
+    asked = "bo";
+    await tap();
+    await pass();
+    expect(subscribed).toBe(true);
+    expect(isOn()).toBe(true);
+    expect(isBusy()).toBe(false);
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    asked = "ana";
+    await tap();
+    await pass();
+    expect(subscribed).toBe(false);
+    expect(isOn()).toBe(false);
   });
 });

@@ -63,7 +63,7 @@ export async function clearIfSessionEnded(): Promise<boolean> {
   }
 }
 
-/** Tells every sign-out that waits when a question finds another account. */
+/** Tells every button that waits when a question finds another account. */
 function newFinding() {
   let tell = (): void => undefined;
   const another = new Promise<boolean>((resolve) => (tell = () => resolve(true)));
@@ -101,21 +101,22 @@ export function watchAccount(): () => boolean {
   };
 }
 
-/** How long a sign-out waits to hear whose session it would end. */
-const SIGN_OUT_ASKS_MS = 2000;
+/** How long a button waits to hear whose session it would act on. */
+const ASKS_FOR_MS = 2000;
 
 /**
- * Whether a sign-out here would end somebody else's session, and the gate then goes over to them. A page that doubts its
- * account asks once for everybody who waits, and the sign-out waits for that question too. It must work when nobody can
- * tell whose session it is, so after a question that failed, or without an answer in time, it goes on. Unless the page
- * has gone over meanwhile, which another request can bring about.
+ * For a button that ends a session, or turns off the notifications of this device: whether they are somebody else's than
+ * the page's, and the gate then goes over to them. A page that doubts its account asks once for everybody who waits, and
+ * the button waits for that question too. It must work when nobody can tell whose session it is, so after a question
+ * that failed, or without an answer in time, it goes on. Unless the page has gone over meanwhile, which another request
+ * can bring about.
  */
-export async function wouldSignOutAnother(): Promise<boolean> {
+export async function sessionIsSomebodyElses(): Promise<boolean> {
   if (signedInId() === null) return false;
   const { another } = finding;
   const goneOver = watchAccount();
   const known = (accountKnown() ?? stillThisAccount()).then(goneOver, goneOver);
-  const timeIsUp = new Promise<void>((resolve) => setTimeout(resolve, SIGN_OUT_ASKS_MS)).then(goneOver);
+  const timeIsUp = new Promise<void>((resolve) => setTimeout(resolve, ASKS_FOR_MS)).then(goneOver);
   return Promise.race([another, known, timeIsUp]);
 }
 

@@ -9,6 +9,7 @@ import {
 } from "../../vendor/push/push.js";
 import { Switch } from "../components/ui/Switch";
 import { ApiError, NetworkError, SignedOut } from "../api";
+import { sessionIsSomebodyElses } from "../auth/session";
 import { onPush, push, readDevice, sayPush, type DevicePush } from "../push/account";
 import { Button } from "../components/ui/Button";
 import { Card } from "../layout/Card";
@@ -247,6 +248,8 @@ export function Notifications() {
   const turnOff = async () => {
     begin();
     try {
+      // The browser has one subscription for everybody who signs in here, and it goes before the server is told.
+      if (await sessionIsSomebodyElses()) return;
       await disablePush(push);
       setView({ ...view, on: false });
     } catch (e) {

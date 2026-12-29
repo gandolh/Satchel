@@ -994,3 +994,10 @@ other requests do. When the session is somebody else's, the server answers 409 `
 and the page goes over to that person with no error line on the way ([account decisions](wiki/decisions-accounts.md)). A
 request without the header goes by its session. The checked model of an open chat stays as it is, since none of these
 requests carries a message. Server and web.
+
+## [2026-12-29] done | Turning the notifications off asks first whose session it is
+
+The Notifications switch asks the question of a sign-out before it unsubscribes the browser. When somebody else is
+signed in, their notifications stay and the page goes over to them. When the question fails, or has no answer in two
+seconds, the switch turns off, so it works without a network ([account decisions](wiki/decisions-accounts.md),
+[push](wiki/push.md)). Web only.

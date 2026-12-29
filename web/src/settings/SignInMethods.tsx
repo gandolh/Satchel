@@ -11,7 +11,7 @@ import {
   type AuthError,
 } from "../../vendor/ward/ward-auth-react.js";
 import { settingsMessage } from "../auth/messages";
-import { clearDevice, clearIfSessionEnded, hasEnded, wouldSignOutAnother } from "../auth/session";
+import { clearDevice, clearIfSessionEnded, hasEnded, sessionIsSomebodyElses } from "../auth/session";
 import { Button } from "../components/ui/Button";
 import { Card } from "../layout/Card";
 import { errorLine, field, fieldInput, fieldLabel } from "../layout/looks";
@@ -226,7 +226,7 @@ function WardAccount({ linked, hasPassword, fromWard }: { linked: boolean; hasPa
   };
   const signOutOfWard = async () => {
     setAsking(true);
-    const another = await wouldSignOutAnother();
+    const another = await sessionIsSomebodyElses();
     setAsking(false);
     if (another) return;
     const ok = await out.signOut().catch(() => false);
