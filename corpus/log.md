@@ -959,3 +959,15 @@ only.
 A page that wakes, or that lost its connection, asks whose account it has now. "Sign out" and "Sign out of Ward too" wait
 for that answer, for two seconds at most. When somebody else is signed in, nothing ends and the page goes over to them.
 When the question fails or has no answer, the sign-out goes on ([account decisions](wiki/decisions-accounts.md)). Web only.
+
+## [2026-12-29] todo | Briefs 50 to 51 filed: the open todos, sorted
+
+Every open todo was read against today's code. What was already repaired is closed, what waits on something outside
+stays, and the rest became these briefs. Nothing was built.
+
+- [Brief 50](briefs/todo/50-satchel-closes-in-time-while-ward-hangs.md), Satchel closes in time while Ward hangs, and
+  the waiting notification still goes out: closing the server ends a wait for Ward at once, so a waiting notification
+  goes out and the database is closed.
+- [Brief 51](briefs/todo/51-newer-javascript-than-ios-16-4-fails-check.md), A JavaScript function newer than iOS 16.4
+  fails Satchel's type check: the page's own code is type-checked apart from the tests and the config files, so a
+  function an older iPhone lacks is an error.
