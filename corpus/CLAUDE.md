@@ -85,7 +85,8 @@ updated: <YYYY-MM-DD>
   (`wzd_auth/client`), never linked.
 - Absolute dates only (`2026-10-09`), never "last week".
 - One concept per page. Split a page past 200 body lines.
-- Never commit corpus changes unless the owner asks.
+- Never commit corpus changes unless the owner asks, except during a brief
+  run, where each brief is committed with its corpus record.
 - Code comments don't cite brief numbers ("brief 12", "(brief 18)"). Say what
   the code does and why; the history belongs in `log.md`.
 
