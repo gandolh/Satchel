@@ -103,7 +103,7 @@ described in [corpus/wiki/claude-access.md](../corpus/wiki/claude-access.md).
 npm run check       # the whole gate: typecheck, lint, format check, conventions, tests
 npm test            # vitest, every workspace; pretest runs `tsc -b` first
 npx vitest run <file>
-npm run typecheck   # tsc -b, then tsc -p web --noEmit
+npm run typecheck   # tsc -b, then tsc -b web: the page, then its tests and config files
 npm run lint
 npm run format      # Prettier writes every file it covers; Markdown stays out
 npm run build       # tsc for shared, server and cli, then the web app

@@ -19,7 +19,7 @@
     "build": "tsc -b && npm run build -w @satchel/web",
     "start": "node server/dist/server.js",
     "test": "vitest run",
-    "typecheck": "tsc -b && tsc -p web --noEmit",
+    "typecheck": "tsc -b && tsc -b web",
     "lint": "eslint .",
     "house-style:sync": "node vendor/house-style/bin/sync.mjs",
     "pretest": "tsc -b",

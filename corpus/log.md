@@ -968,7 +968,7 @@ stays, and the rest became these briefs. Nothing was built.
 - [Brief 50](briefs/done/50-satchel-closes-in-time-while-ward-hangs.md), Satchel closes in time while Ward hangs, and
   the waiting notification still goes out: closing the server ends a wait for Ward at once, so a waiting notification
   goes out and the database is closed.
-- [Brief 51](briefs/todo/51-newer-javascript-than-ios-16-4-fails-check.md), A JavaScript function newer than iOS 16.4
+- [Brief 51](briefs/done/51-newer-javascript-than-ios-16-4-fails-check.md), A JavaScript function newer than iOS 16.4
   fails Satchel's type check: the page's own code is type-checked apart from the tests and the config files, so a
   function an older iPhone lacks is an error.
 
@@ -979,3 +979,10 @@ Ward can't be asked, and the database is closed behind it. Before, such a wait c
 after 5, so the notification was lost ([push](wiki/push.md), [the shutdown](wiki/decisions-tooling.md)). Built, ready for
 deploy (`node cli.ts satchel server` from vps-deploy).
 [The brief](briefs/done/50-satchel-closes-in-time-while-ward-hangs.md).
+
+## [2026-12-29] done | JavaScript newer than iOS 16.4 fails the type check
+
+The page's code is type-checked apart from its tests and the config files, with the library of 2023, so a function that
+iOS 16.4 lacks is an error in `npm run check`. The tests may still use one. No such function was in the page, and the
+built web app is the same, byte for byte ([tooling decisions](wiki/decisions-tooling.md)). Nothing to deploy.
+[The brief](briefs/done/51-newer-javascript-than-ios-16-4-fails-check.md).

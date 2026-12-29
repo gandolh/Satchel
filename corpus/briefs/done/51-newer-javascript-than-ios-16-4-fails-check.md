@@ -76,3 +76,36 @@ All settled. None is open.
 - An unknown name in a test, in `web/e2e/fixtures.ts` and in `web/vite.config.ts` each still fails the type check.
   Each is tried once and taken out.
 - `npm run build` exits 0, and `npm run check` exits 0. Deploy step: none.
+
+## Outcome (2026-12-29)
+
+Built in the commit whose subject ends in "(brief 51)". `web/tsconfig.json` only refers to `web/tsconfig.app.json` (the
+page) and `web/tsconfig.node.json` (the tests, `e2e` and the two config files), and `npm run typecheck` is
+`tsc -b && tsc -b web`. The stricter check found nothing in the page's code, so no file in `web/src` changed.
+
+**The error of step 4.** `Promise.withResolvers` in `web/src/polling.ts` passed the type check before. After, it fails:
+
+```
+web/src/polling.ts(79,30): error TS2550: Property 'withResolvers' does not exist on type 'PromiseConstructor'. Do you
+need to change your target library? Try changing the 'lib' compiler option to 'es2024' or later.
+```
+
+It fails again on a second run, so the saved build info doesn't hide it. The line is out, and `git diff` shows no change
+in that file.
+
+**The file lists.** The page's program has 316 files, none of `@types/node`, of `type-fest`, or of a TypeScript library
+newer than 2023, and no test. The other has 746. Together they are the same 785 files that the one program had.
+
+**Unknown names.** One in `web/src/api.test.ts`, one in `web/e2e/fixtures.ts` and one in `web/vite.config.ts` each gave
+TS2304, in one run of the type check. All are out.
+
+**The build.** `npm run build` exits 0, and its 23 files are the same, byte for byte, as those of a build with the old
+`web/tsconfig.json`.
+
+**Checks.** `npm run check:fast`, knip, and ESLint on seven web files (the page, the service worker, two tests, a
+Playwright helper and both config files) passed. The full `npm run check` was not run for this brief alone.
+
+**One line left.** The root `CLAUDE.md` still names `tsc -p web --noEmit` for the second run of the type check. That
+command now checks no file and exits 0, so the line should say `tsc -b web`.
+
+Nothing to deploy.

@@ -1,5 +1,5 @@
 ---
-summary: Locked calls about Satchel's tooling, each with date, rejected alternatives and reason. The house style, formatted and checked (2026-11-11): Prettier at width 120, a vendored house-style copy, the house flags kept in Satchel's own tsconfig base, and the gate that holds them. The server in the estate's code structure (2026-11-11): by feature, registered by name, zod schemas on every route, the store kept whole, the strict schemas kept strict, and the shutdown.
+summary: Locked calls about Satchel's tooling, each with date, rejected alternatives and reason. The house style, formatted and checked (2026-11-11): Prettier at width 120, a vendored house-style copy, the house flags kept in Satchel's own tsconfig base, the gate that holds them, and the page type-checked apart from its tests, so that JavaScript newer than iOS 16.4 is an error (2026-12-29). The server in the estate's code structure (2026-11-11): by feature, registered by name, zod schemas on every route, the store kept whole, the strict schemas kept strict, and the shutdown.
 updated: 2026-12-29
 ---
 
@@ -37,6 +37,17 @@ ESLint config, knip, dependency-cruiser and two convention checkers, behind
   run could pass against old code.
 - **`jose` and `ws` were dropped** from `server/package.json`: nothing imports
   either, and `@fastify/websocket` brings its own `ws`.
+- **The page is type-checked apart from its tests** (2026-12-29).
+  `web/tsconfig.app.json` holds the page's code, `web/tsconfig.node.json` the
+  tests, `e2e` and the two config files, and `web/tsconfig.json` only refers to
+  them, as in Vite's own template. One program has one library, and the PWA
+  plugin's types and Node's brought `esnext` into the page's, so a function that
+  iOS 16.4 lacks passed. Now it is an error in the page and allowed in a test.
+  Rejected: a second file beside one that still covers everything, because the
+  typed lint finds a file's program through the references. Not caught: a newer
+  function of the browser itself, such as one on `document`, because TypeScript
+  has one library for all of those. `tsc -p web` checks nothing any more;
+  `tsc -b web` does.
 
 ## The server in the estate's code structure
 _2026-11-11_. The server follows the `code-structure` skill: `server.ts`
