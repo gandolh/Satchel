@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
+import type { AddressInfo } from "node:net";
 import { errorResponseSchema, routes, type PushPayload } from "@satchel/shared";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { Store } from "../../db/store.js";
 import { routeSchemas } from "../../testing/routeSchemas.js";
 import { TEST_PASSWORD, startTestApp, type TestApp } from "../../testing/testApp.js";
@@ -13,6 +14,9 @@ const A = { subject: "subject-a", username: "ana" };
 const B = { subject: "subject-b", username: "bob", role: "member" };
 const C = { subject: "subject-c", username: "cora", role: "member" };
 
+/** Under a test's own five seconds, so a push that never goes out fails with what it waited for. */
+const SETTLE_LIMIT_MS = 3_000;
+
 interface Sent {
   endpoint: string;
   payload: Partial<PushPayload> & { kind?: string };
@@ -23,20 +27,31 @@ interface PushApp extends TestApp {
   /** The seconds a push service was told to keep each push in `sent`, or undefined for the sender's own. */
   keptFor: (number | undefined)[];
   respond: (target: PushTarget) => Promise<void>;
+  /** Lets every push on its way go out, then closes. */
   settle(): Promise<void>;
+  /** Closes at once, as a stopped server does: a push that waits for Ward then waits no longer. */
+  shutDown(): Promise<void>;
 }
 
 async function startPushApp(): Promise<PushApp> {
   const sent: Sent[] = [];
   const keptFor: PushApp["keptFor"] = [];
-  const send: SendPush = (target, payload, ttlSeconds) => {
+  const send = vi.fn<SendPush>((target, payload, ttlSeconds) => {
     sent.push({ endpoint: target.endpoint, payload: JSON.parse(payload) as Sent["payload"] });
     keptFor.push(ttlSeconds);
     return t.respond(target);
-  };
+  });
   const base = await startTestApp({
     captureLogs: true,
     push: { vapid: { publicKey: PUBLIC_KEY, privateKey: "unused", subject: "mailto:johndoe@example.com" }, send },
+  });
+  if (base.ward === undefined) throw new Error("this app has no Ward");
+  const question = vi.spyOn(base.ward, "checkSession");
+  const unanswered = (calls: { type: string }[]) => calls.filter(({ type }) => type === "incomplete").length;
+  const stillOpen = () => ({
+    "questions to Ward": unanswered(question.mock.settledResults),
+    sends: unanswered(send.mock.settledResults),
+    "faked timers": vi.isFakeTimers() ? vi.getTimerCount() : 0,
   });
   let closed = false;
   const t: PushApp = Object.assign(base, {
@@ -44,12 +59,23 @@ async function startPushApp(): Promise<PushApp> {
     keptFor,
     respond: () => Promise.resolve(),
     async settle() {
+      const giveUpAt = performance.now() + SETTLE_LIMIT_MS;
+      for (let quietTurns = 0; quietTurns < 5;) {
+        await new Promise((resolve) => setImmediate(resolve));
+        const open = stillOpen();
+        quietTurns = Object.values(open).some((count) => count > 0) ? 0 : quietTurns + 1;
+        if (performance.now() > giveUpAt)
+          throw new Error(`the pushes never went out; still open: ${JSON.stringify(open)}`);
+      }
+      await t.shutDown();
+    },
+    async shutDown() {
       if (closed) return;
       closed = true;
       await base.app.close();
     },
     async close() {
-      await t.settle();
+      await t.shutDown();
       base.db.close();
     },
   });
@@ -844,6 +870,156 @@ describe("a device's pushes follow its session", () => {
       await pauses(1_000);
       await t.settle();
       expect(payloads()).toEqual([SIGN_IN_AGAIN]);
+    });
+
+    describe("and Satchel closes", () => {
+      /** Ward keeps its next answers back until `release` or `fail`. `asked` is the moment a question reaches it. */
+      function holdWard() {
+        let release!: () => void;
+        let fail!: (error: Error) => void;
+        const released = new Promise<void>((resolve, reject) => {
+          release = resolve;
+          fail = reject;
+        });
+        const asked = new Promise<void>((resolve) => {
+          t.fakeWard.beforeStatusAnswer = () => {
+            resolve();
+            return released;
+          };
+        });
+        return { asked, release, fail };
+      }
+
+      /** A text for a device whose question to Ward hangs. No test here moves the clock once the close has begun. */
+      async function textWaitsForWard() {
+        const { cookie, wardSid } = await t.signInWithWard(B);
+        await device("phone", cookie);
+        t.advanceWard(31_000);
+        const question = holdWard();
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        expect((await send(cookieA, chat, "are you there?")).statusCode).toBe(201);
+        await question.asked;
+        return { wardSid, ...question };
+      }
+
+      /** Over a real connection: the close doesn't wait for an injected request. */
+      async function overHttp(cookie: string, path: string, payload?: object) {
+        const { port } = t.app.server.address() as AddressInfo;
+        const headers = { cookie, origin: t.origin, "content-type": "application/json", connection: "close" };
+        const body = payload && { method: "POST", body: JSON.stringify(payload) };
+        return (await fetch(`http://127.0.0.1:${port}${path}`, { headers, ...body })).status;
+      }
+
+      const reasonsLogged = () =>
+        t.logs
+          .filter((line) => line.includes("Ward could not be asked about a session"))
+          .map((line) => (JSON.parse(line) as { reason: string }).reason);
+
+      it("a first question that hangs is not waited for", async () => {
+        await textWaitsForWard();
+        await t.shutDown();
+        expect(payloads()).toEqual([expect.objectContaining(TEXT)]);
+        expect(vi.getTimerCount()).toBe(0);
+        expect(reasonsLogged()).toEqual(["the server is closing"]);
+        expect(endpoints(B.subject)).toEqual([endpointOf("phone")]);
+      });
+
+      it("the pause ends at once, and no second question follows", async () => {
+        await firstQuestionFails(() => undefined);
+        const asked = t.fakeWard.statusCalls;
+        expect(vi.getTimerCount()).toBe(1);
+        await t.shutDown();
+        expect(payloads()).toEqual([expect.objectContaining(TEXT)]);
+        expect(vi.getTimerCount()).toBe(0);
+        expect(t.fakeWard.statusCalls).toBe(asked);
+        expect(reasonsLogged()).toEqual(["the server is closing"]);
+      });
+
+      it("a second question that hangs is not waited for", async () => {
+        await firstQuestionFails(() => undefined);
+        const { asked } = holdWard();
+        await pauses(1_000);
+        await asked;
+        expect(payloads()).toEqual([]);
+        await t.shutDown();
+        expect(payloads()).toEqual([expect.objectContaining(TEXT)]);
+        expect(vi.getTimerCount()).toBe(0);
+        expect(reasonsLogged()).toEqual(["the server is closing"]);
+      });
+
+      it("an end that a request of the device heard during the pause still counts", async () => {
+        const phone = await firstQuestionFails(() => undefined);
+        const [{ session } = {}] = t.store.listPushSubscriptions(B.subject);
+        t.fakeWard.setSession(String(session?.wardSid), false);
+        expect(await sessionStatus(phone)).toBe(401);
+        await t.shutDown();
+        expect(payloads()).toEqual([SIGN_IN_AGAIN]);
+        expect(vi.getTimerCount()).toBe(0);
+      });
+
+      it.each([
+        { word: "the session is over", late: "release" as const, written: ["throw"] },
+        { word: "a failure", late: "fail" as const, written: [] },
+      ])("an answer that comes after the database is closed raises nothing: $word", async ({ late, written }) => {
+        const unhandled = vi.fn();
+        process.on("unhandledRejection", unhandled);
+        onTestFinished(() => void process.off("unhandledRejection", unhandled));
+        const { wardSid, ...ward } = await textWaitsForWard();
+        const heard = vi.spyOn(t.store, "markPushesEndedAtWard");
+        await t.shutDown();
+        t.db.close();
+
+        t.fakeWard.setSession(wardSid, false);
+        ward[late](new TypeError("fetch failed"));
+        for (let turn = 0; turn < 100; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+
+        expect(heard.mock.results.map(({ type }) => type)).toEqual(written);
+        expect(unhandled).not.toHaveBeenCalled();
+        expect(payloads()).toEqual([expect.objectContaining(TEXT)]);
+      });
+
+      it("a request that waits for Ward keeps its wait, and the text goes out before it ends", async () => {
+        await t.app.listen({ port: 0, host: "127.0.0.1" });
+        const { cookie } = await t.signInWithWard(C);
+        await textWaitsForWard();
+        vi.useRealTimers();
+        const { asked, release } = holdWard();
+        const answered = vi.fn();
+        const request = overHttp(cookie, "/api/me").finally(answered);
+        await asked;
+
+        const closed = t.shutDown();
+        await vi.waitFor(() => expect(payloads()).toEqual([expect.objectContaining(TEXT)]));
+        expect(answered).not.toHaveBeenCalled();
+        release();
+
+        expect(await request).toBe(200);
+        await closed;
+      });
+
+      it("a message stored during the close brings its text without a question to Ward", async () => {
+        await t.app.listen({ port: 0, host: "127.0.0.1" });
+        const { cookie: sender } = await t.signInWithWard(A);
+        const { cookie } = await t.signInWithWard(B);
+        await device("phone", cookie);
+        t.advanceWard(31_000);
+        const { asked, release } = holdWard();
+        const before = t.fakeWard.statusCalls;
+        const message = { clientId: randomUUID(), text: "are you there?" };
+        const request = overHttp(sender, `/api/conversations/${chat}/messages`, message);
+        await asked;
+
+        const closed = t.shutDown();
+        await vi.waitFor(() => expect(t.app.server.listening).toBe(false));
+        release();
+
+        expect(await request).toBe(201);
+        await closed;
+        expect(payloads()).toEqual([expect.objectContaining(TEXT)]);
+        // The sender's own, asked before the close.
+        expect(t.fakeWard.statusCalls).toBe(before + 1);
+        expect(reasonsLogged()).toEqual(["the server is closing"]);
+      });
     });
   });
 

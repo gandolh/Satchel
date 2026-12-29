@@ -119,6 +119,13 @@ export async function buildApp({
   app.setSerializerCompiler(serializerCompiler);
   const ward = wardClient && withPushesEndedAtWard(wardClient, store);
 
+  // Before the requests under way have ended, so no notification waits for Ward as long as they do.
+  const closing = new AbortController();
+  app.addHook("preClose", (done) => {
+    closing.abort(new Error("the server is closing"));
+    done();
+  });
+
   await app.register(errors);
   await app.register(jsonBody);
   await app.register(authPlugin, {
@@ -145,7 +152,14 @@ export async function buildApp({
   const push = pushOptions
     ? createPushNotifier({
         store,
-        checkSession: createSessionCheck({ store, accounts, ...(ward ? { ward } : {}), clock, log: app.log }),
+        checkSession: createSessionCheck({
+          store,
+          accounts,
+          ...(ward ? { ward } : {}),
+          clock,
+          log: app.log,
+          closing: closing.signal,
+        }),
         publicKey: pushOptions.vapid.publicKey,
         send: pushOptions.send ?? webPushSender(pushOptions.vapid),
         log: app.log,

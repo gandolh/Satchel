@@ -1,6 +1,6 @@
 ---
 summary: Locked calls about Satchel's tooling, each with date, rejected alternatives and reason. The house style, formatted and checked (2026-11-11): Prettier at width 120, a vendored house-style copy, the house flags kept in Satchel's own tsconfig base, and the gate that holds them. The server in the estate's code structure (2026-11-11): by feature, registered by name, zod schemas on every route, the store kept whole, the strict schemas kept strict, and the shutdown.
-updated: 2026-11-11
+updated: 2026-12-29
 ---
 
 # Decisions: tooling
@@ -69,4 +69,8 @@ schemas through `@fastify/type-provider-zod`, and one error handler keeps
 - **Shutdown closes the live sockets in `preClose`** with 1001 and cuts a
   client that hasn't answered within a second; the database closes in
   `onClose`, after the pushes. Before, one silent client held SIGTERM for
-  30 s, past the container's 10 s stop.
+  30 s, past the container's 10 s stop. Since 2026-12-29 `preClose`
+  also ends every push's wait for Ward, which could last 11 s against the 5 s
+  that `closeWithGrace` gives. Rejected: a short grace for a Ward that is about
+  to answer, because the close would then depend on Ward again, and cancelling
+  the question, because requests share it.

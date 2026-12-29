@@ -72,3 +72,39 @@ All settled. None is open.
 - In the fourth the device got the one last push and no text.
 - The tests that are there pass unchanged, the one for the text a second later among them.
 - `npm run check` exits 0. Deploy step: server only, the owner's.
+
+## Outcome (2026-12-29)
+
+Built in the commit whose subject ends in "(brief 50)". `buildApp` aborts one signal in a `preClose` hook, and
+`createSessionCheck` stops waiting on it, in a question and in the second between two questions. After that no question
+goes to Ward. The server still reads whether somebody has heard that Ward ended the session, and if not, the text goes out
+and the warning is logged with the reason "the server is closing". The question itself goes on, and what comes of it later
+is dropped, also after the database is closed.
+
+Eight new cases in `server/src/features/push/routes.test.ts`, all seen to fail on the old code: the brief's four, a late
+answer and a late failure after the database is closed, a request that waits for Ward during the close, and a message
+stored during it. The last two go over a real connection, because the close doesn't wait for an injected request. Without
+the end of the second between two questions, two of them fail. With a late failure left unhandled, five fail.
+
+### Where it differs from the brief
+
+- **The tests from before.** The acceptance line that they pass unchanged is met for every test body and every
+  expectation, and not for their helper. `settle()` used the app's close to wait for the notifications, and eleven tests
+  counted on Ward's answer after the close had begun, which the decisions rule out. So `settle()` now waits until no
+  question to Ward, no send and no faked timer is open, and then closes. After three seconds it fails and says what was
+  still open. A new `shutDown()` closes at once, for the tests about the close.
+- **The clock of the third test.** The test moves it by the one second before the close, because the second question
+  can't start otherwise. It never moves during the close.
+
+### A text caught in the close, with a healthy Ward
+
+The close counts as "Ward can't be asked" also when Ward is well. If Ward has just ended a device's session and Satchel
+hasn't heard of it, a text caught in the close goes out to that device, with its words, in place of the one last push. The
+time in which that can happen is the close itself.
+
+### Checks
+
+`npm run check:fast` and the push test file (80 tests) passed. The full `npm run check` was not run for this brief alone,
+and no real server was stopped while a real Ward hung.
+
+Ready for deploy: `node cli.ts satchel server` from vps-deploy.
