@@ -26,7 +26,8 @@ write to. Read [corpus/index.md](corpus/index.md) first.
   from `server/dist`, and every workspace imports `@satchel/shared` from
   `shared/dist`. Without it the tests run against whatever was built last.
 - The typecheck is two runs: `tsc -b` (shared, server, cli), then
-  `tsc -p web --noEmit`.
+  `tsc -b web` (the page, then its tests and config files). `npm run typecheck`
+  runs both; `tsc -p web --noEmit` checks no file.
 - `.env` sits at the repo root, and `npm run dev` runs the server from
   `server/`, so a relative `DATA_DIR` means the repo root's.
 - The API is on 8807 in dev and 8795 in the container; Vite is on 5175.

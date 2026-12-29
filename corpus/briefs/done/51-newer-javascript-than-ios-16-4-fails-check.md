@@ -105,7 +105,7 @@ TS2304, in one run of the type check. All are out.
 **Checks.** `npm run check:fast`, knip, and ESLint on seven web files (the page, the service worker, two tests, a
 Playwright helper and both config files) passed. The full `npm run check` was not run for this brief alone.
 
-**One line left.** The root `CLAUDE.md` still names `tsc -p web --noEmit` for the second run of the type check. That
-command now checks no file and exits 0, so the line should say `tsc -b web`.
+**The line in the root `CLAUDE.md`** was changed in the commit after this one: it names `tsc -b web` for the second run
+of the type check, and says that `tsc -p web --noEmit` now checks no file.
 
 Nothing to deploy.
