@@ -1008,3 +1008,8 @@ seconds, the switch turns off, so it works without a network ([account decisions
 Both waits share one limit of two seconds from the press, and then the sign-out goes. The browser is unsubscribed in every
 case, and the server deletes the device with the session ([account decisions](wiki/decisions-accounts.md)). "Sign out of
 Ward too" and the Notifications switch have one wait, of two seconds as before. Web only.
+
+## [2026-12-31] maintenance | mise.toml beside .nvmrc
+
+`mise.toml` names Node 26.15.0 beside `.nvmrc`, because mise doesn't read that file by itself. `mise install` and
+`nvm install` now give the same Node, and a change of the version changes both files.
